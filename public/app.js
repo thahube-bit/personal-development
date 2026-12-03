@@ -96,14 +96,20 @@ function habitRow(h){
 function habitCard(h){
   const stat=habitStats(h,currentDay), today=scheduled(h,currentDay), done=h.logs.includes(currentDay);
   const trend=stat.current.percent===null||stat.previous.percent===null?null:stat.current.percent-stat.previous.percent;
-  const comparison = (label,p) => `<div><small>${label}</small><strong>${p.percent===null?'—':p.percent+'%'}</strong>
-    ${p.total?meter(p.percent):''}<small>${p.total?`${p.complete} of ${p.total} completed`:'No scheduled days'}</small></div>`;
+  const comparisons = [['Last 7 days',stat.current],['Previous 7 days',stat.previous],['Last 30 days',stat.month]]
+    .filter(([,period])=>period.total>0)
+    .map(([label,period])=>`<div><small>${label}</small><strong>${period.percent}%</strong>
+      ${meter(period.percent)}<small>${period.complete} of ${period.total} completed</small></div>`).join('');
+  let summary = `${stat.streak} day${stat.streak===1?'':'s'} in a row`;
+  if(!comparisons){
+    summary=done?'Completed today':today?'Ready for your first check-in':'First check-in coming up';
+  }
+  const change=trend===0?'Same as previous week':trend===null?'':`${Math.abs(trend)} percentage points ${trend>0?'higher':'lower'}`;
   return `<article class="tile habit-card">
     <header class="section-head"><div><h2>${esc(h.title)}</h2><p class="muted habit-meta">${h.time?esc(h.time)+' · ':''}${h.days.length===7?'Every day':dayNames.filter((_,i)=>h.days.includes(i)).join(', ')}${h.reminder?' · Reminder on':''}</p></div>
       ${edit('habits',h.id)}</header>
-    <div class="habit-comparison">${comparison('Last 7 days',stat.current)}${comparison('Previous 7 days',stat.previous)}${comparison('Last 30 days',stat.month)}</div>
-    <footer class="habit-footer"><div><strong>${stat.streak} day${stat.streak===1?'':'s'} in a row</strong>
-      <small>${trend===null?'More history needed for a weekly comparison':trend===0?'Same as previous week':`${Math.abs(trend)} percentage points ${trend>0?'higher':'lower'}`}</small></div>
+    ${comparisons?`<div class="habit-comparison">${comparisons}</div>`:''}
+    <footer class="habit-footer"><div><strong>${summary}</strong>${change?`<small>${change}</small>`:''}</div>
       ${today?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):'<small>Rest day</small>'}</footer>
   </article>`;
 }
