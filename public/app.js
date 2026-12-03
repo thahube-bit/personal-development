@@ -14,7 +14,7 @@ mobileMenu.addEventListener('close',()=>menuButton.setAttribute('aria-expanded',
 mobileMenu.addEventListener('click',e=>{
   if(e.target===mobileMenu){
     const bounds=mobileMenu.getBoundingClientRect();
-    if(e.clientX>=bounds.right)mobileMenu.close();
+    if(e.clientY<bounds.top || e.clientX<bounds.left || e.clientX>=bounds.right)mobileMenu.close();
     return;
   }
   const link=e.target.closest('a');
@@ -26,6 +26,8 @@ mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
 const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'Journal', money:'Money', settings:'Settings' };
+const dockPages = ['dashboard','goals','habits','money'];
+const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
@@ -67,9 +69,11 @@ function login(){
   data=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
-  menuButton.hidden=true;
+  $('dock-links').replaceChildren();
+  $('mobile-dock').hidden=true;
   if(mobileMenu.open)mobileMenu.close();
-  main.innerHTML=`<div class="login"><h1>Welcome back</h1><form id="login" class="tile formstack">
+  delete main.dataset.page;
+  main.innerHTML=`<div class="login"><div class="login-brand"><span class="mark" aria-hidden="true">✦</span><span>Steady Days</span></div><h1>Welcome back</h1><form id="login" class="tile formstack">
     ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
     <label>${emailLogin?'Steady Days password':'Owner passphrase'}<input required type="password" name="password" autocomplete="current-password"></label>
     <button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>`;
@@ -99,10 +103,12 @@ function savingsRows(hide=false){
 function render(){
   if(!data)return;
   const page=route();
-  const navigation=Object.entries(pages).map(([id,name])=>`<a href="#${id}" ${id===page?'aria-current="page"':''}>${name}</a>`).join('');
-  $('nav').innerHTML=navigation;
-  $('mobile-nav').innerHTML=navigation;
-  menuButton.hidden=false;
+  $('nav').innerHTML=Object.keys(pages).map(id=>navLink(id,page)).join('');
+  $('dock-links').innerHTML=dockPages.map(id=>navLink(id,page)).join('');
+  $('mobile-nav').innerHTML=['journal','settings'].map(id=>navLink(id,page)).join('');
+  $('mobile-dock').hidden=false;
+  menuButton.classList.toggle('current',!dockPages.includes(page));
+  main.dataset.page=page;
   main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':pages[page]}</h1></div>${page==='dashboard'?`<div class="actions">${button('Add transaction','edit:transactions','primary')}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay), month=currentDay.slice(0,7);
@@ -110,8 +116,17 @@ function render(){
     const due=data.habits.filter(h=>scheduled(h,currentDay));
     const spending=b=>reports.get(currencyOf(b)).categories.get(b.category)||0;
     const alerts=data.budgets.filter(b=>b.month===month&&spending(b)>=b.amount*.8);
-    main.innerHTML+=`<section class="quote"><p class="eyebrow">Daily Islamic reflection</p><blockquote>${esc(q.text)}</blockquote><a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} ↗</a><p>${esc(q.reflection)}</p></section>${currencies.filter(c=>c==='MVR'||data.accounts.some(a=>currencyOf(a)===c)).map(c=>statsTiles(reports.get(c),c,true)).join('')}
-    <div class="grid">
+    main.innerHTML+=`<section class="quote">
+      <p class="eyebrow">Daily Islamic reflection</p>
+      <blockquote>${esc(q.text)}</blockquote>
+      <p class="quote-reflection">${esc(q.reflection)}</p>
+      <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
+    </section>
+    <section class="overview-money" aria-labelledby="overview-money-title">
+      <div class="section-head"><h2 id="overview-money-title">Money this month</h2><a class="text-link" href="#money">View money <span aria-hidden="true">↗</span></a></div>
+      ${currencies.filter(c=>c==='MVR'||data.accounts.some(a=>currencyOf(a)===c)).map(c=>`<div class="overview-currency"><h3>${c}</h3>${statsTiles(reports.get(c),c,true)}</div>`).join('')}
+    </section>
+    <div class="grid overview-grid">
       ${section('Today’s habits',add('habits'),due.map(h=>habitRow(h)).join('')||blank('No habits scheduled today.'))}
       ${section('Goals in progress',add('goals'),data.goals.filter(g=>!g.archived&&g.progress<100).slice(0,3).map(goalRow).join('')||blank('No active goals yet.'))}
       ${section('Savings goals',add('savings'),savingsRows(true))}
