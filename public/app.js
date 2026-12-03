@@ -322,7 +322,8 @@ function open(kind,id){
   editing={kind,old};
   $('form-title').textContent=kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
-  $('remove').hidden=!id||kind==='accounts';
+  $('remove').hidden=!id;
+  $('remove').textContent=kind==='accounts'?'Delete account':'Delete';
   const title=input('Name','title',old.title,'text','required maxlength="120"');
   const due=input('Target date','due',old.due,'date');
   const html={
@@ -435,16 +436,31 @@ editor.onsubmit=async e=>{
 };
 $('close').onclick=()=>dialog.close();
 $('remove').onclick=async ()=>{
+  if(saving)return;
   const {kind,old}=editing;
-  const linked=(kind==='transactions'&&old.goal)||(kind==='savings'&&data.transactions.some(t=>t.goal===old.id));
-  if(!confirm('Delete this '+names[kind]+'?'+(linked?' Linked savings progress will be updated.':'')))return;
+  const linkedTransactions=kind==='accounts'
+    ? data.transactions.filter(t=>t.account===old.id||t.destination===old.id)
+    : [];
+  const linked=(kind==='transactions'&&old.goal)||(kind==='savings'&&data.transactions.some(t=>t.goal===old.id))
+    ||linkedTransactions.some(t=>t.goal);
+  const affected=linkedTransactions.length;
+  const message=kind==='accounts'
+    ? `Permanently delete “${old.title}” from Steady Days?${affected?` This will also remove ${affected} linked transaction${affected===1?'':'s'}, including any transfers. Other account balances and reports will reflect those removals.`:''}`
+    : 'Delete this '+names[kind]+'?';
+  if(!confirm(message+(linked?' Linked savings progress will be updated.':'')))return;
+  $('remove').disabled=true;
+  const submit=editor.querySelector('[type=submit]');
+  submit.disabled=true;
   try{
     await modify(next=>{
       next[kind]=next[kind].filter(x=>x.id!==old.id);
+      if(kind==='accounts')next.transactions=next.transactions.filter(t=>t.account!==old.id&&t.destination!==old.id);
       if(kind==='savings')for(const t of next.transactions)if(t.goal===old.id)t.goal='';
     });
-    dialog.close();toast('Deleted.');
+    if(kind==='accounts'&&filter.account===old.id)filter.account='';
+    dialog.close();toast(kind==='accounts'?'Account deleted.':'Deleted.');
   }catch(e){$('form-error').textContent=e.message;}
+  finally{$('remove').disabled=false;submit.disabled=false;}
 };
 function download(name,content,type){
   const url=URL.createObjectURL(new Blob([content],{type}));
