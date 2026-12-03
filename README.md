@@ -6,12 +6,15 @@ A single-owner personal development and money management app. It includes a dail
 
 Use Node.js 24 or later. Run `npm run dev`, visit http://127.0.0.1:8788 and sign in with `local-development-passphrase`. The local server binds to loopback and uses SQLite to exercise the same Pages Function used in production. Local data is saved in the ignored `.local.db` file. Run `npm run check` for JavaScript syntax checks.
 
-## Cloudflare Pages deployment
+## Deploy to the existing Cloudflare Worker
 
-1. In Cloudflare, create a D1 database named `personal-development`. Open its D1 console and execute the statements in `migrations/0001_workspace.sql`. Alternatively, authenticate Wrangler and run `npx wrangler d1 execute personal-development --remote --file=migrations/0001_workspace.sql`.
-2. In Workers & Pages, create a **Pages** project using Git integration. Select `thahube-bit/personal-development` and production branch `main`. Choose preset **None**, leave the build command empty and set the output directory to `public`. Use the repository root. Pages deploys the `functions/` directory alongside the static output.
-3. In the project’s production settings, bind the D1 database as `DB` and add a secret named `OWNER_PASSPHRASE`. Generate a unique passphrase at least 24 characters long with a password manager. Keep it out of commits. Leave preview builds without the production bindings or use a separate preview database and secret.
-4. Redeploy and sign in with the configured secret. Verify that a test transaction survives signing out and signing back in. The app keeps data private via an HttpOnly session cookie. Rotate the secret in Cloudflare if access needs to be reset. Rotating it invalidates all existing sessions.
+1. Open **Workers & Pages → personal-development → Settings → Builds**. Connect the GitHub repository `thahube-bit/personal-development`, select `main` as production, use the repository root, and leave the build command empty. Use `npx --yes wrangler@4 deploy` as the deploy command. This project has no frontend build step.
+2. The Wrangler configuration enables the production workers.dev URL and declares the `DB` binding. Wrangler can provision D1 automatically. If the deployment requires an explicit database ID, create or select the D1 database in Cloudflare, copy its ID, and set `database_id` in the DB binding in `wrangler.jsonc`. Redeploy after the change.
+3. In **Storage & databases → D1**, open the database bound as `DB` and run `migrations/0001_workspace.sql` in its console. With an authenticated CLI, use `npx --yes wrangler@4 d1 migrations apply DB --remote` after the binding is configured.
+4. In the Worker's **Settings → Variables and Secrets**, add the runtime secret `OWNER_PASSPHRASE`. Use an app-specific password-manager-generated value at least 24 characters long. Keep it out of Git and build variables. Sign in to the production worker with that value.
+5. Open the production URL from the **Domains** tab. Verify a test transaction survives signing out and back in.
+
+Rotating the runtime secret invalidates existing sessions. The repository still contains the Pages Functions entry point for Pages deployments.
 
 ## Quote content
 
