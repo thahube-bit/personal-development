@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf } from './ledger.js';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 
@@ -71,6 +71,7 @@ function login(){
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
   $('dock-links').replaceChildren();
+  cigaretteDay='';
   $('mobile-dock').hidden=true;
   if(mobileMenu.open)mobileMenu.close();
   delete main.dataset.page;
@@ -91,7 +92,7 @@ const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const reviewPeriods = {weekly:7,monthly:30,yearly:365};
 const checkinLabels = {'on-time':'On time',late:'Late',missed:'Missed',completed:'Completed'};
 const historyDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-let notificationBusy=false, habitView='today', habitRange='weekly';
+let notificationBusy=false, habitView='today', habitRange='weekly', cigaretteDay='', cigaretteHistory=7;
 function checkinLabel(entry){
   if(!entry)return 'Completed';
   const status=checkinStatus(entry);
@@ -159,11 +160,53 @@ async function manageNotifications(action){
     }
   }finally{notificationBusy=false;await refreshPushPanel();}
 }
+function renderCigarettes(){
+  const day=cigaretteDay||currentDay, count=data.cigarettes?.[day];
+  const label=day===currentDay?'Today':historyDate.format(new Date(day));
+  const summary=cigarettePeriod(data.cigarettes,currentDay,cigaretteHistory);
+  main.innerHTML+=`<section class="tile cigarette-log">
+    <div class="section-head"><div><h2>${label}</h2><p class="muted">${count===undefined?'No entry yet':`${count} cigarette${count===1?'':'s'} recorded`}</p></div>
+      <label>Date<input id="cigarette-date" type="date" value="${esc(day)}" max="${currentDay}"></label></div>
+    <form id="cigarette-count" class="cigarette-form">
+      <label>Daily count<input type="number" name="count" inputmode="numeric" min="0" step="1" required value="${count??''}" placeholder="Enter total"></label>
+      <button type="submit" class="primary">Save count</button>
+      <button type="button" class="secondary" data-action="cigarette:add" aria-label="Add one cigarette">+1</button>
+    </form>
+  </section>
+  <section class="tile cigarette-log">
+    <div class="section-head"><h2>Daily history</h2><div class="segmented" role="group" aria-label="Cigarette history period">
+      ${[7,30].map(n=>`<button data-action="cigarette-history:${n}" aria-pressed="${n===cigaretteHistory}">${n} days</button>`).join('')}</div></div>
+    <div class="habit-comparison cigarette-stats">
+      <div><small>Total cigarettes</small><strong>${summary.recorded?summary.total:'—'}</strong></div>
+      <div><small>Days logged</small><strong>${summary.recorded}/${cigaretteHistory}</strong></div>
+      <div><small>Smoke-free days</small><strong>${summary.smokeFree}</strong></div></div>
+    <ul class="cigarette-days">${summary.rows.map(({day:date,count:n})=>`<li>
+      <button data-action="cigarette-date:${date}" ${date===day?'aria-current="date"':''}><span>${historyDate.format(new Date(date))}</span>
+      <span class="${n===undefined?'muted':''}">${n===undefined?'No entry':n===0?'Smoke-free':`${n} cigarette${n===1?'':'s'}`}</span></button></li>`).join('')}</ul>
+  </section>`;
+  $('cigarette-date').onchange=e=>{
+    if(!validLogDate(e.target.value)||e.target.value>currentDay){e.target.value=day;return;}
+    cigaretteDay=e.target.value;render();
+  };
+  $('cigarette-count').onsubmit=async e=>{
+    e.preventDefault();
+    const raw=e.currentTarget.elements.count.value;
+    if(!raw||saving)return;
+    try{await saveCigaretteCount(day,Number(raw));}catch(error){toast(error.message);}
+  };
+}
+async function saveCigaretteCount(day,count){
+  if(!validLogDate(day)||day>dateKey()||!validCigaretteCount(count))throw new Error('Enter a whole number of cigarettes for today or an earlier date.');
+  await modify(next=>{next.cigarettes??={};next.cigarettes[day]=count;});
+  toast('Daily count saved.');
+}
 function renderHabits(){
   const habits=[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
   main.innerHTML+=`<div class="segmented habit-tabs" role="group" aria-label="Habit view">
     <button data-action="habit-view:today" aria-pressed="${habitView==='today'}">Today</button>
-    <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Consistency</button></div>`;
+    <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Consistency</button>
+    <button data-action="habit-view:cigarettes" aria-pressed="${habitView==='cigarettes'}">Cigarette log</button></div>`;
+  if(habitView==='cigarettes'){renderCigarettes();return;}
   if(habitView==='consistency'){
     const count=reviewPeriods[habitRange];
     main.innerHTML+=`<section class="tile habit-review"><div class="segmented" role="group" aria-label="Consistency period">
@@ -563,6 +606,13 @@ main.addEventListener('click',async e=>{
   const [cmd,kind,id]=action.split(':');
   try{
     if(cmd==='habit-view'){habitView=kind;render();}
+    if(cmd==='cigarette-history'){cigaretteHistory=Number(kind);render();}
+    if(cmd==='cigarette-date'){cigaretteDay=kind;render();}
+    if(cmd==='cigarette'){
+      refreshDay();
+      const day=cigaretteDay||currentDay;
+      await saveCigaretteCount(day,(data.cigarettes?.[day]??0)+1);
+    }
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money'){moneyView=kind;render();}

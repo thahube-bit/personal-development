@@ -225,3 +225,12 @@ main:focus{outline:none}
 .savings-plan strong{font-size:1rem}
 .savings-plan small{display:block;margin-top:3px}
 .savings-deposit{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px}
+
+.cigarette-log{margin-bottom:14px}
+.cigarette-log .section-head>label{min-width:125px}
+.cigarette-form{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end;max-width:490px}
+.cigarette-form button{min-height:42px}
+.cigarette-stats{margin:8px 0 12px}
+.cigarette-days{list-style:none;padding:0;margin:0;max-height:24rem;overflow:auto}
+.cigarette-days button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
+.cigarette-days button[aria-current=date],.cigarette-days button:hover{background:#f1f6ef}

@@ -34,8 +34,27 @@ const weekdays = days => Array.isArray(days) && days.length>0 && days.length<=7 
 const validSchedule = h => h.schedules===undefined || (Array.isArray(h.schedules)&&h.schedules.length>0
   && h.schedules[0]?.from===h.start && h.schedules.every((entry,i)=>entry&&date(entry.from)&&weekdays(entry.days)&&(!i||entry.from>h.schedules[i-1].from)));
 const money = (v, min = 1) => Number.isSafeInteger(v) && v >= min && v <= 100000000000;
+export const validCigaretteCount = count => Number.isSafeInteger(count) && count>=0;
+export const validLogDate = date;
+export function cigarettePeriod(log, today, days) {
+  const rows=Array.from({length:days},(_,i)=>{
+    const day=shift(today,-i);
+    return {day,count:log?.[day]};
+  });
+  const recorded=rows.filter(row=>row.count!==undefined);
+  return {
+    rows, recorded:recorded.length,
+    total:recorded.reduce((sum,row)=>sum+row.count,0),
+    smokeFree:recorded.filter(row=>row.count===0).length
+  };
+}
+function validCigaretteLog(log){
+  return log===undefined || (log!==null&&typeof log==='object'&&!Array.isArray(log)
+    && Object.keys(log).length<=5000
+    && Object.entries(log).every(([day,count])=>date(day)&&validCigaretteCount(count)));
+}
 export function validate(d) {
-  if (!d || typeof d.hidden !== 'boolean') return false;
+  if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }
