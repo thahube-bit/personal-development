@@ -36,15 +36,18 @@ export function validate(d) {
     && d.goals.every(g=>label(g.title) && label(g.category) && optional(g.next) && (!g.due || date(g.due)) && Number.isInteger(g.progress) && g.progress>=0 && g.progress<=100 && typeof g.archived==='boolean')
     && d.journal.every(j=>date(j.date) && label(j.note,10000))
     && d.habits.every(h=>label(h.title) && date(h.start) && Array.isArray(h.days) && h.days.length>0 && h.days.every(n=>Number.isInteger(n) && n>=0 && n<=6)
+      && (h.time===undefined||typeof h.time==='string'&&(h.time===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time)))
+      && (h.reminder===undefined||typeof h.reminder==='boolean'&&(!h.reminder||!!h.time))
       && Array.isArray(h.logs) && h.logs.every(x=>date(x) && scheduled(h,x)) && new Set(h.logs).size===h.logs.length);
 }
 export const shift = (day,n) => new Date(Date.parse(day)+86400000*n).toISOString().slice(0,10);
 export const scheduled = (h,day) => day>=h.start && h.days.includes(new Date(day).getUTCDay());
 export function habitStats(h,today) {
   const logs = new Set(h.logs);
-  const rate = count => {
-    const days = Array.from({length:count},(_,i)=>shift(today,-i)).filter(d=>scheduled(h,d));
-    return days.length ? Math.round(100*days.filter(d=>logs.has(d)).length/days.length) : 0;
+  const period = (offset,count) => {
+    const days = Array.from({length:count},(_,i)=>shift(today,-i-offset)).filter(d=>scheduled(h,d));
+    const complete = days.filter(d=>logs.has(d)).length;
+    return { complete, total:days.length, percent:days.length?Math.round(100*complete/days.length):null };
   };
   let streak=0;
   for(let day=today;day>=h.start;day=shift(day,-1)){
@@ -52,5 +55,5 @@ export function habitStats(h,today) {
     if(!logs.has(day)){if(day===today) continue; break;}
     streak++;
   }
-  return { streak, week:rate(7), month:rate(30) };
+  return { streak, current:period(1,7), previous:period(8,7), month:period(1,30) };
 }

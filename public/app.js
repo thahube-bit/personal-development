@@ -1,5 +1,6 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, scheduled, habitStats, shift, currencies, currencyOf } from './ledger.js';
 import { dailyQuote } from './quotes.js';
+import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -86,10 +87,63 @@ function login(){
     finally{submit.disabled=false;}
   };
 }
-function habitRow(h,full=false){
-  const s=habitStats(h,currentDay), done=h.logs.includes(currentDay);
-  const check=scheduled(h,currentDay)?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):'';
-  return row(h.title,`${s.streak} in a row${full ? ` · ${s.week}% last 7 days · ${s.month}% last 30 days` : ''}`,check+(full?edit('habits',h.id):''));
+const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let notificationBusy=false;
+function habitRow(h){
+  const {streak}=habitStats(h,currentDay), done=h.logs.includes(currentDay);
+  return row(h.title,`${h.time?h.time+' · ':''}${streak} in a row`,button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'));
+}
+function habitCard(h){
+  const stat=habitStats(h,currentDay), today=scheduled(h,currentDay), done=h.logs.includes(currentDay);
+  const trend=stat.current.percent===null||stat.previous.percent===null?null:stat.current.percent-stat.previous.percent;
+  const comparison = (label,p) => `<div><small>${label}</small><strong>${p.percent===null?'—':p.percent+'%'}</strong>
+    ${p.total?meter(p.percent):''}<small>${p.total?`${p.complete} of ${p.total} completed`:'No scheduled days'}</small></div>`;
+  return `<article class="tile habit-card">
+    <header class="section-head"><div><h2>${esc(h.title)}</h2><p class="muted habit-meta">${h.time?esc(h.time)+' · ':''}${h.days.length===7?'Every day':dayNames.filter((_,i)=>h.days.includes(i)).join(', ')}${h.reminder?' · Reminder on':''}</p></div>
+      ${edit('habits',h.id)}</header>
+    <div class="habit-comparison">${comparison('Last 7 days',stat.current)}${comparison('Previous 7 days',stat.previous)}${comparison('Last 30 days',stat.month)}</div>
+    <footer class="habit-footer"><div><strong>${stat.streak} day${stat.streak===1?'':'s'} in a row</strong>
+      <small>${trend===null?'More history needed for a weekly comparison':trend===0?'Same as previous week':`${Math.abs(trend)} percentage points ${trend>0?'higher':'lower'}`}</small></div>
+      ${today?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):'<small>Rest day</small>'}</footer>
+  </article>`;
+}
+async function refreshPushPanel(){
+  const slot=$('habit-push');
+  if(!slot)return;
+  if(!supportsPush()){slot.textContent='This browser does not support push notifications.';return;}
+  try{
+    const subscription=await currentSubscription();
+    const active=Notification.permission==='granted'&&subscription&&(await api('POST',{endpoint:subscription.endpoint},'push-status')).enabled;
+    if(!slot.isConnected)return;
+    slot.innerHTML=active
+      ?`<p>Notifications enabled on this device.</p><div class="actions">${button('Send test','notify:test')}${button('Turn off','notify:disable')}</div>`
+      :`<p>Receive reminders on this device, even when Steady Days is closed.</p>${button('Enable notifications','notify:enable','primary')}`;
+  }catch{
+    if(slot.isConnected)slot.innerHTML=`<p>Notification status is unavailable.</p>${button('Enable notifications','notify:enable','primary')}`;
+  }
+}
+async function manageNotifications(action){
+  if(notificationBusy)return;
+  notificationBusy=true;
+  try{
+    if(action==='enable'){await subscribe(api);toast('Notifications enabled on this device.');}
+    else{
+      const subscription=await currentSubscription();
+      if(!subscription)throw new Error('Enable notifications on this device first.');
+      await api('POST',{endpoint:subscription.endpoint},action==='test'?'push-test':'push-disable');
+      if(action==='disable'){await subscription.unsubscribe();toast('Notifications turned off.');}
+      else toast('Test notification sent.');
+    }
+  }finally{notificationBusy=false;await refreshPushPanel();}
+}
+function renderHabits(){
+  const due=data.habits.filter(h=>scheduled(h,currentDay)), complete=due.filter(h=>h.logs.includes(currentDay)).length;
+  const habits=[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+  main.innerHTML+=`<section class="tile habit-overview"><div><h2>Today</h2><p>${complete} of ${due.length} habits completed</p>${due.length?meter(complete/due.length*100):''}</div>${button('Add habit','edit:habits','primary')}</section>
+    <section class="tile habit-notifications"><h2>Habit notifications</h2><div id="habit-push" aria-live="polite">Checking device settings…</div><small>Reminder times use Maldives time.</small></section>
+    <div class="habit-grid">${habits.map(habitCard).join('')||section('My habits',null,blank('Add a habit and choose its schedule.'))}</div>
+    ${habits.length?'<p class="habit-footnote muted">Consistency counts scheduled days before today.</p>':''}`;
+  refreshPushPanel();
 }
 function goalRow(g){
   return row(g.title,`${g.progress}% · ${g.category}${g.due?' · '+g.due:''}${g.next?' · '+g.next:''}${g.archived?' · Archived':''}`,edit('goals',g.id));
@@ -134,7 +188,7 @@ function render(){
     </div>`;
   }
   if(page==='goals') main.innerHTML+=section('My goals',add('goals'),data.goals.map(goalRow).join('')||blank('Add a goal and choose your next action.'));
-  if(page==='habits') main.innerHTML+=section('My habits',add('habits'),data.habits.map(h=>habitRow(h,true)).join('')||blank('Add a habit and choose the days to practise it.'));
+  if(page==='habits') renderHabits();
   if(page==='journal') main.innerHTML+=section('Private entries',add('journal'),[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>`<article>${row(j.date,'',edit('journal',j.id))}<p class="journal">${esc(j.note)}</p></article>`).join('')||blank('What went well today? What would you like to do differently?'));
   if(page==='money') renderMoney();
   if(page==='settings') main.innerHTML+=section('Workspace', '', `
@@ -273,7 +327,7 @@ function open(kind,id){
   const due=input('Target date','due',old.due,'date');
   const html={
     goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
-    habits:()=>title+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
+    habits:()=>title+input('Time (Maldives)','time',old.time,'time')+check('Send a reminder','reminder',old.reminder)+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
     journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
     accounts:()=>title+select('Account type','kind',['Cash','Bank','Savings'],old.kind)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
     budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...categories,...data.transactions.map(t=>t.category),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
@@ -314,6 +368,11 @@ function open(kind,id){
     $('fields').querySelector('.allocation').open=!!old.goal;
     update();
   }
+  if(kind==='habits'){
+    const time=editor.elements.time, reminder=editor.elements.reminder;
+    const sync=()=>{time.required=reminder.checked;};
+    reminder.onchange=sync;sync();
+  }
   dialog.showModal();
 }
 async function commit(next){
@@ -351,7 +410,7 @@ editor.onsubmit=async e=>{
         const start=old.start||currentDay;
         const logs=(old.logs||[]).filter(day=>scheduled({days,start},day));
         if(logs.length!==(old.logs||[]).length&&!confirm('Changing the schedule removes check-ins on days no longer scheduled. Continue?'))throw new Error('Schedule unchanged.');
-        return {...clean(v,['title']),days,start,logs};
+        return {...clean(v,['title','time']),reminder:form.has('reminder'),days,start,logs};
       },
       journal:()=>clean(v,['date','note']),
       accounts:()=>({...clean(v,['title','kind','currency']),opening:amount('opening'),archived:form.has('archived')}),
@@ -402,6 +461,7 @@ main.addEventListener('click',async e=>{
   if(!action||!data||saving)return;
   const [cmd,kind,id]=action.split(':');
   try{
+    if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money'){moneyView=kind;render();}
     if(cmd==='month'){
       const first=filter.month+'-01';

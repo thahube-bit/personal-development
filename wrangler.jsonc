@@ -9,6 +9,7 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/workspace"]
   },
+  "triggers": {"crons": ["* * * * *"]},
   "d1_databases": [
     {
       "binding": "DB",

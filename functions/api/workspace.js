@@ -1,4 +1,5 @@
 import { validate } from '../../public/ledger.js';
+import { pushSettings } from '../../push.js';
 
 const json = (body, status = 200, headers = {}) => Response.json(body, {
   status, headers: { 'Cache-Control': 'no-store', ...headers }
@@ -57,6 +58,7 @@ export async function onRequest({ request, env }) {
   if (!key || !await DB.prepare('SELECT token FROM sessions WHERE token = ? AND expires > ?').bind(key, Date.now()).first()) {
     return json({ error: 'Sign in to continue.' }, 401);
   }
+  if (action?.startsWith('push-')) return pushSettings(request,DB);
   if (request.method === 'POST' && action === 'logout') {
     await DB.prepare('DELETE FROM sessions WHERE token = ?').bind(key).run();
     return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, secure) });

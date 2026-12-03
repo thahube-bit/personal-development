@@ -25,3 +25,9 @@ The dashboard rotates through 14 original motivational lines and reflections ins
 ## First-release limits
 
 One owner, MVR and USD with same-currency transfers, manual entry, and a 500 KB workspace write limit. Goals use percentage progress and a next action. Journal and financial records are stored in D1 as one revisioned document. Concurrent writes detect conflicts and ask the user to reload. Download an export before deleting records. Cloudflare’s own backup retention is managed separately.
+
+## Habit reminders
+
+Apply `migrations/0003_habit_reminders.sql` before deploying the reminder feature. The Worker runs every minute and checks scheduled habits in Maldives time. It generates the Web Push signing key on first setup and keeps it in D1.
+
+On each device, open **Habits → Enable notifications**, allow browser notifications, and use **Send test**. Add or edit a habit, choose a local time and days, and turn on **Send a reminder**. The notification groups habits due in the same minute and opens Habits. Completed habits are skipped. Browser and operating system settings can delay or suppress delivery.

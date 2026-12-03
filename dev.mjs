@@ -14,6 +14,7 @@ const DB = {
     const statement = database.prepare(sql);
     const bind = (...args) => ({
       first: () => statement.get(...args),
+      all: () => ({results:statement.all(...args)}),
       run: () => ({meta:statement.run(...args)})
     });
     return {...bind(),bind};
@@ -25,7 +26,7 @@ const DB = {
   }
 };
 const env={DB,OWNER_PASSPHRASE:process.env.OWNER_PASSPHRASE || 'local-development-passphrase'};
-const files={'/':'index.html','/app.js':'app.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js'};
+const files={'/':'index.html','/app.js':'app.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js'};
 const types={html:'text/html',js:'text/javascript',css:'text/css'};
 createServer(async (req,res)=>{
   try {

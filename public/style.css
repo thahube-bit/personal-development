@@ -178,3 +178,21 @@ main:focus{outline:none}
   .overview-currency .stats .tile{padding:8px}
   .overview-currency .stats .tile small{font-size:.72rem}
 }
+
+.habit-overview,.habit-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.habit-overview>div{flex:1;max-width:440px}
+.habit-overview p{margin:5px 0;color:var(--muted)}
+.habit-notifications{margin-top:12px}
+.habit-notifications #habit-push{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin:8px 0}
+.habit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
+.habit-meta{font-size:.84rem;margin-top:4px}
+.habit-card .section-head{flex-wrap:nowrap}
+.habit-card h2{overflow-wrap:anywhere}
+.habit-comparison{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.habit-comparison>div{display:flex;flex-direction:column;gap:5px;padding:9px;border-radius:9px;background:#f1f6ef}
+.habit-comparison small{font-size:.73rem}
+.habit-comparison strong{font-size:1.45rem;line-height:1.05}
+.habit-footer{border-top:1px solid var(--line);margin-top:13px;padding-top:12px}
+.habit-footer small{display:block;margin-top:3px}
+.habit-footnote{margin:12px 2px;font-size:.82rem}
+@media(max-width:900px){.habit-grid{grid-template-columns:1fr}}
