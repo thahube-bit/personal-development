@@ -195,8 +195,12 @@ function savingsRows(hide=false){
       case 'due': guidance=`Due this month · ${format(plan.remaining)} remaining`;break;
       case 'monthly': guidance=`<strong>${format(plan.amount)}</strong> per month <small>${plan.months} monthly deposits starting this month</small>`;break;
     }
-    return row(s.title,`${format(saved)} / ${format(s.amount)} · ${percent}%${s.due?' · '+s.due:''}`,edit('savings',s.id))+
-      meter(percent)+`<p class="savings-plan">${guidance}</p>`;
+    const deposits=hide?[]:data.transactions.filter(t=>t.goal===s.id&&t.direction==='contribution'&&t.date<=currentDay);
+    const latest=deposits.reduce((last,t)=>!last||t.date>=last.date?t:last,null);
+    const deposit=hide?'':button('Record deposit',`deposit:${s.id}`,'primary');
+    return row(s.title,`${format(saved)} saved of ${format(s.amount)} · ${percent}%${s.due?' · '+s.due:''}`,edit('savings',s.id))+
+      meter(percent)+`<p class="savings-plan">${guidance}</p>`+
+      (hide?'':`<div class="savings-deposit"><small>${latest?`Last deposit · ${format(latest.amount)} · ${esc(latest.date)}`:''}</small>${deposit}</div>`);
   }).join('')||blank('No savings goals yet.');
 }
 function render(){
@@ -363,11 +367,15 @@ const check=(label,name,value)=>`<label><span><input name="${name}" type="checkb
 const cash=(label,name,v='',zero=false)=>input(label,name,v===''?'':v/100,'number',`required min="${zero?-1000000000:.01}" max="1000000000" step="0.01" inputmode="decimal"`);
 function open(kind,id){
   const old=data[kind]?.find(x=>x.id===id)||{};
+  const goal=kind==='deposit'&&data.savings.find(s=>s.id===id);
+  const depositAccounts=goal?data.accounts.filter(a=>!a.archived&&currencyOf(a)===currencyOf(goal)):[];
+  if(kind==='deposit'&&!goal)return;
+  if(goal&&!depositAccounts.length)throw new Error(`Add an active ${currencyOf(goal)} account first under Money → Accounts.`);
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
-  editing={kind,old};
-  $('form-title').textContent=kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
+  editing={kind,old,goal};
+  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
-  $('remove').hidden=!id;
+  $('remove').hidden=!id||kind==='deposit';
   $('remove').textContent=kind==='accounts'?'Delete account':'Delete';
   const title=input('Name','title',old.title,'text','required maxlength="120"');
   const due=input('Target date','due',old.due,'date');
@@ -378,6 +386,15 @@ function open(kind,id){
     accounts:()=>title+select('Account type','kind',['Cash','Bank','Savings'],old.kind)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
     budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...categories,...data.transactions.map(t=>t.category),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
     savings:()=>title+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Target amount','amount',old.amount)+due,
+    deposit:()=>{
+      const accounts=depositAccounts.map(a=>[a.id,a.title]);
+      const destination=depositAccounts.find(a=>a.kind==='Savings')?.id||accounts[0][0];
+      return `<p class="muted">${esc(goal.title)}</p>`+cash(`Deposit amount (${currencyOf(goal)})`,'amount')+
+        input('Date','date',currentDay,'date','required')+
+        select('Deposit into','destination',accounts,destination)+
+        `<label>Money from<select name="account" required>${options([['','Choose a source'],['external','Outside my Steady Days accounts'],...accounts],'')}</select></label>`+
+        note('Note',undefined,500);
+    },
     transactions:()=>{
       const accountList=data.accounts.filter(a=>!a.archived||[old.account,old.destination].includes(a.id)).map(a=>[a.id,a.title+' ('+currencyOf(a)+')']);
       return `<div class="segmented transaction-types" role="group" aria-label="Transaction type">${['expense','income','transfer'].map(type=>`<label><input type="radio" name="type" value="${type}" ${type===(old.type||'expense')?'checked':''}><span>${type}</span></label>`).join('')}</div>`+input('Date','date',old.date||currentDay,'date','required')+cash('Amount','amount',old.amount)+select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])
@@ -414,6 +431,14 @@ function open(kind,id){
     $('fields').querySelector('.allocation').open=!!old.goal;
     update();
   }
+  if(goal){
+    const source=editor.elements.account, destination=editor.elements.destination;
+    const update=()=>{
+      for(const option of source.options)option.disabled=option.value===destination.value;
+      if(source.value===destination.value)source.value='';
+    };
+    destination.onchange=update;update();
+  }
   if(kind==='habits'){
     const time=editor.elements.time, reminder=editor.elements.reminder;
     const sync=()=>{time.required=reminder.checked;};
@@ -436,7 +461,7 @@ editor.onsubmit=async e=>{
   submit.disabled=true;
   $('remove').disabled=true;
   const form=new FormData(editor), v=Object.fromEntries(form);
-  const {kind,old}=editing;
+  const {kind,old,goal}=editing;
   const amount=k=>Math.round(Number(v[k])*100);
   try{
     if(kind==='credentials'){
@@ -467,6 +492,15 @@ editor.onsubmit=async e=>{
       accounts:()=>({...clean(v,['title','kind','currency']),opening:amount('opening'),archived:form.has('archived')}),
       budgets:()=>({...clean(v,['month','category','currency']),amount:amount('amount')}),
       savings:()=>({...clean(v,['title','due','currency']),amount:amount('amount')}),
+      deposit:()=>{
+        if(!v.account||v.account===v.destination)throw new Error('Choose a different source account.');
+        const external=v.account==='external';
+        return {
+          ...clean(v,['date','note']),amount:amount('amount'),goal:goal.id,direction:'contribution',
+          type:external?'income':'transfer',account:external?v.destination:v.account,
+          destination:external?'':v.destination,category:external?'Savings deposit':''
+        };
+      },
       transactions:()=>{
         if(v.type==='transfer'&&(!v.destination||v.account===v.destination||accountCurrency(v.account)!==accountCurrency(v.destination)))throw new Error('Choose a different account in the same currency.');
         return {...clean(v,['type','date','account','goal','direction','note']),amount:amount('amount'),destination:v.type==='transfer'?v.destination:'',category:v.type==='transfer'?'':v.category.trim()||'Other'};
@@ -477,10 +511,11 @@ editor.onsubmit=async e=>{
       if(kind==='accounts'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.account===old.id||t.destination===old.id))throw new Error('Create a new account to use a different currency. This account has transactions.');
       if(kind==='savings'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.goal===old.id))throw new Error('This goal has linked transactions. Remove the links before changing currency.');
       if(kind==='budgets'&&next.budgets.some(b=>b.id!==record.id&&b.month===record.month&&b.category===record.category&&currencyOf(b)===record.currency))throw new Error('A budget already exists for that category and month.');
-      const i=next[kind].findIndex(x=>x.id===record.id);
-      if(i<0)next[kind].push(record);else next[kind][i]=record;
+      const records=next[goal?'transactions':kind];
+      const i=records.findIndex(x=>x.id===record.id);
+      if(i<0)records.push(record);else records[i]=record;
     });
-    dialog.close();toast('Saved.');
+    dialog.close();toast(goal?'Deposit recorded.':'Saved.');
   }catch(err){$('form-error').textContent=err.message;}
   finally{submit.disabled=false;$('remove').disabled=false;}
 };
@@ -541,6 +576,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='report'){reportType=kind;render();}
     if(cmd==='category'){filter.category=decodeURIComponent(kind);filter.type=reportType;filter.search='';filter.account='';calendarDay='';moneyView='transactions';transactionView='daily';render();}
     if(cmd==='edit')open(kind,id);
+    if(cmd==='deposit')open('deposit',kind);
     if(cmd==='habit'){
       const now=new Date(), day=dateKey(now);
       if(day!==currentDay){refreshDay();return;}

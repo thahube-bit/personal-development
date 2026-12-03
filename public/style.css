@@ -224,3 +224,4 @@ main:focus{outline:none}
 .savings-plan{padding:8px 11px;margin:4px 0 12px;background:#f1f6ef;border-radius:8px;color:var(--green);font-size:.87rem}
 .savings-plan strong{font-size:1rem}
 .savings-plan small{display:block;margin-top:3px}
+.savings-deposit{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:0 0 14px}
