@@ -29,7 +29,7 @@ const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'J
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
-let editing, saving = false, statusTimer;
+let editing, saving = false, statusTimer, emailLogin = false;
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
 const visible = (n,currency) => data.hidden ? '••••' : money(n,currency);
@@ -55,8 +55,12 @@ async function api(method='GET',payload,action=''){
   return result;
 }
 async function load(){
-  try { const result=await api(); revision=result.revision; data=result.data||empty(); render(); }
-  catch(e){ if(e.status===401) login(); else showError(e.message); }
+  try { const result=await api(); revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render(); }
+  catch(e){
+    if(e.status!==401){showError(e.message);return;}
+    try { emailLogin=(await api('GET',null,'auth')).emailLogin; login(); }
+    catch(err){showError(err.message);}
+  }
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function login(){
@@ -65,12 +69,15 @@ function login(){
   $('mobile-nav').replaceChildren();
   menuButton.hidden=true;
   if(mobileMenu.open)mobileMenu.close();
-  main.innerHTML='<div class="login"><h1>Welcome back</h1><form id="login" class="tile formstack"><label>Owner passphrase<input required type="password" name="password" autocomplete="current-password"></label><button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>';
+  main.innerHTML=`<div class="login"><h1>Welcome back</h1><form id="login" class="tile formstack">
+    ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
+    <label>${emailLogin?'Steady Days password':'Owner passphrase'}<input required type="password" name="password" autocomplete="current-password"></label>
+    <button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>`;
   $('login').onsubmit=async e=>{
     e.preventDefault();
     const form=e.currentTarget, submit=form.querySelector('button');
     submit.disabled=true;
-    try{await api('POST',{password:new FormData(form).get('password')},'login');await load();}
+    try{await api('POST',Object.fromEntries(new FormData(form)),'login');await load();}
     catch(err){$('login-error').textContent=err.message;}
     finally{submit.disabled=false;}
   };
@@ -118,6 +125,7 @@ function render(){
   if(page==='settings') main.innerHTML+=section('Workspace', '', `
     ${row('Dashboard amounts', data.hidden?'Hidden':'Visible',button(data.hidden?'Show amounts':'Hide amounts','privacy'))}
     ${row('Data export','Download goals, habits, journal and financial records.',button('Export JSON','json'))}
+    ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
     ${row('Sign out','End this session on this device.',button('Sign out','logout'))}
     ${row('Delete all records','Requires your owner passphrase.',button('Delete records','purge','danger'))}`);
 }
@@ -243,7 +251,7 @@ function open(kind,id){
   const old=data[kind]?.find(x=>x.id===id)||{};
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
   editing={kind,old};
-  $('form-title').textContent=kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
+  $('form-title').textContent=kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
   $('remove').hidden=!id||kind==='accounts';
   const title=input('Name','title',old.title,'text','required maxlength="120"');
@@ -261,7 +269,14 @@ function open(kind,id){
         +`<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div><div id="cat">${input('Category','category',old.category||'Other','text','maxlength="120" list="transaction-categories"')+`<datalist id="transaction-categories">${options([...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])])}</datalist>`}</div>`
         +`<details class="allocation"> <summary>Savings allocation</summary>`+select('Savings goal','goal',[['','No allocation'],...data.savings.map(s=>[s.id,s.title+' ('+currencyOf(s)+')'])],old.goal)+select('Savings direction','direction',['contribution','withdrawal'],old.direction)+'</details>'+note('Note',old.note,500);
     },
-    purge:()=>'<p>This permanently deletes all workspace records and signs out every session.</p>'+input('Owner passphrase','password','','password','required autocomplete="current-password"')
+    credentials:()=>(
+      (emailLogin?'':input('Gmail address','email','','email','required autocomplete="username" autocapitalize="none"'))+
+      input(emailLogin?'Current password':'Current owner passphrase','currentPassword','','password','required autocomplete="current-password"')+
+      input('New password (at least 14 characters)','password','','password','required minlength="14" maxlength="128" autocomplete="new-password"')+
+      input('Confirm new password','confirmPassword','','password','required minlength="14" maxlength="128" autocomplete="new-password"')+
+      '<p class="muted">Saving signs you out on all devices.</p>'
+    ),
+    purge:()=>'<p>This permanently deletes all workspace records and signs out every session.</p>'+input(emailLogin?'Steady Days password':'Owner passphrase','password','','password','required autocomplete="current-password"')
   };
   dialog.classList.toggle('transaction-editor',kind==='transactions');
   $('fields').innerHTML=html[kind]();
@@ -304,6 +319,11 @@ editor.onsubmit=async e=>{
   const {kind,old}=editing;
   const amount=k=>Math.round(Number(v[k])*100);
   try{
+    if(kind==='credentials'){
+      if(v.password!==v.confirmPassword)throw new Error('The new passwords do not match.');
+      await api('POST',{email:v.email,currentPassword:v.currentPassword,password:v.password},'credentials');
+      editor.reset();dialog.close();emailLogin=true;login();toast('Sign in with your Gmail address and new password.');return;
+    }
     if(kind==='purge'){
       await api('DELETE',{password:v.password});
       dialog.close();login();return;
@@ -383,6 +403,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');
     if(cmd==='logout'){await api('POST',null,'logout');login();}
+    if(cmd==='credentials')open('credentials');
     if(cmd==='purge')open('purge');
     if(cmd==='copy'){
       const prior=shift(filter.month+'-01',-1).slice(0,7);

@@ -14,7 +14,9 @@ Use Node.js 24 or later. Run `npm run dev`, visit http://127.0.0.1:8788 and sign
 4. In the Worker's **Settings → Variables and Secrets**, add the runtime secret `OWNER_PASSPHRASE`. Use an app-specific password-manager-generated value at least 24 characters long. Keep it out of Git and build variables. Sign in to the production worker with that value.
 5. Open the production URL from the **Domains** tab. Verify a test transaction survives signing out and back in.
 
-Rotating the runtime secret invalidates existing sessions. The repository still contains the Pages Functions entry point for Pages deployments.
+The runtime secret also protects the stored password hash. Changing it after Gmail sign-in is enabled affects password verification. Use Settings in the app to change your password.
+
+Apply all SQL migrations in order before deploying. In Settings, use **Set up Gmail sign-in** while signed in with the initial owner passphrase. This uses a Gmail address as the username and a separate app password. After enrollment, the deployment passphrase alone can no longer sign in. The repository still contains the Pages Functions entry point for Pages deployments.
 
 ## Quote content
 

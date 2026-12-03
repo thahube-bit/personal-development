@@ -1,11 +1,14 @@
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { Readable } from 'node:stream';
 import { onRequest } from './functions/api/workspace.js';
 
 const database = new DatabaseSync('.local.db');
-database.exec(await readFile(new URL('./migrations/0001_workspace.sql', import.meta.url), 'utf8'));
+const migrations = new URL('./migrations/', import.meta.url);
+for (const name of (await readdir(migrations)).filter(name=>name.endsWith('.sql')).sort()) {
+  database.exec(await readFile(new URL(name,migrations),'utf8'));
+}
 const DB = {
   prepare(sql) {
     const statement = database.prepare(sql);
