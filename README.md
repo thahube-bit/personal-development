@@ -1,6 +1,6 @@
 # Steady Days
 
-A single-owner personal development and money management app. It includes a daily Qur’an-inspired dashboard reflection, goals, habits, a journal, MVR accounts, transactions, budgets, savings, and exports.
+A single-owner personal development and money management app. It includes a daily Qur’an-inspired dashboard reflection, goals, habits, a journal, MVR and USD accounts, transactions, budgets, savings, and exports.
 
 ## Run locally
 
@@ -22,4 +22,4 @@ The dashboard rotates through 14 original motivational lines and reflections ins
 
 ## First-release limits
 
-One owner, MVR, manual entry, and a 500 KB workspace write limit. Goals use percentage progress and a next action. Journal and financial records are stored in D1 as one revisioned document. Concurrent writes detect conflicts and ask the user to reload. Download an export before deleting records. Cloudflare’s own backup retention is managed separately.
+One owner, MVR and USD with same-currency transfers, manual entry, and a 500 KB workspace write limit. Goals use percentage progress and a next action. Journal and financial records are stored in D1 as one revisioned document. Concurrent writes detect conflicts and ask the user to reload. Download an export before deleting records. Cloudflare’s own backup retention is managed separately.
