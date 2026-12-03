@@ -3,8 +3,16 @@
 <body>
 <div class="shell">
 <aside><a class="brand" href="#dashboard"><span class="mark">✦</span>Steady Days</a><nav id="nav" aria-label="Workspace"></nav><div class="aside-bottom">Private workspace</div></aside>
-<main id="main"></main>
+<header class="mobile-header">
+  <a class="brand" href="#dashboard"><span class="mark" aria-hidden="true">✦</span>Steady Days</a>
+  <button type="button" class="secondary" id="open-menu" aria-controls="mobile-menu" aria-haspopup="dialog" aria-expanded="false" hidden>Menu</button>
+</header>
+<main id="main" tabindex="-1"></main>
 </div>
+<dialog id="mobile-menu" aria-labelledby="menu-title">
+  <header><h2 id="menu-title">Steady Days</h2><button type="button" id="close-menu" class="secondary" aria-label="Close menu">×</button></header>
+  <nav id="mobile-nav" aria-label="Workspace"></nav>
+</dialog>
 <dialog id="dialog" aria-labelledby="form-title"><form id="editor"><header><h2 id="form-title"></h2><button type="button" id="close" aria-label="Close">×</button></header><div id="fields"></div><p id="form-error" role="alert"></p><footer><button type="button" id="remove" class="danger">Delete</button><button type="submit" class="primary">Save</button></footer></form></dialog>
 <div id="status" role="status"></div>
 </body></html>

@@ -3,6 +3,28 @@ import { dailyQuote } from './quotes.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
+const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
+const mobileLayout = matchMedia('(max-width: 850px)');
+menuButton.onclick = () => {
+  mobileMenu.showModal();
+  menuButton.setAttribute('aria-expanded','true');
+};
+$('close-menu').onclick = () => mobileMenu.close();
+mobileMenu.addEventListener('close',()=>menuButton.setAttribute('aria-expanded','false'));
+mobileMenu.addEventListener('click',e=>{
+  if(e.target===mobileMenu){
+    const bounds=mobileMenu.getBoundingClientRect();
+    if(e.clientX>=bounds.right)mobileMenu.close();
+    return;
+  }
+  const link=e.target.closest('a');
+  if(!link)return;
+  mobileMenu.close();
+  if(link.hash===location.hash)main.focus({preventScroll:true});
+});
+mobileLayout.addEventListener('change',e=>{
+  if(!e.matches && mobileMenu.open)mobileMenu.close();
+});
 const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'Journal', money:'Money', settings:'Settings' };
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
@@ -40,6 +62,9 @@ function showError(message){ main.replaceChildren(); const p=document.createElem
 function login(){
   data=null;
   $('nav').replaceChildren();
+  $('mobile-nav').replaceChildren();
+  menuButton.hidden=true;
+  if(mobileMenu.open)mobileMenu.close();
   main.innerHTML='<div class="login"><h1>Welcome back</h1><form id="login" class="tile formstack"><label>Owner passphrase<input required type="password" name="password" autocomplete="current-password"></label><button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>';
   $('login').onsubmit=async e=>{
     e.preventDefault();
@@ -67,7 +92,10 @@ function savingsRows(hide=false){
 function render(){
   if(!data)return;
   const page=route();
-  $('nav').innerHTML=Object.entries(pages).map(([id,name])=>`<a href="#${id}" ${id===page?'aria-current="page"':''}>${name}</a>`).join('');
+  const navigation=Object.entries(pages).map(([id,name])=>`<a href="#${id}" ${id===page?'aria-current="page"':''}>${name}</a>`).join('');
+  $('nav').innerHTML=navigation;
+  $('mobile-nav').innerHTML=navigation;
+  menuButton.hidden=false;
   main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':pages[page]}</h1></div>${page==='dashboard'?`<div class="actions">${button('Add transaction','edit:transactions','primary')}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay), month=currentDay.slice(0,7);
@@ -372,7 +400,13 @@ function refreshDay(){
     currentDay=day;render();
   }
 }
-window.addEventListener('hashchange',render);
+window.addEventListener('hashchange',()=>{
+  render();
+  if(data && mobileLayout.matches){
+    window.scrollTo(0,0);
+    main.focus({preventScroll:true});
+  }
+});
 document.addEventListener('visibilitychange',refreshDay);
 setInterval(refreshDay,1000);
 load();
