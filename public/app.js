@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, scheduled, habitStats, shift, currencies, currencyOf } from './ledger.js';
+import { empty, dateKey, accountsBalance, monthly, savedFor, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf } from './ledger.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 
@@ -88,30 +88,47 @@ function login(){
   };
 }
 const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-let notificationBusy=false;
+const reviewPeriods = {weekly:7,monthly:30,yearly:365};
+const checkinLabels = {'on-time':'On time',late:'Late',missed:'Missed',completed:'Completed'};
+const historyDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+let notificationBusy=false, habitView='today', habitRange='weekly';
+function checkinLabel(entry){
+  if(!entry)return 'Completed';
+  const status=checkinStatus(entry);
+  return status==='completed'?`Checked in at ${entry.at}`:`${checkinLabels[status]} · ${entry.at}`;
+}
 function habitRow(h){
-  const {streak}=habitStats(h,currentDay), done=h.logs.includes(currentDay);
-  return row(h.title,`${h.time?h.time+' · ':''}${streak} in a row`,button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'));
+  const streak=habitStreak(h,currentDay), done=h.logs.includes(currentDay);
+  return row(h.title,done?checkinLabel(h.checkins?.[currentDay]):`${h.time?h.time+' · ':''}${streak} in a row`,button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'));
 }
 function habitCard(h){
-  const stat=habitStats(h,currentDay), today=scheduled(h,currentDay), done=h.logs.includes(currentDay);
-  const trend=stat.current.percent===null||stat.previous.percent===null?null:stat.current.percent-stat.previous.percent;
-  const comparisons = [['Last 7 days',stat.current],['Previous 7 days',stat.previous],['Last 30 days',stat.month]]
-    .filter(([,period])=>period.total>0)
-    .map(([label,period])=>`<div><small>${label}</small><strong>${period.percent}%</strong>
-      ${meter(period.percent)}<small>${period.complete} of ${period.total} completed</small></div>`).join('');
-  let summary = `${stat.streak} day${stat.streak===1?'':'s'} in a row`;
-  if(!comparisons){
-    summary=done?'Completed today':today?'Ready for your first check-in':'First check-in coming up';
-  }
-  const change=trend===0?'Same as previous week':trend===null?'':`${Math.abs(trend)} percentage points ${trend>0?'higher':'lower'}`;
+  const today=scheduled(h,currentDay), done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
+  const summary=done?checkinLabel(h.checkins?.[currentDay]):streak?`${streak} day${streak===1?'':'s'} in a row`:'Ready for your next check-in';
   return `<article class="tile habit-card">
     <header class="section-head"><div><h2>${esc(h.title)}</h2><p class="muted habit-meta">${h.time?esc(h.time)+' · ':''}${h.days.length===7?'Every day':dayNames.filter((_,i)=>h.days.includes(i)).join(', ')}${h.reminder?' · Reminder on':''}</p></div>
       ${edit('habits',h.id)}</header>
-    ${comparisons?`<div class="habit-comparison">${comparisons}</div>`:''}
-    <footer class="habit-footer"><div><strong>${summary}</strong>${change?`<small>${change}</small>`:''}</div>
-      ${today?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):'<small>Rest day</small>'}</footer>
+    <footer class="habit-footer"><strong>${today?summary:'Rest day'}</strong>
+      ${today?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):''}</footer>
   </article>`;
+}
+function consistencyCard(h,count){
+  const period=habitPeriod(h,currentDay,count);
+  const prior=habitPeriod(h,currentDay,count,count);
+  const change=period.percent===null||prior.percent===null?null:period.percent-prior.percent;
+  const trend=change===null?'':change===0?'Same as previous period':`${Math.abs(change)} percentage points ${change>0?'higher':'lower'} than previous period`;
+  const timed=period.onTime+period.late;
+  return `<article class="tile habit-card"><h2>${esc(h.title)}</h2>
+    ${!period.total?blank('Check in to start tracking.'):`
+      <div class="habit-comparison habit-results">
+        <div><small>Consistency</small><strong>${period.percent}%</strong>${meter(period.percent)}<small>${period.complete} of ${period.total} scheduled days</small></div>
+        ${timed?`<div><small>On time</small><strong>${Math.round(period.onTime/timed*100)}%</strong>${meter(period.onTime/timed*100)}<small>${period.onTime} on time · ${period.late} late</small></div>`:''}
+      </div>
+      ${trend?`<p class="habit-footnote muted">${trend}</p>`:''}
+      <details class="habit-history"><summary>Daily history</summary><ul>
+      ${period.rows.map(({day,status,entry})=>`<li><span>${historyDate.format(new Date(day))}${entry?.due?`<small>Scheduled ${esc(entry.due)}</small>`:''}</span>
+        <span class="habit-status status-${status}">${checkinLabels[status]}${entry?`<small>${esc(entry.at)}</small>`:''}</span></li>`).join('')}
+      </ul></details>`}
+    </article>`;
 }
 async function refreshPushPanel(){
   const slot=$('habit-push');
@@ -143,12 +160,22 @@ async function manageNotifications(action){
   }finally{notificationBusy=false;await refreshPushPanel();}
 }
 function renderHabits(){
-  const due=data.habits.filter(h=>scheduled(h,currentDay)), complete=due.filter(h=>h.logs.includes(currentDay)).length;
   const habits=[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+  main.innerHTML+=`<div class="segmented habit-tabs" role="group" aria-label="Habit view">
+    <button data-action="habit-view:today" aria-pressed="${habitView==='today'}">Today</button>
+    <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Consistency</button></div>`;
+  if(habitView==='consistency'){
+    const count=reviewPeriods[habitRange];
+    main.innerHTML+=`<section class="tile habit-review"><div class="segmented" role="group" aria-label="Consistency period">
+      ${Object.keys(reviewPeriods).map(key=>`<button data-action="habit-range:${key}" aria-pressed="${key===habitRange}">${key[0].toUpperCase()+key.slice(1)}</button>`).join('')}
+      </div><p class="habit-footnote muted">Last ${count} days. Today counts after you check in. On time means checking in by the scheduled minute. Earlier check-ins without a recorded time count toward consistency.</p></section>
+      <div class="habit-grid">${habits.map(h=>consistencyCard(h,count)).join('')||section('My habits',null,blank('Add a habit to start tracking.'))}</div>`;
+    return;
+  }
+  const due=habits.filter(h=>scheduled(h,currentDay)), complete=due.filter(h=>h.logs.includes(currentDay)).length;
   main.innerHTML+=`<section class="tile habit-overview"><div><h2>Today</h2><p>${complete} of ${due.length} habits completed</p>${due.length?meter(complete/due.length*100):''}</div>${button('Add habit','edit:habits','primary')}</section>
     <section class="tile habit-notifications"><h2>Habit notifications</h2><div id="habit-push" aria-live="polite">Checking device settings…</div><small>Reminder times use Maldives time.</small></section>
-    <div class="habit-grid">${habits.map(habitCard).join('')||section('My habits',null,blank('Add a habit and choose its schedule.'))}</div>
-    ${habits.length?'<p class="habit-footnote muted">Consistency counts scheduled days before today.</p>':''}`;
+    <div class="habit-grid">${habits.map(habitCard).join('')||section('My habits',null,blank('Add a habit and choose its schedule.'))}</div>`;
   refreshPushPanel();
 }
 function goalRow(g){
@@ -415,9 +442,14 @@ editor.onsubmit=async e=>{
         const days=form.getAll('days').map(Number);
         if(!days.length)throw new Error('Choose at least one day.');
         const start=old.start||currentDay;
-        const logs=(old.logs||[]).filter(day=>scheduled({days,start},day));
-        if(logs.length!==(old.logs||[]).length&&!confirm('Changing the schedule removes check-ins on days no longer scheduled. Continue?'))throw new Error('Schedule unchanged.');
-        return {...clean(v,['title','time']),reminder:form.has('reminder'),days,start,logs};
+        const logs=old.logs||[];
+        let schedules=old.schedules;
+        if(old.id&&(days.length!==old.days.length||days.some(day=>!old.days.includes(day)))){
+          const from=logs.includes(currentDay)?shift(currentDay,1):currentDay;
+          schedules=(schedules||[{from:start,days:old.days}]).filter(entry=>entry.from<from);
+          schedules.push({from,days});
+        }
+        return {...clean(v,['title','time']),reminder:form.has('reminder'),days,start,logs,checkins:old.checkins||{},...(schedules?{schedules}:{})};
       },
       journal:()=>clean(v,['date','note']),
       accounts:()=>({...clean(v,['title','kind','currency']),opening:amount('opening'),archived:form.has('archived')}),
@@ -483,6 +515,8 @@ main.addEventListener('click',async e=>{
   if(!action||!data||saving)return;
   const [cmd,kind,id]=action.split(':');
   try{
+    if(cmd==='habit-view'){habitView=kind;render();}
+    if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money'){moneyView=kind;render();}
     if(cmd==='month'){
@@ -495,7 +529,22 @@ main.addEventListener('click',async e=>{
     if(cmd==='report'){reportType=kind;render();}
     if(cmd==='category'){filter.category=decodeURIComponent(kind);filter.type=reportType;filter.search='';filter.account='';calendarDay='';moneyView='transactions';transactionView='daily';render();}
     if(cmd==='edit')open(kind,id);
-    if(cmd==='habit')await modify(next=>{const h=next.habits.find(h=>h.id===kind);h.logs=h.logs.includes(currentDay)?h.logs.filter(d=>d!==currentDay):[...h.logs,currentDay];});
+    if(cmd==='habit'){
+      const now=new Date(), day=dateKey(now);
+      if(day!==currentDay){refreshDay();return;}
+      await modify(next=>{
+        const h=next.habits.find(h=>h.id===kind);
+        if(!h||!scheduled(h,day))return;
+        h.checkins??={};
+        if(h.logs.includes(day)){
+          h.logs=h.logs.filter(d=>d!==day);
+          delete h.checkins[day];
+        }else{
+          h.logs.push(day);
+          h.checkins[day]={at:habitClock(now),due:h.time||''};
+        }
+      });
+    }
     if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');

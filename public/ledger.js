@@ -1,4 +1,6 @@
 export const dateKey = (date = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone:'Indian/Maldives', year:'numeric', month:'2-digit', day:'2-digit'}).format(date);
+const maldivesClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+export const habitClock = date => maldivesClock.format(date);
 export const empty = () => ({goals:[], habits:[], journal:[], accounts:[], transactions:[], budgets:[], savings:[], hidden:false});
 export const currencies = ['MVR', 'USD'];
 export const currencyOf = record => record?.currency ?? 'MVR';
@@ -17,6 +19,10 @@ const label = (v, max = 120) => typeof v === 'string' && v.trim().length > 0 && 
 const optional = (v, max = 500) => typeof v === 'string' && v.length <= max;
 const date = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
 const month = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const clockTime = t => typeof t==='string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
+const weekdays = days => Array.isArray(days) && days.length>0 && days.length<=7 && new Set(days).size===days.length && days.every(n=>Number.isInteger(n)&&n>=0&&n<=6);
+const validSchedule = h => h.schedules===undefined || (Array.isArray(h.schedules)&&h.schedules.length>0
+  && h.schedules[0]?.from===h.start && h.schedules.every((entry,i)=>entry&&date(entry.from)&&weekdays(entry.days)&&(!i||entry.from>h.schedules[i-1].from)));
 const money = (v, min = 1) => Number.isSafeInteger(v) && v >= min && v <= 100000000000;
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean') return false;
@@ -35,25 +41,53 @@ export function validate(d) {
     && d.savings.every(s=>currencies.includes(currencyOf(s)) && label(s.title) && money(s.amount) && (!s.due || date(s.due)))
     && d.goals.every(g=>label(g.title) && label(g.category) && optional(g.next) && (!g.due || date(g.due)) && Number.isInteger(g.progress) && g.progress>=0 && g.progress<=100 && typeof g.archived==='boolean')
     && d.journal.every(j=>date(j.date) && label(j.note,10000))
-    && d.habits.every(h=>label(h.title) && date(h.start) && Array.isArray(h.days) && h.days.length>0 && h.days.every(n=>Number.isInteger(n) && n>=0 && n<=6)
-      && (h.time===undefined||typeof h.time==='string'&&(h.time===''||/^([01]\d|2[0-3]):[0-5]\d$/.test(h.time)))
+    && d.habits.every(h=>label(h.title) && date(h.start) && weekdays(h.days) && validSchedule(h)
+      && (h.time===undefined||h.time===''||clockTime(h.time))
       && (h.reminder===undefined||typeof h.reminder==='boolean'&&(!h.reminder||!!h.time))
-      && Array.isArray(h.logs) && h.logs.every(x=>date(x) && scheduled(h,x)) && new Set(h.logs).size===h.logs.length);
+      && Array.isArray(h.logs) && h.logs.every(x=>date(x) && scheduled(h,x)) && new Set(h.logs).size===h.logs.length
+      && validCheckins(h));
+}
+function validCheckins(h) {
+  if(h.checkins===undefined)return true;
+  if(!h.checkins||typeof h.checkins!=='object'||Array.isArray(h.checkins))return false;
+  const completed=new Set(h.logs);
+  return Object.entries(h.checkins).every(([day,entry])=>completed.has(day)&&entry
+    && clockTime(entry.at)&&(entry.due===''||clockTime(entry.due)));
 }
 export const shift = (day,n) => new Date(Date.parse(day)+86400000*n).toISOString().slice(0,10);
-export const scheduled = (h,day) => day>=h.start && h.days.includes(new Date(day).getUTCDay());
-export function habitStats(h,today) {
+export function scheduled(h,day) {
+  if(day<h.start)return false;
+  const days=h.schedules?.findLast(entry=>entry.from<=day)?.days||h.days;
+  return days.includes(new Date(day).getUTCDay());
+}
+export function checkinStatus(entry) {
+  if(!entry?.due)return 'completed';
+  return entry.at<=entry.due?'on-time':'late';
+}
+export function habitPeriod(h,today,count,offset=0) {
+  const logs=new Set(h.logs);
+  const rows=[];
+  for(let i=offset;i<offset+count;i++){
+    const day=shift(today,-i);
+    const completed=logs.has(day);
+    if(!scheduled(h,day)&&!completed)continue;
+    if(i===0&&!completed)continue;
+    const entry=h.checkins?.[day];
+    const status=completed?checkinStatus(entry):'missed';
+    rows.push({day,status,entry});
+  }
+  const complete=rows.filter(row=>row.status!=='missed').length;
+  const onTime=rows.filter(row=>row.status==='on-time').length;
+  const late=rows.filter(row=>row.status==='late').length;
+  return {rows,complete,total:rows.length,onTime,late,percent:rows.length?Math.round(100*complete/rows.length):null};
+}
+export function habitStreak(h,today) {
   const logs = new Set(h.logs);
-  const period = (offset,count) => {
-    const days = Array.from({length:count},(_,i)=>shift(today,-i-offset)).filter(d=>scheduled(h,d));
-    const complete = days.filter(d=>logs.has(d)).length;
-    return { complete, total:days.length, percent:days.length?Math.round(100*complete/days.length):null };
-  };
   let streak=0;
   for(let day=today;day>=h.start;day=shift(day,-1)){
     if(!scheduled(h,day)) continue;
     if(!logs.has(day)){if(day===today) continue; break;}
     streak++;
   }
-  return { streak, current:period(1,7), previous:period(8,7), month:period(1,30) };
+  return streak;
 }

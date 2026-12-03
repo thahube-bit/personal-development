@@ -208,3 +208,15 @@ main:focus{outline:none}
   .mobile-brand .brand{width:200px;max-width:100%;padding:0}
   main[data-page]{padding-top:16px}
 }
+
+.habit-tabs{margin-bottom:12px}
+.habit-review .habit-footnote{margin-bottom:0}
+.habit-results{margin-top:12px}
+.habit-history{margin-top:13px;border-top:1px solid var(--line);padding-top:10px}
+.habit-history summary{cursor:pointer;font-weight:650;color:var(--green)}
+.habit-history ul{list-style:none;margin:8px 0 0;padding:0;max-height:18rem;overflow:auto}
+.habit-history li{display:flex;justify-content:space-between;gap:10px;padding:8px 5px;border-bottom:1px solid var(--line)}
+.habit-history li small{display:block}
+.habit-status{text-align:right;font-weight:650}
+.status-on-time{color:#276c53}
+.status-late,.status-missed{color:#9a472d}
