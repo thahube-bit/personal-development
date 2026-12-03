@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf } from './ledger.js';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf } from './ledger.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 
@@ -183,8 +183,20 @@ function goalRow(g){
 }
 function savingsRows(hide=false){
   return data.savings.map(s=>{
-    const saved=savedFor(s.id,data.transactions), percent=Math.round(saved/s.amount*100);
-    return row(s.title,`${hide ? visible(saved,currencyOf(s)) : money(saved,currencyOf(s))} / ${hide ? visible(s.amount,currencyOf(s)) : money(s.amount,currencyOf(s))} · ${percent}%${s.due?' · '+s.due:''}`,edit('savings',s.id))+meter(percent);
+    const saved=savedFor(s.id,data.transactions), currency=currencyOf(s);
+    const percent=Math.round(saved/s.amount*100);
+    const format = amount => hide?visible(amount,currency):money(amount,currency);
+    const plan=savingsPlan(s,saved,currentDay);
+    let guidance;
+    switch(plan.status){
+      case 'reached': guidance='Goal reached';break;
+      case 'undated': guidance='Set a target date to calculate monthly savings.';break;
+      case 'overdue': guidance=`Target date passed · ${format(plan.remaining)} remaining`;break;
+      case 'due': guidance=`Due this month · ${format(plan.remaining)} remaining`;break;
+      case 'monthly': guidance=`<strong>${format(plan.amount)}</strong> per month <small>${plan.months} monthly deposits starting this month</small>`;break;
+    }
+    return row(s.title,`${format(saved)} / ${format(s.amount)} · ${percent}%${s.due?' · '+s.due:''}`,edit('savings',s.id))+
+      meter(percent)+`<p class="savings-plan">${guidance}</p>`;
   }).join('')||blank('No savings goals yet.');
 }
 function render(){

@@ -15,6 +15,16 @@ export const monthly = (transactions, month) => {
   return result;
 };
 export const savedFor = (id, transactions) => transactions.reduce((total,t) => total + (t.goal === id ? t.amount * (t.direction === 'withdrawal' ? -1 : 1) : 0), 0);
+export function savingsPlan(goal,saved,today) {
+  const remaining=Math.max(0,goal.amount-saved);
+  if(!remaining)return {status:'reached'};
+  if(!goal.due)return {status:'undated'};
+  if(goal.due<today)return {status:'overdue',remaining};
+  const monthIndex = date => Number(date.slice(0,4))*12+Number(date.slice(5,7));
+  const months=monthIndex(goal.due)-monthIndex(today);
+  if(!months)return {status:'due',remaining};
+  return {status:'monthly',months,amount:Math.ceil(remaining/months)};
+}
 const label = (v, max = 120) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const optional = (v, max = 500) => typeof v === 'string' && v.length <= max;
 const date = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);

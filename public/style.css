@@ -220,3 +220,7 @@ main:focus{outline:none}
 .habit-status{text-align:right;font-weight:650}
 .status-on-time{color:#276c53}
 .status-late,.status-missed{color:#9a472d}
+
+.savings-plan{padding:8px 11px;margin:4px 0 12px;background:#f1f6ef;border-radius:8px;color:var(--green);font-size:.87rem}
+.savings-plan strong{font-size:1rem}
+.savings-plan small{display:block;margin-top:3px}
