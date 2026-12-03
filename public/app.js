@@ -1,0 +1,265 @@
+import { empty, dateKey, accountsBalance, monthly, savedFor, scheduled, habitStats, shift } from './ledger.js';
+import { dailyQuote } from './quotes.js';
+
+const $ = id => document.getElementById(id);
+const main = $('main'), dialog = $('dialog'), editor = $('editor');
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'Journal', money:'Money', settings:'Settings' };
+const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
+const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
+let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:''};
+let editing, saving = false, statusTimer;
+function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const money = n => new Intl.NumberFormat('en-MV',{style:'currency',currency:'MVR',currencyDisplay:'code'}).format(n/100);
+const visible = n => data.hidden ? '••••' : money(n);
+const todayLabel = () => new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeZone:'Indian/Maldives'}).format(new Date());
+const route = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
+const button = (title, action, kind='secondary') => `<button class="${kind}" data-action="${esc(action)}">${esc(title)}</button>`;
+const section = (title,action,body) => `<section class="tile"><div class="section-head"><h2>${title}</h2>${action||''}</div>${body}</section>`;
+const blank = text => `<p class="empty">${text}</p>`;
+const row = (title,sub,actions='') => `<div class="row"><div><strong>${esc(title)}</strong><small>${esc(sub)}</small></div><div class="actions">${actions}</div></div>`;
+const edit = (kind,id) => button('Edit',`edit:${kind}:${id}`);
+const add = (kind,title='Add '+names[kind]) => button(title,`edit:${kind}`);
+const meter = value => `<progress value="${Math.max(0,Math.min(100,value))}" max="100" aria-label="Progress"></progress>`;
+const titleFor = id => data.accounts.find(a=>a.id===id)?.title || '';
+const statsTiles = (m,hide=false) => `<div class="grid stats">${[['Income',m.income],['Expenses',m.expense],['Net cash flow',m.income-m.expense]].map(([l,n])=>`<article class="tile"><small>${l}</small><p class="amount">${hide?visible(n):money(n)}</p></article>`).join('')}</div>`;
+function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
+async function api(method='GET',payload,action=''){
+  const r=await fetch('/api/workspace'+(action?'?action='+action:''),{method,headers:payload?{'Content-Type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});
+  const result=await r.json().catch(()=>({error:'The server returned an unexpected response.'}));
+  if(!r.ok) throw Object.assign(new Error(result.error||'Request failed.'),{status:r.status});
+  return result;
+}
+async function load(){
+  try { const result=await api(); revision=result.revision; data=result.data||empty(); render(); }
+  catch(e){ if(e.status===401) login(); else showError(e.message); }
+}
+function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
+function login(){
+  data=null;
+  $('nav').replaceChildren();
+  main.innerHTML='<div class="login"><h1>Welcome back</h1><form id="login" class="tile formstack"><label>Owner passphrase<input required type="password" name="password" autocomplete="current-password"></label><button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>';
+  $('login').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget, submit=form.querySelector('button');
+    submit.disabled=true;
+    try{await api('POST',{password:new FormData(form).get('password')},'login');await load();}
+    catch(err){$('login-error').textContent=err.message;}
+    finally{submit.disabled=false;}
+  };
+}
+function habitRow(h,full=false){
+  const s=habitStats(h,currentDay), done=h.logs.includes(currentDay);
+  const check=scheduled(h,currentDay)?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):'';
+  return row(h.title,`${s.streak} in a row${full ? ` · ${s.week}% last 7 days · ${s.month}% last 30 days` : ''}`,check+(full?edit('habits',h.id):''));
+}
+function goalRow(g){
+  return row(g.title,`${g.progress}% · ${g.category}${g.due?' · '+g.due:''}${g.next?' · '+g.next:''}${g.archived?' · Archived':''}`,edit('goals',g.id));
+}
+function savingsRows(hide=false){
+  return data.savings.map(s=>{
+    const saved=savedFor(s.id,data.transactions), percent=Math.round(saved/s.amount*100);
+    return row(s.title,`${hide ? visible(saved) : money(saved)} / ${hide ? visible(s.amount) : money(s.amount)} · ${percent}%${s.due?' · '+s.due:''}`,edit('savings',s.id))+meter(percent);
+  }).join('')||blank('No savings goals yet.');
+}
+function render(){
+  if(!data)return;
+  const page=route();
+  $('nav').innerHTML=Object.entries(pages).map(([id,name])=>`<a href="#${id}" ${id===page?'aria-current="page"':''}>${name}</a>`).join('');
+  main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':pages[page]}</h1></div>${page==='dashboard'?`<div class="actions">${button('Add transaction','edit:transactions','primary')}</div>`:''}</header>`;
+  if(page==='dashboard'){
+    const q=dailyQuote(currentDay), m=monthly(data.transactions,currentDay.slice(0,7));
+    const due=data.habits.filter(h=>scheduled(h,currentDay));
+    const alerts=data.budgets.filter(b=>b.month===currentDay.slice(0,7)&&(m.categories.get(b.category)||0)>=b.amount*.8);
+    main.innerHTML+=`<section class="quote"><p class="eyebrow">Daily Islamic reflection</p><blockquote>${esc(q.text)}</blockquote><a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} ↗</a><p>${esc(q.reflection)}</p></section>${statsTiles(m,true)}
+    <div class="grid">
+      ${section('Today’s habits',add('habits'),due.map(h=>habitRow(h)).join('')||blank('No habits scheduled today.'))}
+      ${section('Goals in progress',add('goals'),data.goals.filter(g=>!g.archived&&g.progress<100).slice(0,3).map(goalRow).join('')||blank('No active goals yet.'))}
+      ${section('Savings goals',add('savings'),savingsRows(true))}
+      ${section('Budget alerts','',alerts.map(b=>row(b.category,(m.categories.get(b.category)>b.amount?'Over budget':'At or near limit'))).join('')||blank('No budget alerts this month.'))}
+    </div>`;
+  }
+  if(page==='goals') main.innerHTML+=section('My goals',add('goals'),data.goals.map(goalRow).join('')||blank('Add a goal and choose your next action.'));
+  if(page==='habits') main.innerHTML+=section('My habits',add('habits'),data.habits.map(h=>habitRow(h,true)).join('')||blank('Add a habit and choose the days to practise it.'));
+  if(page==='journal') main.innerHTML+=section('Private entries',add('journal'),[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>`<article>${row(j.date,'',edit('journal',j.id))}<p class="journal">${esc(j.note)}</p></article>`).join('')||blank('What went well today? What would you like to do differently?'));
+  if(page==='money') renderMoney();
+  if(page==='settings') main.innerHTML+=section('Workspace', '', `
+    ${row('Dashboard amounts', data.hidden?'Hidden':'Visible',button(data.hidden?'Show amounts':'Hide amounts','privacy'))}
+    ${row('Data export','Download goals, habits, journal and financial records.',button('Export JSON','json'))}
+    ${row('Sign out','End this session on this device.',button('Sign out','logout'))}
+    ${row('Delete all records','Requires your owner passphrase.',button('Delete records','purge','danger'))}`);
+}
+function filtered(){
+  return data.transactions.filter(t=>t.date.startsWith(filter.month)&&(!filter.account||[t.account,t.destination].includes(filter.account))&&(!filter.category||t.category===filter.category)&&(!filter.search||[t.note,t.category,t.type,titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(filter.search.toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
+}
+const options = (items, selected) => items.map(item=>{
+  const [v,l]=Array.isArray(item)?item:[item,item];
+  return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
+}).join('');
+function renderMoney(){
+  const m=monthly(data.transactions,filter.month), prev=monthly(data.transactions,shift(filter.month+'-01',-1).slice(0,7));
+  const cats=[...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])];
+  const budgets=data.budgets.filter(b=>b.month===filter.month);
+  main.innerHTML+=`<label>Report month<input id="month" type="month" value="${esc(filter.month)}"></label>
+    ${statsTiles(m)}<div class="grid">
+    ${section('Accounts',add('accounts'),data.accounts.map(a=>row(a.title,`${money(accountsBalance(a,data.transactions))} · ${a.kind}${a.archived?' · Archived':''}`,edit('accounts',a.id))).join('')||blank('Create a cash, bank or savings account.'))}
+    ${section('Monthly budgets',add('budgets')+' '+button('Copy prior month','copy'),budgets.map(b=>{
+      const spent=m.categories.get(b.category)||0;
+      const balance=b.amount-spent;
+      return row(b.category,`${money(spent)} of ${money(b.amount)} · ${balance>=0?money(balance)+' remaining':money(-balance)+' over'}${spent>=b.amount*.8&&balance>=0?' · At or near limit':''}`,edit('budgets',b.id))+meter(spent/b.amount*100);
+    }).join('')||blank('Add a monthly spending limit.'))}
+    ${section('Savings goals',add('savings'),savingsRows())}
+    ${section('Spending by category','',([...m.categories].sort((a,b)=>b[1]-a[1]).map(([c,n])=>row(c,money(n))).join('')||blank('No expenses this month.'))+`<p class="muted">Prior month · ${money(prev.income)} income · ${money(prev.expense)} expenses</p>`)}
+    </div><div class="stack">${section('Transactions',add('transactions')+' '+button('Export CSV','csv'),`
+      <div class="filters">
+      <label>Search<input id="search" value="${esc(filter.search)}" placeholder="Note, account or type"></label>
+      <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.map(a=>[a.id,a.title])],filter.account)}</select></label>
+      <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label>
+      </div><div id="transactions"></div>`)}</div>`;
+  const update=()=>{ $('transactions').innerHTML=filtered().map(t=>row(`${t.category||'Transfer'} · ${money(t.amount)}`,`${t.date} · ${t.type} · ${titleFor(t.account)}${t.type==='transfer'?' → '+titleFor(t.destination):''}${t.note?' · '+t.note:''}`,edit('transactions',t.id))).join('')||blank('No matching transactions.'); };
+  $('month').onchange=e=>{if(e.target.value){filter.month=e.target.value;render();}};
+  for(const [id,key] of [['search','search'],['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
+  update();
+}
+const input=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+const select=(label,name,values,value)=>`<label>${label}<select name="${name}">${options(values,value)}</select></label>`;
+const note=(label,value,max)=>`<label>${label}<textarea name="note" maxlength="${max}" ${max>500?'required':''}>${esc(value??'')}</textarea></label>`;
+const check=(label,name,value)=>`<label><span><input name="${name}" type="checkbox" ${value?'checked':''}> ${label}</span></label>`;
+const cash=(label,name,v='',zero=false)=>input(label,name,v===''?'':v/100,'number',`required min="${zero?-1000000000:.01}" max="1000000000" step="0.01"`);
+function open(kind,id){
+  const old=data[kind]?.find(x=>x.id===id)||{};
+  if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
+  editing={kind,old};
+  $('form-title').textContent=kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
+  $('form-error').textContent='';
+  $('remove').hidden=!id||kind==='accounts';
+  const title=input('Name','title',old.title,'text','required maxlength="120"');
+  const due=input('Target date','due',old.due,'date');
+  const html={
+    goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
+    habits:()=>title+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
+    journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
+    accounts:()=>title+select('Account type','kind',['Cash','Bank','Savings'],old.kind)+cash('Opening balance (MVR)','opening',old.opening??0,true)+check('Archived','archived',old.archived),
+    budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...categories,old.category].filter(Boolean))],old.category)+cash('Monthly limit (MVR)','amount',old.amount),
+    savings:()=>title+cash('Target amount (MVR)','amount',old.amount)+due,
+    transactions:()=>{
+      const accountList=data.accounts.filter(a=>!a.archived||[old.account,old.destination].includes(a.id)).map(a=>[a.id,a.title]);
+      return select('Type','type',['expense','income','transfer'],old.type)+input('Date','date',old.date||currentDay,'date','required')+cash('Amount (MVR)','amount',old.amount)+select('Account','account',accountList,old.account)
+        +`<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div><div id="cat">${select('Category','category',categories,old.category||'Other')}</div>`
+        +select('Savings goal','goal',[['','No allocation'],...data.savings.map(s=>[s.id,s.title])],old.goal)+select('Savings direction','direction',['contribution','withdrawal'],old.direction)+note('Note',old.note,500);
+    },
+    purge:()=>'<p>This permanently deletes all workspace records and signs out every session.</p>'+input('Owner passphrase','password','','password','required autocomplete="current-password"')
+  };
+  $('fields').innerHTML=html[kind]();
+  if(kind==='transactions'){
+    const type=editor.elements.type;
+    const update=()=>{ $('dest').hidden=type.value!=='transfer';$('cat').hidden=type.value==='transfer'; };
+    type.onchange=update;update();
+  }
+  dialog.showModal();
+}
+async function commit(next){
+  if(saving) throw new Error('A save is already in progress.');
+  saving=true;
+  try { const result=await api('PUT',{revision,data:next}); revision=result.revision;data=next;render(); }
+  finally { saving=false; }
+}
+async function modify(fn){const next=structuredClone(data);fn(next);await commit(next);}
+const clean = (record,keys)=>Object.fromEntries(keys.map(k=>[k,String(record[k]??'').trim()]));
+editor.onsubmit=async e=>{
+  e.preventDefault();
+  const submit=editor.querySelector('[type=submit]');
+  if(submit.disabled)return;
+  submit.disabled=true;
+  $('remove').disabled=true;
+  const form=new FormData(editor), v=Object.fromEntries(form);
+  const {kind,old}=editing;
+  const amount=k=>Math.round(Number(v[k])*100);
+  try{
+    if(kind==='purge'){
+      await api('DELETE',{password:v.password});
+      dialog.close();login();return;
+    }
+    const fields={
+      goals:()=>({...clean(v,['title','category','due','next']),progress:Number(v.progress),archived:form.has('archived')}),
+      habits:()=>{
+        const days=form.getAll('days').map(Number);
+        if(!days.length)throw new Error('Choose at least one day.');
+        const start=old.start||currentDay;
+        const logs=(old.logs||[]).filter(day=>scheduled({days,start},day));
+        if(logs.length!==(old.logs||[]).length&&!confirm('Changing the schedule removes check-ins on days no longer scheduled. Continue?'))throw new Error('Schedule unchanged.');
+        return {...clean(v,['title']),days,start,logs};
+      },
+      journal:()=>clean(v,['date','note']),
+      accounts:()=>({...clean(v,['title','kind']),opening:amount('opening'),archived:form.has('archived')}),
+      budgets:()=>({...clean(v,['month','category']),amount:amount('amount')}),
+      savings:()=>({...clean(v,['title','due']),amount:amount('amount')}),
+      transactions:()=>{
+        if(v.type==='transfer'&&v.account===v.destination)throw new Error('Choose two different accounts.');
+        return {...clean(v,['type','date','account','goal','direction','note']),amount:amount('amount'),destination:v.type==='transfer'?v.destination:'',category:v.type==='transfer'?'':v.category};
+      }
+    };
+    const record={id:old.id||crypto.randomUUID(),...fields[kind]()};
+    await modify(next=>{
+      if(kind==='budgets'&&next.budgets.some(b=>b.id!==record.id&&b.month===record.month&&b.category===record.category))throw new Error('A budget already exists for that category and month.');
+      const i=next[kind].findIndex(x=>x.id===record.id);
+      if(i<0)next[kind].push(record);else next[kind][i]=record;
+    });
+    dialog.close();toast('Saved.');
+  }catch(err){$('form-error').textContent=err.message;}
+  finally{submit.disabled=false;$('remove').disabled=false;}
+};
+$('close').onclick=()=>dialog.close();
+$('remove').onclick=async ()=>{
+  const {kind,old}=editing;
+  const linked=(kind==='transactions'&&old.goal)||(kind==='savings'&&data.transactions.some(t=>t.goal===old.id));
+  if(!confirm('Delete this '+names[kind]+'?'+(linked?' Linked savings progress will be updated.':'')))return;
+  try{
+    await modify(next=>{
+      next[kind]=next[kind].filter(x=>x.id!==old.id);
+      if(kind==='savings')for(const t of next.transactions)if(t.goal===old.id)t.goal='';
+    });
+    dialog.close();toast('Deleted.');
+  }catch(e){$('form-error').textContent=e.message;}
+};
+function download(name,content,type){
+  const url=URL.createObjectURL(new Blob([content],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function exportCSV(){
+  const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+  const rows=[['Date','Type','Account','Destination','Category','Amount MVR','Note'],...filtered().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,(t.amount/100).toFixed(2),t.note])];
+  download('transactions-'+filter.month+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+}
+main.addEventListener('click',async e=>{
+  const action=e.target.closest('[data-action]')?.dataset.action;
+  if(!action||!data||saving)return;
+  const [cmd,kind,id]=action.split(':');
+  try{
+    if(cmd==='edit')open(kind,id);
+    if(cmd==='habit')await modify(next=>{const h=next.habits.find(h=>h.id===kind);h.logs=h.logs.includes(currentDay)?h.logs.filter(d=>d!==currentDay):[...h.logs,currentDay];});
+    if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
+    if(cmd==='csv')exportCSV();
+    if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');
+    if(cmd==='logout'){await api('POST',null,'logout');login();}
+    if(cmd==='purge')open('purge');
+    if(cmd==='copy'){
+      const prior=shift(filter.month+'-01',-1).slice(0,7);
+      const available=data.budgets.filter(b=>b.month===prior&&!data.budgets.some(x=>x.month===filter.month&&x.category===b.category));
+      if(!available.length){toast('No additional budgets to copy.');return;}
+      await modify(next=>next.budgets.push(...available.map(b=>({...b,id:crypto.randomUUID(),month:filter.month}))));
+      toast('Budget limits copied.');
+    }
+  }catch(err){toast(err.message);}
+});
+function refreshDay(){
+  const day=dateKey();
+  if(day!==currentDay){
+    if(filter.month===currentDay.slice(0,7))filter.month=day.slice(0,7);
+    currentDay=day;render();
+  }
+}
+window.addEventListener('hashchange',render);
+document.addEventListener('visibilitychange',refreshDay);
+setInterval(refreshDay,1000);
+load();

@@ -1,0 +1,53 @@
+export const dateKey = (date = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone:'Indian/Maldives', year:'numeric', month:'2-digit', day:'2-digit'}).format(date);
+export const empty = () => ({goals:[], habits:[], journal:[], accounts:[], transactions:[], budgets:[], savings:[], hidden:false});
+export const accountsBalance = (account, transactions) => transactions.reduce((sum, t) => sum + (t.account === account.id ? (t.type === 'income' ? t.amount : -t.amount) : 0) + (t.type === 'transfer' && t.destination === account.id ? t.amount : 0), account.opening);
+export const monthly = (transactions, month) => {
+  const result = { income:0, expense:0, categories:new Map() };
+  for (const t of transactions.filter(t => t.date.startsWith(month))) {
+    if (t.type === 'transfer') continue;
+    result[t.type] += t.amount;
+    if (t.type === 'expense') result.categories.set(t.category, (result.categories.get(t.category) || 0) + t.amount);
+  }
+  return result;
+};
+export const savedFor = (id, transactions) => transactions.reduce((total,t) => total + (t.goal === id ? t.amount * (t.direction === 'withdrawal' ? -1 : 1) : 0), 0);
+const label = (v, max = 120) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+const optional = (v, max = 500) => typeof v === 'string' && v.length <= max;
+const date = v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+const month = v => typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const money = (v, min = 1) => Number.isSafeInteger(v) && v >= min && v <= 100000000000;
+export function validate(d) {
+  if (!d || typeof d.hidden !== 'boolean') return false;
+  for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
+    if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
+  }
+  const accounts = new Set(d.accounts.map(a=>a.id));
+  const savings = new Set(d.savings.map(a=>a.id));
+  return d.accounts.every(a=>label(a.title) && ['Cash','Bank','Savings'].includes(a.kind) && money(a.opening,-100000000000) && typeof a.archived === 'boolean')
+    && d.transactions.every(t=>['income','expense','transfer'].includes(t.type) && money(t.amount) && date(t.date) && accounts.has(t.account)
+      && (t.type==='transfer' ? accounts.has(t.destination) && t.account!==t.destination : label(t.category))
+      && optional(t.note) && (!t.goal || savings.has(t.goal) && ['contribution','withdrawal'].includes(t.direction)))
+    && d.budgets.every(b=>month(b.month) && label(b.category) && money(b.amount))
+    && new Set(d.budgets.map(b=>JSON.stringify([b.month,b.category]))).size===d.budgets.length
+    && d.savings.every(s=>label(s.title) && money(s.amount) && (!s.due || date(s.due)))
+    && d.goals.every(g=>label(g.title) && label(g.category) && optional(g.next) && (!g.due || date(g.due)) && Number.isInteger(g.progress) && g.progress>=0 && g.progress<=100 && typeof g.archived==='boolean')
+    && d.journal.every(j=>date(j.date) && label(j.note,10000))
+    && d.habits.every(h=>label(h.title) && date(h.start) && Array.isArray(h.days) && h.days.length>0 && h.days.every(n=>Number.isInteger(n) && n>=0 && n<=6)
+      && Array.isArray(h.logs) && h.logs.every(x=>date(x) && scheduled(h,x)) && new Set(h.logs).size===h.logs.length);
+}
+export const shift = (day,n) => new Date(Date.parse(day)+86400000*n).toISOString().slice(0,10);
+export const scheduled = (h,day) => day>=h.start && h.days.includes(new Date(day).getUTCDay());
+export function habitStats(h,today) {
+  const logs = new Set(h.logs);
+  const rate = count => {
+    const days = Array.from({length:count},(_,i)=>shift(today,-i)).filter(d=>scheduled(h,d));
+    return days.length ? Math.round(100*days.filter(d=>logs.has(d)).length/days.length) : 0;
+  };
+  let streak=0;
+  for(let day=today;day>=h.start;day=shift(day,-1)){
+    if(!scheduled(h,day)) continue;
+    if(!logs.has(day)){if(day===today) continue; break;}
+    streak++;
+  }
+  return { streak, week:rate(7), month:rate(30) };
+}

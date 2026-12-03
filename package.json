@@ -1,0 +1,1 @@
+{"name":"personal-growth","private":true,"type":"module","scripts":{"dev":"node dev.mjs","check":"node --check public/app.js && node --check functions/api/workspace.js && node --check public/ledger.js"}}

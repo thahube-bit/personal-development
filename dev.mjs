@@ -1,0 +1,43 @@
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { Readable } from 'node:stream';
+import { onRequest } from './functions/api/workspace.js';
+
+const database = new DatabaseSync('.local.db');
+database.exec(await readFile(new URL('./migrations/0001_workspace.sql', import.meta.url), 'utf8'));
+const DB = {
+  prepare(sql) {
+    const statement = database.prepare(sql);
+    const bind = (...args) => ({
+      first: () => statement.get(...args),
+      run: () => ({meta:statement.run(...args)})
+    });
+    return {...bind(),bind};
+  },
+  batch(statements) {
+    database.exec('BEGIN');
+    try { const result=statements.map(s=>s.run()); database.exec('COMMIT'); return result; }
+    catch (error) { database.exec('ROLLBACK'); throw error; }
+  }
+};
+const env={DB,OWNER_PASSPHRASE:process.env.OWNER_PASSPHRASE || 'local-development-passphrase'};
+const files={'/':'index.html','/app.js':'app.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js'};
+const types={html:'text/html',js:'text/javascript',css:'text/css'};
+createServer(async (req,res)=>{
+  try {
+    const url=new URL(req.url,`http://${req.headers.host}`);
+    if(url.pathname==='/api/workspace'){
+      const init={method:req.method,headers:req.headers};
+      if(!['GET','HEAD'].includes(req.method)){init.body=Readable.toWeb(req);init.duplex='half';}
+      const result=await onRequest({request:new Request(url,init),env});
+      res.writeHead(result.status,Object.fromEntries(result.headers));
+      return res.end(await result.text());
+    }
+    const file=files[url.pathname];
+    if(!file){res.writeHead(404);return res.end();}
+    const body=await readFile(new URL('./public/'+file,import.meta.url));
+    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8'});
+    res.end(body);
+  } catch (error) {console.error(error.message);res.writeHead(500);res.end('Request failed');}
+}).listen(Number(process.env.PORT||8788),'127.0.0.1',()=>console.log('Local app ready'));
