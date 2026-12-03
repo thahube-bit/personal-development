@@ -6,7 +6,7 @@ const main = $('main'), dialog = $('dialog'), editor = $('editor');
 const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'Journal', money:'Money', settings:'Settings' };
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
-let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR'};
+let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer;
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
@@ -94,45 +94,123 @@ function render(){
     ${row('Delete all records','Requires your owner passphrase.',button('Delete records','purge','danger'))}`);
 }
 function filtered(){
-  return byCurrency(filter.currency).filter(t=>t.date.startsWith(filter.month)&&(!filter.account||[t.account,t.destination].includes(filter.account))&&(!filter.category||t.category===filter.category)&&(!filter.search||[t.note,t.category,t.type,titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(filter.search.toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
+  return byCurrency(filter.currency).filter(t=>t.date.startsWith(filter.month)&&(!filter.type||t.type===filter.type)&&(!filter.account||[t.account,t.destination].includes(filter.account))&&(!filter.category||t.category===filter.category)&&(!filter.search||[t.note,t.category,t.type,titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(filter.search.toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
 }
 const options = (items, selected) => items.map(item=>{
   const [v,l]=Array.isArray(item)?item:[item,item];
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
 }).join('');
+const moneyViews = { transactions:'Transactions', stats:'Statistics', accounts:'Accounts', planning:'Planning' };
+const chartColors = ['#367d62','#c27746','#6985b4','#9871a5','#ac8738','#408c91','#989853','#b86470'];
+const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
+const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
+let moneyView='transactions', reportType='expense', transactionView='daily', calendarDay='';
+
+function transactionGroups(){
+  const grouped=Map.groupBy(filtered().filter(t=>!calendarDay||t.date===calendarDay),t=>t.date);
+  return [...grouped].map(([day,items])=>{
+    const m=monthly(items,day), c=filter.currency;
+    return `<section class="ledger-day"><div class="ledger-day-head"><h3>${dayName(day)}</h3>
+      <span class="credit">+${money(m.income,c)}</span><span class="debit">−${money(m.expense,c)}</span></div>
+      ${items.map(t=>`<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
+        <span><strong>${esc(t.note||t.category||'Transfer')}</strong><small>${esc([t.note&&t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):''].filter(Boolean).join(' · '))}</small></span>
+        <span class="${t.type==='income'?'credit':t.type==='expense'?'debit':'muted'}">${t.type==='income'?'+':t.type==='expense'?'−':''}${money(t.amount,c)}</span>
+      </button>`).join('')}</section>`;
+  }).join('')||blank('No transactions for this selection.');
+}
+function calendar(){
+  const first=filter.month+'-01', start=new Date(first), count=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
+  const days=new Set(filtered().map(t=>t.date));
+  return `<div class="ledger-calendar" aria-label="Transaction calendar">
+    ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<small>${d}</small>`).join('')}
+    ${'<span></span>'.repeat(start.getUTCDay())}
+    ${Array.from({length:count},(_,i)=>{
+      const day=shift(first,i);
+      return `<button type="button" data-action="date:${day}" aria-label="${dayName(day)}${days.has(day)?', has transactions':''}" aria-pressed="${calendarDay===day}">${i+1}${days.has(day)?'<i></i>':''}</button>`;
+    }).join('')}
+  </div>`;
+}
 function renderMoney(){
-  const c=filter.currency;
-  const m=totals(filter.month,c), prev=totals(shift(filter.month+'-01',-1).slice(0,7),c);
-  const cats=[...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])];
-  const budgets=data.budgets.filter(b=>b.month===filter.month&&currencyOf(b)===c);
-  main.innerHTML+=`<label>Report month<input id="month" type="month" value="${esc(filter.month)}"></label>
-    <label>Report currency<select id="report-currency">${options(currencies,c)}</select></label>
-    ${statsTiles(m,c)}<div class="grid">
-    ${section('Accounts',add('accounts'),data.accounts.map(a=>row(a.title,`${money(accountsBalance(a,data.transactions),currencyOf(a))} · ${a.kind}${a.archived?' · Archived':''}`,edit('accounts',a.id))).join('')||blank('Create a cash, bank or savings account.'))}
-    ${section('Monthly budgets',add('budgets')+' '+button('Copy prior month','copy'),budgets.map(b=>{
-      const spent=m.categories.get(b.category)||0;
-      const balance=b.amount-spent;
+  const c=filter.currency, m=totals(filter.month,c);
+  main.innerHTML+=`<div class="money-workspace">
+    <div class="money-toolbar">
+      <div class="period-control">
+        <button type="button" data-action="month:prev" aria-label="Previous month">‹</button>
+        <input id="month" type="month" aria-label="Report month" value="${esc(filter.month)}">
+        <button type="button" data-action="month:next" aria-label="Next month">›</button>
+      </div>
+      <label class="currency-control"><span>Currency</span><select id="report-currency">${options(currencies,c)}</select></label>
+    </div>
+    <nav class="money-nav" aria-label="Money sections">${Object.entries(moneyViews).map(([key,label])=>
+      `<button type="button" data-action="money:${key}" aria-pressed="${key===moneyView}">${label}</button>`).join('')}</nav>
+    <div id="money-content"></div>
+  </div>`;
+  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';calendarDay='';render();};
+  $('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){filter.month=e.target.value;calendarDay='';render();}};
+  const body=$('money-content');
+  if(moneyView==='transactions'){
+    const cats=[...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])];
+    body.innerHTML=statsTiles(m,c)+`<section class="tile ledger-panel">
+      <div class="section-head"><div class="segmented" aria-label="Transaction view">${[['daily','Daily'],['calendar','Calendar']].map(([id,label])=>`<button data-action="layout:${id}" aria-pressed="${transactionView===id}">${label}</button>`).join('')}</div>
+      <div class="actions">${button('Export CSV','csv')}${button('+ Add transaction','edit:transactions','primary')}</div></div>
+      <details class="ledger-filters" ${filter.search||filter.account||filter.category||filter.type?'open':''}><summary>Search and filters</summary>
+      <div class="filters"><label>Type<select id="type-filter">${options([['','All types'],['expense','Expenses'],['income','Income'],['transfer','Transfers']],filter.type)}</select></label><label>Search<input id="search" value="${esc(filter.search)}" placeholder="Note, account or type"></label>
+      <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
+      <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label></div></details>
+      <div id="calendar-slot"></div><div id="transactions"></div></section>`;
+    const update=()=>{
+      $('calendar-slot').innerHTML=transactionView==='calendar'?calendar():'';
+      $('transactions').innerHTML=transactionGroups();
+    };
+    for(const [id,key] of [['type-filter','type'],['search','search'],['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
+    update();
+  }
+  if(moneyView==='stats') renderStatistics(body,m,c);
+  if(moneyView==='accounts'){
+    const accounts=data.accounts.filter(a=>currencyOf(a)===c);
+    const balances=accounts.map(a=>[a,accountsBalance(a,data.transactions)]);
+    body.innerHTML=`<div class="money-balance"><small>Total account balance · ${c}</small><h2>${money(balances.reduce((sum,[,amount])=>sum+amount,0),c)}</h2></div>`+
+      section('Accounts',add('accounts'),balances.map(([a,n])=>row(a.title,`${money(n,c)} · ${a.kind}${a.archived?' · Archived':''}`,edit('accounts',a.id))).join('')||blank('No accounts in this currency.'));
+  }
+  if(moneyView==='planning'){
+    const budgets=data.budgets.filter(b=>b.month===filter.month&&currencyOf(b)===c);
+    body.innerHTML=`<div class="grid">${section('Monthly budgets',add('budgets')+' '+button('Copy prior month','copy'),budgets.map(b=>{
+      const spent=m.categories.get(b.category)||0, balance=b.amount-spent;
       return row(b.category,`${money(spent,c)} of ${money(b.amount,c)} · ${balance>=0?money(balance,c)+' remaining':money(-balance,c)+' over'}${spent>=b.amount*.8&&balance>=0?' · At or near limit':''}`,edit('budgets',b.id))+meter(spent/b.amount*100);
     }).join('')||blank('Add a monthly spending limit.'))}
-    ${section('Savings goals',add('savings'),savingsRows())}
-    ${section('Spending by category','',([...m.categories].sort((a,b)=>b[1]-a[1]).map(([category,n])=>row(category,money(n,c))).join('')||blank('No expenses this month.'))+`<p class="muted">Prior month · ${money(prev.income,c)} income · ${money(prev.expense,c)} expenses</p>`)}
-    </div><div class="stack">${section('Transactions',add('transactions')+' '+button('Export CSV','csv'),`
-      <div class="filters">
-      <label>Search<input id="search" value="${esc(filter.search)}" placeholder="Note, account or type"></label>
-      <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
-      <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label>
-      </div><div id="transactions"></div>`)}</div>`;
-  const update=()=>{ $('transactions').innerHTML=filtered().map(t=>row(`${t.category||'Transfer'} · ${money(t.amount,accountCurrency(t.account))}`,`${t.date} · ${t.type} · ${titleFor(t.account)}${t.type==='transfer'?' → '+titleFor(t.destination):''}${t.note?' · '+t.note:''}`,edit('transactions',t.id))).join('')||blank('No matching transactions.'); };
-  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';render();};
-  $('month').onchange=e=>{if(e.target.value){filter.month=e.target.value;render();}};
-  for(const [id,key] of [['search','search'],['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
-  update();
+    ${section('Savings goals',add('savings'),savingsRows())}</div>`;
+  }
+}
+function renderStatistics(body,m,c){
+  const prior=totals(shift(filter.month+'-01',-1).slice(0,7),c);
+  const groups=Map.groupBy(byCurrency(c).filter(t=>t.date.startsWith(filter.month)&&t.type===reportType),t=>t.category);
+  const parts=[...groups].map(([name,items])=>[name,items.reduce((sum,t)=>sum+t.amount,0)]).sort((a,b)=>b[1]-a[1]);
+  const total=m[reportType];
+  body.innerHTML=`<section class="tile ledger-panel">
+    <div class="segmented stat-switch" aria-label="Statistics type">${[['expense','Expenses'],['income','Income']].map(([type,label])=>
+      `<button data-action="report:${type}" aria-pressed="${type===reportType}"><span>${label}</span><strong>${money(m[type],c)}</strong></button>`).join('')}</div>
+    <div class="chart-layout"><figure class="category-chart"><canvas width="480" height="480" aria-label="${reportType==='expense'?'Expenses':'Income'} by category. Values are listed alongside the chart." role="img"></canvas>
+      <figcaption><small>${reportType==='expense'?'Total expenses':'Total income'}</small><strong>${money(total,c)}</strong></figcaption></figure>
+    <div><h2>${monthName(filter.month)} breakdown</h2>
+    ${parts.map(([name,n],i)=>`<button class="chart-row" data-action="category:${esc(encodeURIComponent(name))}"><span class="chart-swatch swatch-${i%chartColors.length}"></span><span>${esc(name)}</span><small>${(n/total*100).toFixed(1)}%</small><strong>${money(n,c)}</strong></button>`).join('')||blank('No transactions in this category breakdown.')}
+    <p class="comparison">Previous month · ${money(prior[reportType],c)}</p></div></div></section>`;
+  const ctx=body.querySelector('canvas').getContext('2d');
+  let angle=-Math.PI/2;
+  for(const [index, [,amount]] of (parts.length?parts:[['',1]]).entries()){
+    const arc=2*Math.PI*(total?amount/total:1);
+    ctx.beginPath();
+    ctx.arc(240,240,192,angle,angle+arc);
+    ctx.strokeStyle=total?chartColors[index%chartColors.length]:'#e3e8df';
+    ctx.lineWidth=58;
+    ctx.stroke();
+    angle+=arc;
+  }
 }
 const input=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const select=(label,name,values,value)=>`<label>${label}<select name="${name}">${options(values,value)}</select></label>`;
 const note=(label,value,max)=>`<label>${label}<textarea name="note" maxlength="${max}" ${max>500?'required':''}>${esc(value??'')}</textarea></label>`;
 const check=(label,name,value)=>`<label><span><input name="${name}" type="checkbox" ${value?'checked':''}> ${label}</span></label>`;
-const cash=(label,name,v='',zero=false)=>input(label,name,v===''?'':v/100,'number',`required min="${zero?-1000000000:.01}" max="1000000000" step="0.01"`);
+const cash=(label,name,v='',zero=false)=>input(label,name,v===''?'':v/100,'number',`required min="${zero?-1000000000:.01}" max="1000000000" step="0.01" inputmode="decimal"`);
 function open(kind,id){
   const old=data[kind]?.find(x=>x.id===id)||{};
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
@@ -147,16 +225,17 @@ function open(kind,id){
     habits:()=>title+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
     journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
     accounts:()=>title+select('Account type','kind',['Cash','Bank','Savings'],old.kind)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
-    budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...categories,old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
+    budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...categories,...data.transactions.map(t=>t.category),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
     savings:()=>title+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Target amount','amount',old.amount)+due,
     transactions:()=>{
       const accountList=data.accounts.filter(a=>!a.archived||[old.account,old.destination].includes(a.id)).map(a=>[a.id,a.title+' ('+currencyOf(a)+')']);
-      return select('Type','type',['expense','income','transfer'],old.type)+input('Date','date',old.date||currentDay,'date','required')+cash('Amount','amount',old.amount)+select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])
-        +`<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div><div id="cat">${select('Category','category',categories,old.category||'Other')}</div>`
-        +select('Savings goal','goal',[['','No allocation'],...data.savings.map(s=>[s.id,s.title+' ('+currencyOf(s)+')'])],old.goal)+select('Savings direction','direction',['contribution','withdrawal'],old.direction)+note('Note',old.note,500);
+      return `<div class="segmented transaction-types" role="group" aria-label="Transaction type">${['expense','income','transfer'].map(type=>`<label><input type="radio" name="type" value="${type}" ${type===(old.type||'expense')?'checked':''}><span>${type}</span></label>`).join('')}</div>`+input('Date','date',old.date||currentDay,'date','required')+cash('Amount','amount',old.amount)+select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])
+        +`<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div><div id="cat">${input('Category','category',old.category||'Other','text','maxlength="120" list="transaction-categories"')+`<datalist id="transaction-categories">${options([...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])])}</datalist>`}</div>`
+        +`<details class="allocation"> <summary>Savings allocation</summary>`+select('Savings goal','goal',[['','No allocation'],...data.savings.map(s=>[s.id,s.title+' ('+currencyOf(s)+')'])],old.goal)+select('Savings direction','direction',['contribution','withdrawal'],old.direction)+'</details>'+note('Note',old.note,500);
     },
     purge:()=>'<p>This permanently deletes all workspace records and signs out every session.</p>'+input('Owner passphrase','password','','password','required autocomplete="current-password"')
   };
+  dialog.classList.toggle('transaction-editor',kind==='transactions');
   $('fields').innerHTML=html[kind]();
   if(kind==='transactions'){
     const type=editor.elements.type;
@@ -173,7 +252,9 @@ function open(kind,id){
     };
     editor.elements.account.onchange=update;
     if(old.destination)editor.elements.destination.value=old.destination;
-    type.onchange=update;update();
+    for(const choice of type)choice.onchange=update;
+    $('fields').querySelector('.allocation').open=!!old.goal;
+    update();
   }
   dialog.showModal();
 }
@@ -215,7 +296,7 @@ editor.onsubmit=async e=>{
       savings:()=>({...clean(v,['title','due','currency']),amount:amount('amount')}),
       transactions:()=>{
         if(v.type==='transfer'&&(!v.destination||v.account===v.destination||accountCurrency(v.account)!==accountCurrency(v.destination)))throw new Error('Choose a different account in the same currency.');
-        return {...clean(v,['type','date','account','goal','direction','note']),amount:amount('amount'),destination:v.type==='transfer'?v.destination:'',category:v.type==='transfer'?'':v.category};
+        return {...clean(v,['type','date','account','goal','direction','note']),amount:amount('amount'),destination:v.type==='transfer'?v.destination:'',category:v.type==='transfer'?'':v.category.trim()||'Other'};
       }
     };
     const record={id:old.id||crypto.randomUUID(),...fields[kind]()};
@@ -250,7 +331,7 @@ function download(name,content,type){
 }
 function exportCSV(){
   const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...filtered().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
+  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...filtered().filter(t=>!calendarDay||t.date===calendarDay).map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
   download('transactions-'+filter.month+'-'+filter.currency+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 main.addEventListener('click',async e=>{
@@ -258,6 +339,16 @@ main.addEventListener('click',async e=>{
   if(!action||!data||saving)return;
   const [cmd,kind,id]=action.split(':');
   try{
+    if(cmd==='money'){moneyView=kind;render();}
+    if(cmd==='month'){
+      const first=filter.month+'-01';
+      filter.month=kind==='prev'?shift(first,-1).slice(0,7):shift(first,31).slice(0,7);
+      calendarDay='';render();
+    }
+    if(cmd==='layout'){transactionView=kind;calendarDay='';render();}
+    if(cmd==='date'){calendarDay=calendarDay===kind?'':kind;render();}
+    if(cmd==='report'){reportType=kind;render();}
+    if(cmd==='category'){filter.category=decodeURIComponent(kind);filter.type=reportType;filter.search='';filter.account='';calendarDay='';moneyView='transactions';transactionView='daily';render();}
     if(cmd==='edit')open(kind,id);
     if(cmd==='habit')await modify(next=>{const h=next.habits.find(h=>h.id===kind);h.logs=h.logs.includes(currentDay)?h.logs.filter(d=>d!==currentDay):[...h.logs,currentDay];});
     if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
