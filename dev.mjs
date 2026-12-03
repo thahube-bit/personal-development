@@ -26,8 +26,8 @@ const DB = {
   }
 };
 const env={DB,OWNER_PASSPHRASE:process.env.OWNER_PASSPHRASE || 'local-development-passphrase'};
-const files={'/':'index.html','/app.js':'app.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js'};
-const types={html:'text/html',js:'text/javascript',css:'text/css'};
+const files={'/':'index.html','/app.js':'app.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js','/favicon.ico':'favicon.ico','/ibrahim-thahuseen-logo.png':'ibrahim-thahuseen-logo.png','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/manifest.webmanifest':'manifest.webmanifest'};
+const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',ico:'image/x-icon',webmanifest:'application/manifest+json'};
 createServer(async (req,res)=>{
   try {
     const url=new URL(req.url,`http://${req.headers.host}`);
@@ -41,7 +41,7 @@ createServer(async (req,res)=>{
     const file=files[url.pathname];
     if(!file){res.writeHead(404);return res.end();}
     const body=await readFile(new URL('./public/'+file,import.meta.url));
-    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8'});
+    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]});
     res.end(body);
   } catch (error) {console.error(error.message);res.writeHead(500);res.end('Request failed');}
 }).listen(Number(process.env.PORT||8788),'127.0.0.1',()=>console.log('Local app ready'));

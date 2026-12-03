@@ -1,7 +1,7 @@
 self.addEventListener('push', event => {
   event.waitUntil(self.registration.showNotification('Steady Days', {
     body:'A habit is due. Tap to open your routine.',
-    icon:'/icon-192.png',
+    icon:'/icon-192.png?v=it',
     data:{path:'/#habits'}
   }));
 });

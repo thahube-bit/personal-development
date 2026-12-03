@@ -74,7 +74,7 @@ function login(){
   $('mobile-dock').hidden=true;
   if(mobileMenu.open)mobileMenu.close();
   delete main.dataset.page;
-  main.innerHTML=`<div class="login"><div class="login-brand"><span class="mark" aria-hidden="true">✦</span><span>Steady Days</span></div><h1>Welcome back</h1><form id="login" class="tile formstack">
+  main.innerHTML=`<div class="login"><div class="login-brand"><img src="/ibrahim-thahuseen-logo.png" alt="Ibrahim Thahuseen" width="1346" height="264"></div><h1>Welcome back</h1><form id="login" class="tile formstack">
     ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
     <label>${emailLogin?'Steady Days password':'Owner passphrase'}<input required type="password" name="password" autocomplete="current-password"></label>
     <button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>`;
