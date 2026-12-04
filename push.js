@@ -84,15 +84,25 @@ async function send(keys,url,topic){
     const key=await crypto.subtle.importKey('jwk',JSON.parse(keys.private_key),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
     signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,encoder.encode(jwt));
   }catch{throw new PushDeliveryError('signature');}
-  let response;
+  const headers={
+    Authorization:`vapid t=${jwt}.${b64url(new Uint8Array(signature))}, k=${keys.public_key}`,
+    TTL:'600',Urgency:'high',Topic:topic
+  };
   try{
-    response=await fetch(url.href,{method:'POST',body:new Uint8Array(0),redirect:'error',headers:{
-      Authorization:`vapid t=${jwt}.${b64url(new Uint8Array(signature))}, k=${keys.public_key}`,
-      TTL:'600',Urgency:'high',Topic:topic
-    }});
+    // Manual redirects work on this Worker's compatibility date and keep VAPID on its original origin.
+    const post=target=>fetch(target.href,{method:'POST',body:new Uint8Array(0),redirect:'manual',headers});
+    let response=await post(url);
+    const location=response.headers.get('Location');
+    if(location&&[307,308].includes(response.status)){
+      const next=pushURL(new URL(location,url).href);
+      if(next?.origin===url.origin){
+        await response.body?.cancel().catch(()=>{});
+        response=await post(next);
+      }
+    }
+    await response.body?.cancel().catch(()=>{});
+    return response.status;
   }catch{throw new PushDeliveryError('provider');}
-  if(response.body)await response.body.cancel().catch(()=>{});
-  return response.status;
 }
 
 const reminderClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
