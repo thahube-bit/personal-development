@@ -81,6 +81,7 @@ async function load(){
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
   data=null;
+  main.onkeydown=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
   $('dock-links').replaceChildren();
@@ -98,36 +99,89 @@ function lockWorkspace(recovery=false){
   unlockToken='';
   pinEnabled=true;
   hidePrivateWorkspace();
-  main.innerHTML=`<div class="login pin-lock"><h1>Unlock Steady Days</h1>
-    <form id="pin-lock" class="tile formstack">
-      ${recovery?input('Account password','password','','password','required autocomplete="current-password"'):
-        input('Six-digit PIN','pin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')}
-      <button class="primary">${recovery?'Remove PIN':'Unlock'}</button>
-      <button type="button" class="secondary" id="pin-recovery">${recovery?'Use PIN':'Forgot PIN?'}</button>
-      <button type="button" class="secondary" id="pin-logout">Sign out</button>
+  main.dataset.page='locked';
+  main.innerHTML=`<section class="pin-screen" aria-labelledby="pin-title">
+    <span class="pin-emblem" aria-hidden="true"><i></i></span>
+    <p class="pin-brand">Steady Days</p>
+    <h1 id="pin-title">${recovery?'Reset app PIN':'Enter your PIN'}</h1>
+    <form id="pin-lock" class="pin-form">
+      ${recovery?input('Account password','password','','password','required autocomplete="current-password"')+
+        '<button type="submit" class="primary">Remove PIN</button>':`
+        <div class="pin-dots" aria-hidden="true">${'<span></span>'.repeat(6)}</div>
+        <span id="pin-progress" class="visually-hidden" role="status">0 of 6 digits entered</span>
+        <div class="pin-keypad" id="pin-keypad" role="group" aria-label="Number keypad">
+          ${[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-pin-key="${n}">${n}</button>`).join('')}
+          <span aria-hidden="true"></span>
+          <button type="button" data-pin-key="0">0</button>
+          <button type="button" class="pin-backspace" data-pin-key="erase" aria-label="Delete last digit" disabled>⌫</button>
+        </div>`}
       <p id="pin-error" role="alert"></p>
-    </form></div>`;
-  $('pin-recovery').onclick=()=>lockWorkspace(!recovery);
+    </form>
+    <div class="pin-actions">
+      <button type="button" id="pin-recovery">${recovery?'Back to PIN':'Forgot PIN?'}</button>
+      <button type="button" id="pin-logout">Sign out</button>
+    </div>
+  </section>`;
+  const form=$('pin-lock'), keypad=$('pin-keypad'), errorMessage=$('pin-error');
   const generation=viewGeneration;
+  let digits='', submitting=false;
+  function updateDots(){
+    if(!keypad)return;
+    form.querySelectorAll('.pin-dots span').forEach((dot,i)=>dot.classList.toggle('entered',i<digits.length));
+    $('pin-progress').textContent=submitting?'Checking PIN':`${digits.length} of 6 digits entered`;
+    keypad.querySelectorAll('button').forEach(key=>{key.disabled=submitting||(key.dataset.pinKey==='erase'&&!digits);});
+  }
+  function enterKey(key){
+    if(submitting)return;
+    errorMessage.textContent='';
+    digits=key==='erase'?digits.slice(0,-1):digits+key;
+    updateDots();
+    if(digits.length===6)form.requestSubmit();
+  }
+  if(keypad){
+    keypad.onclick=e=>{
+      const key=e.target.closest('button[data-pin-key]');
+      if(key)enterKey(key.dataset.pinKey);
+    };
+    main.onkeydown=e=>{
+      if(e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return;
+      if(/^[0-9]$/.test(e.key)||e.key==='Backspace'){
+        e.preventDefault();
+        if(!e.repeat)enterKey(e.key==='Backspace'?'erase':e.key);
+      }
+    };
+  }
+  if(!document.hidden)main.focus({preventScroll:true});
+  $('pin-recovery').onclick=()=>lockWorkspace(!recovery);
   $('pin-logout').onclick=async()=>{
     try{await api('POST',null,'logout');await load();}
-    catch(error){if(generation===viewGeneration)$('pin-error').textContent=error.message;}
+    catch(error){if(generation===viewGeneration)errorMessage.textContent=error.message;}
   };
-  $('pin-lock').onsubmit=async e=>{
+  form.onsubmit=async e=>{
     e.preventDefault();
-    const form=e.currentTarget, submit=form.querySelector('[type=submit],button');
-    if(submit.disabled)return;
-    submit.disabled=true;
+    if(submitting||(!recovery&&digits.length!==6))return;
+    submitting=true;
+    const submit=form.querySelector('[type=submit]');
+    if(submit)submit.disabled=true;
+    updateDots();
     try{
-      const result=await api('POST',Object.fromEntries(new FormData(form)),recovery?'pin-reset':'pin-unlock');
+      const payload=recovery?Object.fromEntries(new FormData(form)):{pin:digits};
+      const result=await api('POST',payload,recovery?'pin-reset':'pin-unlock');
       if(generation!==viewGeneration)return;
       unlockToken=result.unlock||'';
       await load();
     }catch(error){
       if(generation!==viewGeneration)return;
       if(error.status===401){await load();return;}
-      $('pin-error').textContent=error.message;
-    }finally{submit.disabled=false;}
+      errorMessage.textContent=error.message;
+    }finally{
+      digits='';submitting=false;
+      if(submit)submit.disabled=false;
+      if(generation===viewGeneration&&form.isConnected){
+        updateDots();
+        if(keypad)main.focus({preventScroll:true});
+      }
+    }
   };
 }
 function login(){
@@ -309,6 +363,7 @@ function savingsRows(hide=false){
 }
 function render(){
   if(!data)return;
+  main.onkeydown=null;
   const page=route();
   $('nav').innerHTML=Object.keys(pages).map(id=>navLink(id,page)).join('');
   $('dock-links').innerHTML=dockPages.map(id=>navLink(id,page)).join('');

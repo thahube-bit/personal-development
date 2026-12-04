@@ -241,5 +241,37 @@ main:focus{outline:none}
 .settings-layout .section-head h2{font-size:1.14rem}
 .settings-layout .row .actions{flex:none;max-width:46%;justify-content:flex-end}
 .settings-layout .row button{text-align:center}
-.pin-lock #pin-error{color:#8b3830}
 @media(max-width:1000px){.settings-layout{grid-template-columns:1fr}}
+
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.shell:has(#main[data-page=locked]){display:block;background:#14382e}
+.shell:has(#main[data-page=locked])>aside,.shell:has(#main[data-page=locked]) .mobile-brand{display:none}
+#main[data-page=locked]{
+  display:grid;place-items:center;min-height:100dvh;max-width:none;
+  padding:calc(20px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));
+  background:radial-gradient(ellipse at 50% -15%,#337858,transparent 60%),linear-gradient(152deg,#12392e,#142723);
+  color:#f4faf4;
+}
+.pin-screen{width:min(100%,360px);text-align:center}
+.pin-emblem{display:grid;place-items:center;width:68px;height:68px;margin:0 auto 16px;border-radius:22px;background:#214d3c;border:1px solid #78a68d80;color:#c8e5aa}
+.pin-emblem i{display:block;position:relative;width:23px;height:18px;margin-top:8px;border-radius:4px;background:currentColor}
+.pin-emblem i::before{content:"";position:absolute;left:4px;right:4px;height:13px;bottom:12px;border:3px solid currentColor;border-radius:12px 12px 0 0}
+.pin-brand{font-size:.76rem;letter-spacing:.13em;text-transform:uppercase;color:#d0e4d2;margin-bottom:8px}
+.pin-screen h1{font-size:clamp(2.1rem,7vw,2.7rem);letter-spacing:-.04em}
+.pin-form{margin:14px auto 4px;width:min(100%,292px)}
+.pin-form label{color:#e0efe2;text-align:left;margin-bottom:10px}
+.pin-form input{color:#f4faf4;background:#203d34;border-color:#7b9b89}
+.pin-dots{display:flex;justify-content:center;gap:12px;margin:21px 0 25px}
+.pin-dots span{width:13px;height:13px;border:1.5px solid #acd0bc;border-radius:50%}
+.pin-dots .entered{background:#c6e5ad;border-color:#c6e5ad}
+.pin-keypad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pin-keypad button{min-height:clamp(48px,8.2dvh,65px);border-radius:15px;border:1px solid #71978265;background:#ffffff0e;color:#f4faf4;font-size:1.5rem;font-variant-numeric:tabular-nums}
+.pin-keypad button:hover,.pin-keypad button:active{background:#ffffff27}
+.pin-keypad .pin-backspace{font-size:1.1rem}
+.pin-keypad button:disabled{opacity:.45;cursor:default}
+.pin-screen :focus-visible{outline:2px solid #d1eab7;outline-offset:2px}
+.pin-form #pin-error{margin-top:10px;color:#ffcfbd;font-size:.85rem}
+.pin-form #pin-error:empty{display:none}
+.pin-actions{display:flex;justify-content:center;gap:14px;margin-top:12px}
+.pin-actions button{min-height:44px;padding:4px 7px;border:0;background:transparent;color:#d4e7d7;font-size:.83rem;text-decoration:underline;text-underline-offset:3px}
+@media(max-height:600px){.pin-emblem{width:48px;height:48px;margin-bottom:8px}.pin-dots{margin:14px 0}.pin-keypad{gap:6px}}
