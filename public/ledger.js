@@ -5,12 +5,16 @@ export const empty = () => ({goals:[], habits:[], journal:[], accounts:[], trans
 export const currencies = ['MVR', 'USD'];
 export const currencyOf = record => record?.currency ?? 'MVR';
 export const accountsBalance = (account, transactions) => transactions.reduce((sum, t) => sum + (t.account === account.id ? (t.type === 'income' ? t.amount : -t.amount) : 0) + (t.type === 'transfer' && t.destination === account.id ? t.amount : 0), account.opening);
+export const accountKinds=['Cash','Bank','Savings','Investment'];
+export const transactionParts = t => t.split?.length?t.split:[{category:t.category,amount:t.amount}];
 export const monthly = (transactions, month) => {
   const result = { income:0, expense:0, categories:new Map() };
   for (const t of transactions.filter(t => t.date.startsWith(month))) {
     if (t.type === 'transfer') continue;
     result[t.type] += t.amount;
-    if (t.type === 'expense') result.categories.set(t.category, (result.categories.get(t.category) || 0) + t.amount);
+    if(t.type==='expense'){
+      for(const part of transactionParts(t))result.categories.set(part.category,(result.categories.get(part.category)||0)+part.amount);
+    }
   }
   return result;
 };
@@ -53,6 +57,17 @@ function validCigaretteLog(log){
     && Object.keys(log).length<=5000
     && Object.entries(log).every(([day,count])=>date(day)&&validCigaretteCount(count)));
 }
+function validTransactionExtras(t){
+  if(t.merchant!==undefined&&!optional(t.merchant,120))return false;
+  if(t.tags!==undefined&&!optional(t.tags,120))return false;
+  if(t.recurring!==undefined&&typeof t.recurring!=='boolean')return false;
+  if(t.receipt!==undefined&&(typeof t.receipt!=='string'||t.receipt.length>48000||
+    (t.receipt!==''&&!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(t.receipt))))return false;
+  if(t.split===undefined)return true;
+  return t.type==='expense'&&Array.isArray(t.split)&&t.split.length===2
+    && t.split.every(part=>part&&label(part.category)&&money(part.amount))
+    && t.split[0].category!==t.split[1].category&&t.split[0].amount+t.split[1].amount===t.amount;
+}
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
@@ -61,10 +76,10 @@ export function validate(d) {
   const accounts = new Map(d.accounts.map(a=>[a.id,a]));
   const accountCurrency = id => currencyOf(accounts.get(id));
   const savings = new Map(d.savings.map(a=>[a.id,a]));
-  return d.accounts.every(a=>currencies.includes(currencyOf(a)) && label(a.title) && ['Cash','Bank','Savings'].includes(a.kind) && money(a.opening,-100000000000) && typeof a.archived === 'boolean')
+  return d.accounts.every(a=>currencies.includes(currencyOf(a)) && label(a.title) && accountKinds.includes(a.kind) && (a.opened===undefined||date(a.opened)) && money(a.opening,-100000000000) && typeof a.archived === 'boolean')
     && d.transactions.every(t=>['income','expense','transfer'].includes(t.type) && money(t.amount) && date(t.date) && accounts.has(t.account)
       && (t.type==='transfer' ? accounts.has(t.destination) && t.account!==t.destination && accountCurrency(t.account)===accountCurrency(t.destination) : label(t.category))
-      && optional(t.note) && (!t.goal || savings.has(t.goal) && currencyOf(savings.get(t.goal))===accountCurrency(t.account) && ['contribution','withdrawal'].includes(t.direction)))
+      && optional(t.note) && validTransactionExtras(t) && (!t.goal || savings.has(t.goal) && currencyOf(savings.get(t.goal))===accountCurrency(t.account) && ['contribution','withdrawal'].includes(t.direction)))
     && d.budgets.every(b=>currencies.includes(currencyOf(b)) && month(b.month) && label(b.category) && money(b.amount))
     && new Set(d.budgets.map(b=>JSON.stringify([b.month,b.category,currencyOf(b)]))).size===d.budgets.length
     && d.savings.every(s=>currencies.includes(currencyOf(s)) && label(s.title) && money(s.amount) && (!s.due || date(s.due)))

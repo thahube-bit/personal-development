@@ -60,9 +60,9 @@ export function workbook(sheets){
 export function transactionRows(data,transactions){
   const accounts=new Map(data.accounts.map(a=>[a.id,a]));
   const goals=new Map(data.savings.map(g=>[g.id,g.title]));
-  return [['Date','Type','Account','Destination','Category','Currency','Amount','Savings goal','Allocation','Note'],
+  return [['Date','Type','Account','Destination','Category','Currency','Amount','Savings goal','Allocation','Note','Merchant','Tags','Recurring','Split categories'],
     ...transactions.map(t=>[t.date,t.type,accounts.get(t.account)?.title,accounts.get(t.destination)?.title,t.category,
-      currencyOf(accounts.get(t.account)),t.amount/100,goals.get(t.goal),t.direction,t.note])];
+      currencyOf(accounts.get(t.account)),t.amount/100,goals.get(t.goal),t.direction,t.note,t.merchant,t.tags,t.recurring?'Yes':'',t.split?.map(p=>p.category+' '+(p.amount/100).toFixed(2)).join(' / ')])];
 }
 
 export function financeReport(data){
