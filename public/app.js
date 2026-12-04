@@ -52,7 +52,7 @@ const titleFor = id => data.accounts.find(a=>a.id===id)?.title || '';
 const accountCurrency = id => currencyOf(data.accounts.find(a=>a.id===id));
 const byCurrency = currency => data.transactions.filter(t=>accountCurrency(t.account)===currency);
 const totals = (month,currency) => monthly(byCurrency(currency),month);
-const statsTiles = (m,currency,hide=false) => `<div class="grid stats">${[['Income',m.income],['Expenses',m.expense],['Net cash flow',m.income-m.expense]].map(([l,n])=>`<article class="tile"><small>${l}</small><p class="amount">${hide?visible(n,currency):money(n,currency)}</p></article>`).join('')}</div>`;
+const statsTiles = (m,currency,hide=false) => `<div class="grid stats">${[['Income',m.income,'income','↑'],['Expenses',m.expense,'expense','↓'],['Net cash flow',m.income-m.expense,'net','≈']].map(([label,amount,tone,symbol])=>`<article class="tile stat-card stat-${tone}"><div class="stat-label"><span aria-hidden="true">${symbol}</span><small>${label}</small></div><p class="amount">${hide?visible(amount,currency):money(amount,currency)}</p></article>`).join('')}</div>`;
 function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
 async function api(method='GET',payload,action=''){
   const headers={};
@@ -103,9 +103,11 @@ function lockWorkspace(recovery=false){
   hidePrivateWorkspace();
   main.dataset.page='locked';
   main.innerHTML=`<section class="pin-screen" aria-labelledby="pin-title">
-    <span class="pin-emblem" aria-hidden="true"><i></i></span>
-    <p class="pin-brand">Steady Days</p>
-    <h1 id="pin-title">${recovery?'Reset app PIN':'Enter your PIN'}</h1>
+    <header class="pin-header">
+      <span class="pin-emblem" aria-hidden="true"><i></i></span>
+      <p class="pin-brand">Steady Days</p>
+      <h1 id="pin-title">${recovery?'Reset app PIN':'Enter your PIN'}</h1>
+    </header>
     <form id="pin-lock" class="pin-form">
       ${recovery?input('Account password','password','','password','required autocomplete="current-password"')+
         '<button type="submit" class="primary">Remove PIN</button>':`
@@ -373,33 +375,56 @@ function render(){
   $('mobile-dock').hidden=false;
   menuButton.classList.toggle('current',!dockPages.includes(page));
   main.dataset.page=page;
-  main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':pages[page]}</h1></div>${page==='dashboard'?`<div class="actions">${button('Add transaction','edit:transactions','primary')}</div>`:''}</header>`;
+  const headerActions={
+    dashboard:button('+ Add transaction','edit:transactions','primary'),
+    goals:button('+ Add goal','edit:goals','primary'),
+    journal:button('+ Add entry','edit:journal','primary')
+  };
+  main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':pages[page]}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay), month=currentDay.slice(0,7);
     const reports=new Map(currencies.map(c=>[c,totals(month,c)]));
     const due=data.habits.filter(h=>scheduled(h,currentDay));
+    const completed=due.filter(h=>h.logs.includes(currentDay)).length;
+    const activeGoals=data.goals.filter(g=>!g.archived&&g.progress<100);
     const spending=b=>reports.get(currencyOf(b)).categories.get(b.category)||0;
     const alerts=data.budgets.filter(b=>b.month===month&&spending(b)>=b.amount*.8);
-    main.innerHTML+=`<section class="quote">
-      <p class="eyebrow">Daily Islamic reflection</p>
-      <blockquote>${esc(q.text)}</blockquote>
-      <p class="quote-reflection">${esc(q.reflection)}</p>
-      <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
-    </section>
+    const metrics=currencies.filter(c=>c==='MVR'||data.accounts.some(a=>currencyOf(a)===c));
+    main.innerHTML+=`<div class="dashboard-top">
+      <section class="quote">
+        <p class="eyebrow">Daily Islamic reflection</p>
+        <blockquote>${esc(q.text)}</blockquote>
+        <p class="quote-reflection">${esc(q.reflection)}</p>
+        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
+      </section>
+      <section class="tile today-progress">
+        <h2>Today’s habits</h2>
+        <p class="today-count"><strong>${completed}</strong><span> / ${due.length}</span></p>
+        <p class="muted">${due.length?'Check-ins completed':'No habits scheduled today'}</p>
+        ${due.length?meter(completed/due.length*100):''}
+        <a class="text-link" href="#habits">Open habits <span aria-hidden="true">→</span></a>
+      </section>
+    </div>
     <section class="overview-money" aria-labelledby="overview-money-title">
-      <div class="section-head"><h2 id="overview-money-title">Money this month</h2><a class="text-link" href="#money">View money <span aria-hidden="true">↗</span></a></div>
-      ${currencies.filter(c=>c==='MVR'||data.accounts.some(a=>currencyOf(a)===c)).map(c=>`<div class="overview-currency"><h3>${c}</h3>${statsTiles(reports.get(c),c,true)}</div>`).join('')}
+      <div class="section-head"><h2 id="overview-money-title">Money this month</h2><a class="text-link" href="#money">View money <span aria-hidden="true">→</span></a></div>
+      ${metrics.map(c=>`<div class="overview-currency">${metrics.length>1?`<h3>${c}</h3>`:''}${statsTiles(reports.get(c),c,true)}</div>`).join('')}
     </section>
     <div class="grid overview-grid">
-      ${section('Today’s habits',add('habits'),due.map(h=>habitRow(h)).join('')||blank('No habits scheduled today.'))}
-      ${section('Goals in progress',add('goals'),data.goals.filter(g=>!g.archived&&g.progress<100).slice(0,3).map(goalRow).join('')||blank('No active goals yet.'))}
+      ${section('Habit check-ins',add('habits'),due.map(h=>habitRow(h)).join('')||blank('No habits scheduled today.'))}
+      ${section('Goals in progress','<a class="text-link" href="#goals">View goals →</a>',activeGoals.slice(0,3).map(goalRow).join('')||blank('No active goals yet.'))}
       ${section('Savings goals',add('savings'),savingsRows(true))}
-      ${section('Budget alerts','',alerts.map(b=>row(b.category+' · '+currencyOf(b),(spending(b)>b.amount?'Over budget':'At or near limit'))).join('')||blank('No budget alerts this month.'))}
+      ${section('Budget alerts',null,alerts.map(b=>row(b.category+' · '+currencyOf(b),(spending(b)>b.amount?'Over budget':'At or near limit'))).join('')||blank('No budget alerts this month.'))}
     </div>`;
   }
-  if(page==='goals') main.innerHTML+=section('My goals',add('goals'),data.goals.map(goalRow).join('')||blank('Add a goal and choose your next action.'));
-  if(page==='habits') renderHabits();
-  if(page==='journal') main.innerHTML+=section('Private entries',add('journal'),[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>`<article>${row(j.date,'',edit('journal',j.id))}<p class="journal">${esc(j.note)}</p></article>`).join('')||blank('What went well today? What would you like to do differently?'));
+  if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
+    <header class="section-head"><div><small>${esc(g.category)}${g.archived?' · Archived':''}</small><h2>${esc(g.title)}</h2></div>${edit('goals',g.id)}</header>
+    ${g.next?`<p class="goal-next">${esc(g.next)}</p>`:''}
+    <div class="goal-progress"><small>${g.due?'Due '+historyDate.format(new Date(g.due)):'Progress'}</small><strong>${g.progress}%</strong></div>${meter(g.progress)}
+  </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
+  if(page==='habits')renderHabits();
+  if(page==='journal')main.innerHTML+=`<div class="module-cards journal-cards">${[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>
+    `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
+  ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
   if(page==='money') renderMoney();
   if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
