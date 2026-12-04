@@ -26,7 +26,7 @@ const DB = {
   }
 };
 const env={DB,OWNER_PASSPHRASE:process.env.OWNER_PASSPHRASE || 'local-development-passphrase'};
-const files={'/':'index.html','/app.js':'app.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js','/favicon.ico':'favicon.ico','/ibrahim-thahuseen-logo.png':'ibrahim-thahuseen-logo.png','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/manifest.webmanifest':'manifest.webmanifest'};
+const files={'/':'index.html','/app.js':'app.js','/excel.js':'excel.js','/ledger.js':'ledger.js','/style.css':'style.css','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js','/favicon.ico':'favicon.ico','/ibrahim-thahuseen-logo.png':'ibrahim-thahuseen-logo.png','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/manifest.webmanifest':'manifest.webmanifest'};
 const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',ico:'image/x-icon',webmanifest:'application/manifest+json'};
 createServer(async (req,res)=>{
   try {

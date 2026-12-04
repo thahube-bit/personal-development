@@ -13,6 +13,10 @@ export async function subscribe(api){
   await navigator.serviceWorker.register('/sw.js',{scope:'/'});
   const registration=await navigator.serviceWorker.ready;
   let subscription=await registration.pushManager.getSubscription();
+  if(subscription){
+    const { enabled }=await api('POST',{endpoint:subscription.endpoint},'push-status');
+    if(!enabled){await subscription.unsubscribe();subscription=null;}
+  }
   if(!subscription){
     const { publicKey }=await api('GET',null,'push-key');
     const base64=publicKey.replaceAll('-','+').replaceAll('_','/');

@@ -234,3 +234,12 @@ main:focus{outline:none}
 .cigarette-days{list-style:none;padding:0;margin:0;max-height:24rem;overflow:auto}
 .cigarette-days button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:44px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left}
 .cigarette-days button[aria-current=date],.cigarette-days button:hover{background:#f1f6ef}
+
+.settings-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+.settings-layout .row{align-items:center}
+.settings-layout .section-head{margin-bottom:6px}
+.settings-layout .section-head h2{font-size:1.14rem}
+.settings-layout .row .actions{flex:none;max-width:46%;justify-content:flex-end}
+.settings-layout .row button{text-align:center}
+.pin-lock #pin-error{color:#8b3830}
+@media(max-width:1000px){.settings-layout{grid-template-columns:1fr}}

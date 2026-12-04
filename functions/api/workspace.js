@@ -17,6 +17,12 @@ function equalDigest(a,b) {
   for(let i=0;i<a.length;i++)difference|=a.charCodeAt(i)^b.charCodeAt(i);
   return difference===0;
 }
+async function pinToken(secret, key, salt, expires) {
+  const signingKey=await crypto.subtle.importKey('raw',encode.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const signature=await crypto.subtle.sign('HMAC',signingKey,encode.encode(JSON.stringify(['workspace-pin',key,salt,expires])));
+  return expires+'.'+Array.from(new Uint8Array(signature),n=>n.toString(16).padStart(2,'0')).join('');
+}
+const validPin = pin => typeof pin==='string'&&/^\d{6}$/.test(pin);
 const normalizeEmail = value => typeof value==='string'?value.trim().toLowerCase():'';
 const cookie = (value, age, secure) => `growth=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${age}${secure ? '; Secure' : ''}`;
 
@@ -58,10 +64,48 @@ export async function onRequest({ request, env }) {
   if (!key || !await DB.prepare('SELECT token FROM sessions WHERE token = ? AND expires > ?').bind(key, Date.now()).first()) {
     return json({ error: 'Sign in to continue.' }, 401);
   }
-  if (action?.startsWith('push-')) return pushSettings(request,DB);
   if (request.method === 'POST' && action === 'logout') {
     await DB.prepare('DELETE FROM sessions WHERE token = ?').bind(key).run();
     return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, secure) });
+  }
+  const pin=await DB.prepare('SELECT salt, pin_hash FROM workspace_pin WHERE id = 1').first();
+  if(request.method==='POST'&&['pin-unlock','pin-set','pin-reset'].includes(action)){
+    const bucket=Math.floor(Date.now()/600000);
+    const attempt=await DB.prepare(`INSERT INTO login_limits VALUES ('workspace-pin', ?, 1)
+      ON CONFLICT(client) DO UPDATE SET attempts=CASE WHEN bucket=excluded.bucket THEN attempts+1 ELSE 1 END, bucket=excluded.bucket
+      RETURNING attempts`).bind(bucket).first();
+    if(attempt.attempts>8)return json({error:'Too many attempts. Try again in ten minutes.'},429);
+    const input=await readJSON(request,2048);
+    if(action==='pin-unlock'){
+      if(!pin)return json({ok:true});
+      if(!validPin(input?.pin)||!equalDigest(await passwordHash(input.pin,pin.salt,OWNER_PASSPHRASE),pin.pin_hash))return json({error:'Incorrect PIN.'},403);
+      return json({unlock:await pinToken(OWNER_PASSPHRASE,key,pin.salt,Date.now()+8*3600000)});
+    }
+    if(!await matchesPassword(input?.password))return json({error:'Incorrect account password.'},403);
+    if(action==='pin-reset'){
+      await DB.prepare('DELETE FROM workspace_pin WHERE id = 1').run();
+      await DB.prepare("DELETE FROM login_limits WHERE client = 'workspace-pin'").run();
+      return json({ok:true});
+    }
+    if(!validPin(input?.pin))return json({error:'Enter a six-digit PIN.'},400);
+    const salt=crypto.randomUUID();
+    const digest=await passwordHash(input.pin,salt,OWNER_PASSPHRASE);
+    await DB.batch([
+      DB.prepare('INSERT INTO workspace_pin VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET salt=excluded.salt,pin_hash=excluded.pin_hash').bind(salt,digest),
+      DB.prepare("DELETE FROM login_limits WHERE client = 'workspace-pin'")
+    ]);
+    return json({unlock:await pinToken(OWNER_PASSPHRASE,key,salt,Date.now()+8*3600000)});
+  }
+  if(pin){
+    const unlock=request.headers.get('X-Workspace-Unlock')||'';
+    const expires=Number(unlock.match(/^(\d{13})\.[a-f0-9]{64}$/)?.[1]);
+    if(!(expires>Date.now())||!equalDigest(unlock,await pinToken(OWNER_PASSPHRASE,key,pin.salt,expires))){
+      return json({error:'Unlock Steady Days to continue.'},423);
+    }
+  }
+  if(action?.startsWith('push-')){
+    try{return await pushSettings(request,DB);}
+    catch{console.error('Notification request failed:',action);return json({error:'The notification service could not complete the request. Try again shortly.'},502);}
   }
   if (request.method === 'POST' && action === 'credentials') {
     const input = await readJSON(request, 4096);
@@ -86,7 +130,7 @@ export async function onRequest({ request, env }) {
   }
   if (request.method === 'GET') {
     const row = await DB.prepare('SELECT revision, body FROM workspace WHERE id = 1').first();
-    return json({ revision: row?.revision ?? 0, data:row?JSON.parse(row.body):null, emailLogin:!!owner });
+    return json({ revision: row?.revision ?? 0, data:row?JSON.parse(row.body):null, emailLogin:!!owner, pinEnabled:!!pin });
   }
   if (request.method === 'PUT') {
     const input = await readJSON(request, 500000);

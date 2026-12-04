@@ -10,7 +10,7 @@ Use Node.js 24 or later. Run `npm run dev`, visit http://127.0.0.1:8788 and sign
 
 1. Open **Workers & Pages → personal-development → Settings → Builds**. Connect the GitHub repository `thahube-bit/personal-development`, select `main` as production, use the repository root, and leave the build command empty. Use `npx --yes wrangler@4 deploy` as the deploy command. This project has no frontend build step.
 2. The Wrangler configuration enables the production workers.dev URL and declares the `DB` binding. Wrangler can provision D1 automatically. If the deployment requires an explicit database ID, create or select the D1 database in Cloudflare, copy its ID, and set `database_id` in the DB binding in `wrangler.jsonc`. Redeploy after the change.
-3. In **Storage & databases → D1**, open the database bound as `DB` and run `migrations/0001_workspace.sql` in its console. With an authenticated CLI, use `npx --yes wrangler@4 d1 migrations apply DB --remote` after the binding is configured.
+3. In **Storage & databases → D1**, open the database bound as `DB` and run the SQL files in `migrations/` in order in its console. With an authenticated CLI, use `npx --yes wrangler@4 d1 migrations apply DB --remote` after the binding is configured.
 4. In the Worker's **Settings → Variables and Secrets**, add the runtime secret `OWNER_PASSPHRASE`. Use an app-specific password-manager-generated value at least 24 characters long. Keep it out of Git and build variables. Sign in to the production worker with that value.
 5. Open the production URL from the **Domains** tab. Verify a test transaction survives signing out and back in.
 
@@ -31,3 +31,10 @@ One owner, MVR and USD with same-currency transfers, manual entry, and a 500 KB 
 Apply `migrations/0003_habit_reminders.sql` before deploying the reminder feature. The Worker runs every minute and checks scheduled habits in Maldives time. It generates the Web Push signing key on first setup and keeps it in D1.
 
 On each device, open **Habits → Enable notifications**, allow browser notifications, and use **Send test**. Add or edit a habit, choose a local time and days, and turn on **Send a reminder**. The notification groups habits due in the same minute and opens Habits. Completed habits are skipped. Browser and operating system settings can delay or suppress delivery.
+
+
+## App PIN and Excel reports
+
+Apply `migrations/0004_workspace_pin.sql` before deploying the PIN feature. Enable a six-digit PIN from **Settings → Security**. Once enabled, the workspace asks for the PIN after reopening the app on any signed-in device. Use **Forgot PIN?** with the account password to turn it off if needed. The PIN does not extend the existing sign-in session.
+
+Download the complete money workbook from **Settings → Reports & backups** or export the filtered transaction view from **Money → Transactions**.

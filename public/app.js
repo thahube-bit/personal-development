@@ -1,4 +1,5 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js';
+import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 
@@ -33,6 +34,7 @@ const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',tr
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
+let pinEnabled=false, unlockToken='', viewGeneration=0;
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
 const visible = (n,currency) => data.hidden ? '••••' : money(n,currency);
@@ -52,28 +54,87 @@ const totals = (month,currency) => monthly(byCurrency(currency),month);
 const statsTiles = (m,currency,hide=false) => `<div class="grid stats">${[['Income',m.income],['Expenses',m.expense],['Net cash flow',m.income-m.expense]].map(([l,n])=>`<article class="tile"><small>${l}</small><p class="amount">${hide?visible(n,currency):money(n,currency)}</p></article>`).join('')}</div>`;
 function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
 async function api(method='GET',payload,action=''){
-  const r=await fetch('/api/workspace'+(action?'?action='+action:''),{method,headers:payload?{'Content-Type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});
+  const headers={};
+  if(payload)headers['Content-Type']='application/json';
+  if(unlockToken)headers['X-Workspace-Unlock']=unlockToken;
+  const r=await fetch('/api/workspace'+(action?'?action='+action:''),{method,headers,body:payload?JSON.stringify(payload):undefined});
+  if(r.status===423)lockWorkspace();
   const result=await r.json().catch(()=>({error:'The server returned an unexpected response.'}));
   if(!r.ok) throw Object.assign(new Error(result.error||'Request failed.'),{status:r.status});
   return result;
 }
 async function load(){
-  try { const result=await api(); revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render(); }
-  catch(e){
+  const generation=viewGeneration;
+  try {
+    const result=await api();
+    if(generation!==viewGeneration)return;
+    pinEnabled=!!result.pinEnabled;
+    if(pinEnabled&&document.hidden){lockWorkspace();return;}
+    revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render();
+  }catch(e){
+    if(generation!==viewGeneration||e.status===423)return;
     if(e.status!==401){showError(e.message);return;}
     try { emailLogin=(await api('GET',null,'auth')).emailLogin; login(); }
     catch(err){showError(err.message);}
   }
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
-function login(){
+function hidePrivateWorkspace(){
   data=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
   $('dock-links').replaceChildren();
-  cigaretteDay='';
   $('mobile-dock').hidden=true;
   if(mobileMenu.open)mobileMenu.close();
+  if(dialog.open)dialog.close();
+  editor.reset();
+  $('fields').replaceChildren();
+  editing=null;
+  delete main.dataset.page;
+  $('status').textContent='';
+}
+function lockWorkspace(recovery=false){
+  viewGeneration++;
+  unlockToken='';
+  pinEnabled=true;
+  hidePrivateWorkspace();
+  main.innerHTML=`<div class="login pin-lock"><h1>Unlock Steady Days</h1>
+    <form id="pin-lock" class="tile formstack">
+      ${recovery?input('Account password','password','','password','required autocomplete="current-password"'):
+        input('Six-digit PIN','pin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')}
+      <button class="primary">${recovery?'Remove PIN':'Unlock'}</button>
+      <button type="button" class="secondary" id="pin-recovery">${recovery?'Use PIN':'Forgot PIN?'}</button>
+      <button type="button" class="secondary" id="pin-logout">Sign out</button>
+      <p id="pin-error" role="alert"></p>
+    </form></div>`;
+  $('pin-recovery').onclick=()=>lockWorkspace(!recovery);
+  const generation=viewGeneration;
+  $('pin-logout').onclick=async()=>{
+    try{await api('POST',null,'logout');await load();}
+    catch(error){if(generation===viewGeneration)$('pin-error').textContent=error.message;}
+  };
+  $('pin-lock').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget, submit=form.querySelector('[type=submit],button');
+    if(submit.disabled)return;
+    submit.disabled=true;
+    try{
+      const result=await api('POST',Object.fromEntries(new FormData(form)),recovery?'pin-reset':'pin-unlock');
+      if(generation!==viewGeneration)return;
+      unlockToken=result.unlock||'';
+      await load();
+    }catch(error){
+      if(generation!==viewGeneration)return;
+      if(error.status===401){await load();return;}
+      $('pin-error').textContent=error.message;
+    }finally{submit.disabled=false;}
+  };
+}
+function login(){
+  pinEnabled=false;
+  unlockToken='';
+  hidePrivateWorkspace();
+  cigaretteDay='';
   delete main.dataset.page;
   main.innerHTML=`<div class="login"><div class="login-brand"><img src="/ibrahim-thahuseen-logo.png" alt="Ibrahim Thahuseen" width="1346" height="264"></div><h1>Welcome back</h1><form id="login" class="tile formstack">
     ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
@@ -283,12 +344,18 @@ function render(){
   if(page==='habits') renderHabits();
   if(page==='journal') main.innerHTML+=section('Private entries',add('journal'),[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>`<article>${row(j.date,'',edit('journal',j.id))}<p class="journal">${esc(j.note)}</p></article>`).join('')||blank('What went well today? What would you like to do differently?'));
   if(page==='money') renderMoney();
-  if(page==='settings') main.innerHTML+=section('Workspace', '', `
-    ${row('Dashboard amounts', data.hidden?'Hidden':'Visible',button(data.hidden?'Show amounts':'Hide amounts','privacy'))}
-    ${row('Data export','Download goals, habits, journal and financial records.',button('Export JSON','json'))}
-    ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
-    ${row('Sign out','End this session on this device.',button('Sign out','logout'))}
-    ${row('Delete all records','Requires your owner passphrase.',button('Delete records','purge','danger'))}`);
+  if(page==='settings')main.innerHTML+=`<div class="settings-layout">
+    ${section('Security',null,`
+      ${row('App PIN',pinEnabled?'Enabled · locks when you reopen the app.':'Require a six-digit PIN when you reopen the app.',button(pinEnabled?'Change PIN':'Set up PIN','edit:pin'))}
+      ${pinEnabled?row('Lock workspace','Require your PIN now.',button('Lock now','pin-lock')):''}
+      ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
+      ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
+    ${section('Reports & backups',null,`
+      ${row('Money report','Transactions, account balances, savings goals and budgets.',button('Download Excel','excel','primary'))}
+      ${row('Workspace backup','Download all your workspace data as a JSON file.',button('Export JSON','json'))}`)}
+    ${section('Preferences',null,row('Dashboard amounts',data.hidden?'Hidden':'Visible',button(data.hidden?'Show amounts':'Hide amounts','privacy')))}
+    ${section('Delete data',null,row('Delete all records','Requires your account password.',button('Delete records','purge','danger')))}
+  </div>`;
 }
 function filtered(){
   return byCurrency(filter.currency).filter(t=>t.date.startsWith(filter.month)&&(!filter.type||t.type===filter.type)&&(!filter.account||[t.account,t.destination].includes(filter.account))&&(!filter.category||t.category===filter.category)&&(!filter.search||[t.note,t.category,t.type,titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(filter.search.toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
@@ -349,7 +416,7 @@ function renderMoney(){
     const cats=[...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])];
     body.innerHTML=statsTiles(m,c)+`<section class="tile ledger-panel">
       <div class="section-head"><div class="segmented" aria-label="Transaction view">${[['daily','Daily'],['calendar','Calendar']].map(([id,label])=>`<button data-action="layout:${id}" aria-pressed="${transactionView===id}">${label}</button>`).join('')}</div>
-      <div class="actions">${button('Export CSV','csv')}${button('+ Add transaction','edit:transactions','primary')}</div></div>
+      <div class="actions">${button('Excel','transaction-excel')}${button('Export CSV','csv')}${button('+ Add transaction','edit:transactions','primary')}</div></div>
       <details class="ledger-filters" ${filter.search||filter.account||filter.category||filter.type?'open':''}><summary>Search and filters</summary>
       <div class="filters"><label>Type<select id="type-filter">${options([['','All types'],['expense','Expenses'],['income','Income'],['transfer','Transfers']],filter.type)}</select></label><label>Search<input id="search" value="${esc(filter.search)}" placeholder="Note, account or type"></label>
       <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
@@ -416,7 +483,7 @@ function open(kind,id){
   if(goal&&!depositAccounts.length)throw new Error(`Add an active ${currencyOf(goal)} account first under Money → Accounts.`);
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
   editing={kind,old,goal};
-  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
+  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
   $('remove').hidden=!id||kind==='deposit';
   $('remove').textContent=kind==='accounts'?'Delete account':'Delete';
@@ -444,6 +511,10 @@ function open(kind,id){
         +`<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div><div id="cat">${input('Category','category',old.category||'Other','text','maxlength="120" list="transaction-categories"')+`<datalist id="transaction-categories">${options([...new Set([...categories,...data.transactions.map(t=>t.category).filter(Boolean)])])}</datalist>`}</div>`
         +`<details class="allocation"> <summary>Savings allocation</summary>`+select('Savings goal','goal',[['','No allocation'],...data.savings.map(s=>[s.id,s.title+' ('+currencyOf(s)+')'])],old.goal)+select('Savings direction','direction',['contribution','withdrawal'],old.direction)+'</details>'+note('Note',old.note,500);
     },
+    pin:()=>input('Account password','password','','password','required autocomplete="current-password"')+
+      input('New six-digit PIN','pin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')+
+      input('Confirm PIN','confirmPin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')+
+      (pinEnabled?check('Turn off PIN instead','removePin',false):''),
     credentials:()=>(
       (emailLogin?'':input('Gmail address','email','','email','required autocomplete="username" autocapitalize="none"'))+
       input(emailLogin?'Current password':'Current owner passphrase','currentPassword','','password','required autocomplete="current-password"')+
@@ -482,6 +553,10 @@ function open(kind,id){
     };
     destination.onchange=update;update();
   }
+  if(kind==='pin'&&pinEnabled){
+    const {removePin,pin,confirmPin}=editor.elements;
+    removePin.onchange=()=>{pin.disabled=removePin.checked;confirmPin.disabled=removePin.checked;};
+  }
   if(kind==='habits'){
     const time=editor.elements.time, reminder=editor.elements.reminder;
     const sync=()=>{time.required=reminder.checked;};
@@ -492,7 +567,11 @@ function open(kind,id){
 async function commit(next){
   if(saving) throw new Error('A save is already in progress.');
   saving=true;
-  try { const result=await api('PUT',{revision,data:next}); revision=result.revision;data=next;render(); }
+  const generation=viewGeneration;
+  try {
+    const result=await api('PUT',{revision,data:next});
+    if(generation===viewGeneration){revision=result.revision;data=next;render();}
+  }
   finally { saving=false; }
 }
 async function modify(fn){const next=structuredClone(data);fn(next);await commit(next);}
@@ -507,6 +586,18 @@ editor.onsubmit=async e=>{
   const {kind,old,goal}=editing;
   const amount=k=>Math.round(Number(v[k])*100);
   try{
+    if(kind==='pin'){
+      const removePin=form.has('removePin');
+      if(!removePin&&v.pin!==v.confirmPin)throw new Error('The PINs do not match.');
+      const generation=viewGeneration;
+      const result=await api('POST',{password:v.password,pin:v.pin},removePin?'pin-reset':'pin-set');
+      if(generation!==viewGeneration)return;
+      unlockToken=result.unlock||'';
+      pinEnabled=!removePin;
+      editor.reset();dialog.close();render();
+      toast(removePin?'App PIN turned off.':'App PIN saved.');
+      return;
+    }
     if(kind==='credentials'){
       if(v.password!==v.confirmPassword)throw new Error('The new passwords do not match.');
       await api('POST',{email:v.email,currentPassword:v.currentPassword,password:v.password},'credentials');
@@ -591,7 +682,7 @@ $('remove').onclick=async ()=>{
   finally{$('remove').disabled=false;submit.disabled=false;}
 };
 function download(name,content,type){
-  const url=URL.createObjectURL(new Blob([content],{type}));
+  const url=URL.createObjectURL(content instanceof Blob?content:new Blob([content],{type}));
   const a=document.createElement('a');a.href=url;a.download=name;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
@@ -644,6 +735,12 @@ main.addEventListener('click',async e=>{
       });
     }
     if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
+    if(cmd==='pin-lock')lockWorkspace();
+    if(cmd==='excel')download('steady-days-money-report-'+currentDay+'.xlsx',financeReport(data));
+    if(cmd==='transaction-excel'){
+      const transactions=filtered().filter(t=>!calendarDay||t.date===calendarDay);
+      download('transactions-'+filter.month+'-'+filter.currency+'.xlsx',workbook([['Transactions',transactionRows(data,transactions)]]));
+    }
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');
     if(cmd==='logout'){await api('POST',null,'logout');login();}
@@ -672,6 +769,10 @@ window.addEventListener('hashchange',()=>{
     main.focus({preventScroll:true});
   }
 });
-document.addEventListener('visibilitychange',refreshDay);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden&&pinEnabled)lockWorkspace();
+  else refreshDay();
+});
+window.addEventListener('pagehide',()=>{if(pinEnabled)lockWorkspace();});
 setInterval(refreshDay,1000);
 load();

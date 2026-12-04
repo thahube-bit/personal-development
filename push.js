@@ -58,24 +58,40 @@ export async function pushSettings(request,DB){
     const row=await DB.prepare('SELECT endpoint FROM push_devices WHERE endpoint = ?').bind(endpoint).first();
     const keys=await getKey(DB);
     if(!row||!keys)return respond({error:'Enable notifications on this device first.'},400);
-    const result=await send(keys,url,'steady-test');
+    let result;
+    try{result=await send(keys,url,'steady-test');}
+    catch(error){
+      const stage=error instanceof PushDeliveryError?error.stage:'send';
+      console.warn('Test notification failed:',stage);
+      return respond({error:stage==='provider'?'Could not reach your browser’s push service. Please try again.':'The notification could not be signed. Please try again later.'},502);
+    }
     if(result===404||result===410)await DB.prepare('DELETE FROM push_devices WHERE endpoint = ?').bind(endpoint).run();
-    return result>=200&&result<300?respond({ok:true}):respond({error:'The notification could not be sent. Check permission and try again.'},502);
+    if(result===404||result===410)return respond({error:'This device’s notification subscription expired. Enable notifications again.'},410);
+    return result>=200&&result<300?respond({ok:true}):respond({error:`The push service declined the notification (HTTP ${result}).`},502);
   }
   return respond({error:'Unsupported notification action.'},404);
 }
 
+class PushDeliveryError extends Error {
+  constructor(stage){super('Push delivery failed.');this.stage=stage;}
+}
 async function send(keys,url,topic){
   const jwt=encodeJSON({typ:'JWT',alg:'ES256'})+'.'+encodeJSON({
     aud:url.origin,exp:Math.floor(Date.now()/1000)+3600,sub:'https://personal-development.thahube.workers.dev'
   });
-  const key=await crypto.subtle.importKey('jwk',JSON.parse(keys.private_key),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
-  const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,encoder.encode(jwt));
-  const response=await fetch(url.href,{method:'POST',redirect:'error',headers:{
-    Authorization:`vapid t=${jwt}.${b64url(new Uint8Array(signature))}, k=${keys.public_key}`,
-    TTL:'600',Urgency:'high',Topic:topic
-  }});
-  if(response.body)await response.body.cancel();
+  let signature;
+  try{
+    const key=await crypto.subtle.importKey('jwk',JSON.parse(keys.private_key),{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+    signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,encoder.encode(jwt));
+  }catch{throw new PushDeliveryError('signature');}
+  let response;
+  try{
+    response=await fetch(url.href,{method:'POST',body:new Uint8Array(0),redirect:'error',headers:{
+      Authorization:`vapid t=${jwt}.${b64url(new Uint8Array(signature))}, k=${keys.public_key}`,
+      TTL:'600',Urgency:'high',Topic:topic
+    }});
+  }catch{throw new PushDeliveryError('provider');}
+  if(response.body)await response.body.cancel().catch(()=>{});
   return response.status;
 }
 
