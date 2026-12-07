@@ -439,9 +439,21 @@ function render(){
     ${section('Delete data',null,row('Delete all records','Requires your account password.',button('Delete records','purge','danger')))}
   </div>`;
 }
-function filtered(){
-  return byCurrency(filter.currency).filter(t=>t.date.startsWith(filter.month)&&(!filter.type||(filter.type==='recurring'?t.recurring:t.type===filter.type))&&(!filter.account||[t.account,t.destination].includes(filter.account))&&(!filter.category||transactionParts(t).some(p=>p.category===filter.category))&&(!filter.search||[t.note,t.merchant,t.tags,t.category,t.type,money(t.amount,filter.currency),...transactionParts(t).map(p=>p.category),titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(filter.search.toLowerCase())))).sort((a,b)=>b.date.localeCompare(a.date));
+function activityPeriod(){
+  return byCurrency(filter.currency).filter(({date})=>activityRange
+    ? date>=activityRange.from&&date<=activityRange.to
+    : date.startsWith(filter.month));
 }
+function activityTransactions(){
+  const search=filter.search.toLowerCase();
+  return activityPeriod().filter(t=>
+    (!filter.type||(filter.type==='recurring'?t.recurring:t.type===filter.type))
+    &&(!filter.account||[t.account,t.destination].includes(filter.account))
+    &&(!filter.category||transactionParts(t).some(p=>p.category===filter.category))
+    &&(!search||[t.note,t.merchant,t.tags,t.category,t.type,money(t.amount,filter.currency),...transactionParts(t).map(p=>p.category),titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(search)))
+  ).sort((a,b)=>b.date.localeCompare(a.date));
+}
+const selectedActivity = () => activityTransactions().filter(t=>!calendarDay||t.date===calendarDay);
 const options = (items, selected) => items.map(item=>{
   const [v,l]=Array.isArray(item)?item:[item,item];
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
@@ -450,13 +462,43 @@ const moneyViews = { overview:'Overview', transactions:'Activity', stats:'Insigh
 const chartColors = ['#b4792e','#507564','#a76854','#8a7c5e','#647c98','#94718a','#7a7f55','#b76d57'];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
+const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
 let moneyView='overview', reportType='expense', transactionView='daily', calendarDay='', flowRange='month', moneyQuestion='';
+let activityRange=null;
+
+function selectReportMonth(month){
+  filter.month=month;
+  if(moneyView==='transactions')activityRange=null;
+  calendarDay='';
+  render();
+}
+
+function activityDatePicker(){
+  const first=filter.month+'-01';
+  const last=shift(monthOffset(filter.month,1)+'-01',-1);
+  const {from,to}=activityRange||{from:first,to:last};
+  const summary=activityRange
+    ? 'Date range · '+activityDateFormat.formatRange(new Date(from),new Date(to))
+    : 'Custom date range';
+  return `<details class="tile ledger-filters">
+    <summary id="activity-date-summary">${esc(summary)}</summary>
+    <form id="activity-date-form">
+      <div class="filters">
+        <label>From<input type="date" name="from" value="${esc(from)}" required></label>
+        <label>To<input type="date" name="to" value="${esc(to)}" required></label>
+      </div>
+      <p id="activity-date-error" class="warning" role="alert"></p>
+      <div class="actions"><button type="submit" class="primary">Apply date range</button>
+      ${activityRange?'<button type="button" class="secondary" data-action="activity-month">Use report month</button>':''}</div>
+    </form>
+  </details>`;
+}
 
 function transactionGroups(){
-  const grouped=Map.groupBy(filtered().filter(t=>!calendarDay||t.date===calendarDay),t=>t.date);
+  const grouped=Map.groupBy(selectedActivity(),t=>t.date);
   return [...grouped].map(([day,items])=>{
     const m=monthly(items,day), c=filter.currency;
-    return `<section class="ledger-day"><div class="ledger-day-head"><h3>${dayName(day)}</h3>
+    return `<section class="ledger-day"><div class="ledger-day-head"><h3>${activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
       <span class="credit">+${money(m.income,c)}</span><span class="debit">−${money(m.expense,c)}</span></div>
       ${items.map(t=>`<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
         <span><strong>${esc(t.merchant||t.note||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small></span>
@@ -466,7 +508,7 @@ function transactionGroups(){
 }
 function calendar(){
   const first=filter.month+'-01', start=new Date(first), count=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
-  const days=new Set(filtered().map(t=>t.date));
+  const days=new Set(activityTransactions().map(t=>t.date));
   return `<div class="ledger-calendar" aria-label="Transaction calendar">
     ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<small>${d}</small>`).join('')}
     ${'<span></span>'.repeat(start.getUTCDay())}
@@ -551,15 +593,15 @@ function renderMoney(){
     <div id="money-content"></div>
   </div>`;
   $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';calendarDay='';render();};
-  $('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){filter.month=e.target.value;calendarDay='';render();}};
+  $('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))selectReportMonth(e.target.value);};
   const body=$('money-content');
   if(moneyView==='overview')moneyOverview(body,c);
   if(moneyView==='investments')renderInvestments(body,c);
   if(moneyView==='ask')renderMoneyQuestions(body,m,c);
   if(moneyView==='transactions'){
     const cats=[...new Set([...categories,...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])];
-    body.innerHTML=statsTiles(m,c)+`<section class="tile ledger-panel">
-      <div class="section-head"><div class="segmented" aria-label="Transaction view">${[['daily','Daily'],['calendar','Calendar']].map(([id,label])=>`<button data-action="layout:${id}" aria-pressed="${transactionView===id}">${label}</button>`).join('')}</div>
+    body.innerHTML=activityDatePicker()+statsTiles(activityRange?monthly(activityPeriod(),''):m,c)+`<section class="tile ledger-panel">
+      <div class="section-head">${activityRange?'<h2>Transactions</h2>':`<div class="segmented" aria-label="Transaction view">${[['daily','Daily'],['calendar','Calendar']].map(([id,label])=>`<button data-action="layout:${id}" aria-pressed="${transactionView===id}">${label}</button>`).join('')}</div>`}
       <div class="actions">${button('Excel','transaction-excel')}${button('Export CSV','csv')}${button('+ Add transaction','edit:transactions','primary')}</div></div>
       <label class="activity-search">Search activity<input id="search" value="${esc(filter.search)}" placeholder="Merchant, note, tag or amount"></label>
       <div class="segmented activity-types" aria-label="Activity filters">
@@ -570,8 +612,21 @@ function renderMoney(){
       <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
       <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label></div></details>
       <div id="calendar-slot"></div><div id="transactions"></div></section>`;
+    $('activity-date-form').onsubmit=e=>{
+      e.preventDefault();
+      const fields=new FormData(e.currentTarget);
+      const from=fields.get('from'), to=fields.get('to');
+      if(!validLogDate(from)||!validLogDate(to)||from>to){
+        $('activity-date-error').textContent='Enter a start date on or before the end date.';
+        return;
+      }
+      activityRange={from,to};
+      calendarDay='';
+      render();
+      $('activity-date-summary').focus();
+    };
     const update=()=>{
-      $('calendar-slot').innerHTML=transactionView==='calendar'?calendar():'';
+      $('calendar-slot').innerHTML=!activityRange&&transactionView==='calendar'?calendar():'';
       $('transactions').innerHTML=transactionGroups();
     };
     for(const [id,key] of [['search','search'],['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
@@ -937,10 +992,13 @@ function download(name,content,type){
   const a=document.createElement('a');a.href=url;a.download=name;a.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+const activityExportName = () => 'transactions-'+(activityRange
+  ? activityRange.from+'_to_'+activityRange.to
+  : filter.month)+'-'+filter.currency;
 function exportCSV(){
   const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...filtered().filter(t=>!calendarDay||t.date===calendarDay).map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
-  download('transactions-'+filter.month+'-'+filter.currency+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
+  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...selectedActivity().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
+  download(activityExportName()+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 main.addEventListener('click',async e=>{
   const action=e.target.closest('[data-action]')?.dataset.action;
@@ -963,14 +1021,16 @@ main.addEventListener('click',async e=>{
     if(cmd==='activity-type'){filter.type=kind;render();}
     if(cmd==='investment')open('accounts',undefined,{kind:'Investment'});
     if(cmd==='month'){
-      const first=filter.month+'-01';
-      filter.month=kind==='prev'?shift(first,-1).slice(0,7):shift(first,31).slice(0,7);
-      calendarDay='';render();
+      selectReportMonth(monthOffset(filter.month,kind==='prev'?-1:1));
+    }
+    if(cmd==='activity-month'){
+      selectReportMonth(filter.month);
+      $('activity-date-summary').focus();
     }
     if(cmd==='layout'){transactionView=kind;calendarDay='';render();}
     if(cmd==='date'){calendarDay=calendarDay===kind?'':kind;render();}
     if(cmd==='report'){reportType=kind;render();}
-    if(cmd==='category'){filter.category=decodeURIComponent(kind);filter.type=reportType==='income'?'income':'expense';filter.search='';filter.account='';calendarDay='';moneyView='transactions';transactionView='daily';render();}
+    if(cmd==='category'){filter.category=decodeURIComponent(kind);filter.type=reportType==='income'?'income':'expense';filter.search='';filter.account='';calendarDay='';activityRange=null;moneyView='transactions';transactionView='daily';render();}
     if(cmd==='edit')open(kind,id);
     if(cmd==='deposit')open('deposit',kind);
     if(cmd==='habit'){
@@ -993,8 +1053,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='pin-lock')lockWorkspace();
     if(cmd==='excel')download('steady-days-money-report-'+currentDay+'.xlsx',financeReport(data));
     if(cmd==='transaction-excel'){
-      const transactions=filtered().filter(t=>!calendarDay||t.date===calendarDay);
-      download('transactions-'+filter.month+'-'+filter.currency+'.xlsx',workbook([['Transactions',transactionRows(data,transactions)]]));
+      download(activityExportName()+'.xlsx',workbook([['Transactions',transactionRows(data,selectedActivity())]]));
     }
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');
