@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=d96a7ccaf50b';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=ee96aec3346b';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -52,7 +52,7 @@ $('nav').addEventListener('click',e=>{
   if(section)selectMoneyView(section.dataset.moneyView);
 });
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
-const categories = ['Salary','Other income','Housing','Food','Shopping','Transport','Family','Utilities','Health','Education','Giving','Other'];
+const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 const unlockStorageKey='steady-days:unlock';
@@ -505,7 +505,7 @@ const options = (items, selected) => items.map(item=>{
   const [v,l]=Array.isArray(item)?item:[item,item];
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
 }).join('');
-const moneyViews = { overview:'Overview', transactions:'Activity', stats:'Insights', accounts:'Accounts', planning:'Goals & budgets', investments:'Investments', ask:'Ask' };
+const moneyViews = { overview:'Overview', transactions:'Activity', stats:'Insights', accounts:'Accounts', planning:'Goals & budgets', investments:'Investments', ask:'Ask', settings:'Settings' };
 const moneySectionButtons = () => Object.entries(moneyViews).map(([key,label])=>
   `<button type="button" data-money-view="${key}" aria-pressed="${route()==='money'&&key===moneyView}">${label}</button>`).join('');
 
@@ -656,7 +656,39 @@ function renderMoneyQuestions(body,m,c){
     <p class="money-answer" role="status">${moneyQuestion?esc(answers[moneyQuestion]):''}</p>`);
 }
 
+function renderMoneySettings(){
+  main.innerHTML+=`<p class="muted">Deleting a category hides it from new transactions. Past transactions keep their categories.</p>
+    <div class="grid">${Object.entries(moneyCategoryTypes).map(([type,label])=>{
+      const names=moneyCategories(data,type).sort((a,b)=>a.localeCompare(b));
+      return section(label+' categories',null,`<form class="formstack" id="money-categories-${type}">
+        ${input(label+' category name','category','','text','required maxlength="120"')}
+        <div class="actions"><button type="submit" class="primary">Add category</button></div>
+      </form><div class="stack">${names.map(name=>row(name,'',button('Delete',`delete-category:${type}:${encodeURIComponent(name)}`,'danger'))).join('')||blank('No categories yet.')}</div>`);
+    }).join('')}</div>`;
+  for(const type of Object.keys(moneyCategoryTypes)){
+    const form=$('money-categories-'+type);
+    form.onsubmit=async e=>{
+      e.preventDefault();
+      if(saving)return;
+      const name=form.elements.category.value.trim();
+      if(!name){toast('Enter a category name.');return;}
+      if(moneyCategories(data,type).some(category=>moneyCategoryKey(category)===moneyCategoryKey(name))){
+        toast('That category already exists.');return;
+      }
+      const submit=form.querySelector('[type=submit]');
+      submit.disabled=true;
+      try{
+        await modify(next=>setMoneyCategory(next,type,name,true));
+        $('money-categories-'+type)?.elements.category.focus();
+        toast('Category added.');
+      }catch(error){toast(error.message);}
+      finally{submit.disabled=false;}
+    };
+  }
+}
+
 function renderMoney(){
+  if(moneyView==='settings'){renderMoneySettings();return;}
   const c=filter.currency, m=totals(filter.month,c);
   const currencyPicker=`<label class="currency-control"><span>Currency</span><select id="report-currency">${options(currencies,c)}</select></label>`;
   main.innerHTML+=`<div class="money-workspace">
@@ -678,7 +710,8 @@ function renderMoney(){
   if(moneyView==='investments')renderInvestments(body,c);
   if(moneyView==='ask')renderMoneyQuestions(body,m,c);
   if(moneyView==='transactions'){
-    const cats=[...new Set([...categories,...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])];
+    const cats=[...new Set([...moneyCategories(data,'expense'),...moneyCategories(data,'income'),
+      ...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
     body.innerHTML=activityDatePicker()+statsTiles(activityRange?monthly(activityPeriod(),''):m,c)+`<section class="tile ledger-panel">
       <div class="section-head">${activityRange?'<h2>Transactions</h2>':`<div class="segmented" aria-label="Transaction view">${[['daily','Daily'],['calendar','Calendar']].map(([id,label])=>`<button data-action="layout:${id}" aria-pressed="${transactionView===id}">${label}</button>`).join('')}</div>`}
       <div class="actions">${button('Excel','transaction-excel')}${button('Export CSV','csv')}${button('+ Add transaction','edit:transactions','primary')}</div></div>
@@ -863,6 +896,7 @@ function open(kind,id,prefill={}){
   if(kind==='deposit'&&!goal)return;
   if(goal&&!depositAccounts.length)throw new Error(`Add an active ${currencyOf(goal)} account first under Money → Accounts.`);
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
+  if(kind==='budgets'&&!id&&!moneyCategories(data,'expense').length)throw new Error('Add an expense category in Money → Settings first.');
   editing={kind,old,goal,receipt:old.receipt||''};
   $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
@@ -875,7 +909,7 @@ function open(kind,id,prefill={}){
     habits:()=>title+input('Time (Maldives)','time',old.time,'time')+check('Send a reminder','reminder',old.reminder)+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
     journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
     accounts:()=>title+select('Account type','kind',accountKinds,old.kind)+`<div id="opening-date">${input('Opening date','opened',old.opened||currentDay,'date')}</div>`+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
-    budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...categories,...data.transactions.map(t=>t.category),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
+    budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...moneyCategories(data,'expense'),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
     savings:()=>title+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Target amount','amount',old.amount)+due,
     deposit:()=>{
       const accounts=depositAccounts.map(a=>[a.id,a.title]);
@@ -888,13 +922,12 @@ function open(kind,id,prefill={}){
     },
     transactions:()=>{
       const accountList=data.accounts.filter(a=>!a.archived||[old.account,old.destination].includes(a.id)).map(a=>[a.id,a.title+' ('+currencyOf(a)+')']);
-      const cats=[...new Set([...categories,...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])];
       return `<div class="segmented transaction-types" role="group" aria-label="Transaction type">${['expense','income','transfer'].map(type=>`<label><input type="radio" name="type" value="${type}" ${type===(old.type||'expense')?'checked':''}><span>${type}</span></label>`).join('')}</div>
         <div class="amount-entry">${cash('Amount','amount',old.amount)}</div>`+
         input('Date','date',old.date||currentDay,'date','required')+
         select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])+
         `<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div>
-        <div id="cat">${select('Category','category',[...cats,['','Add a category…']],old.category||'Other')}</div>
+        <div id="cat">${select('Category','category',[])}</div>
         <div id="new-cat" hidden>${input('New category','newCategory','','text','maxlength="120"')}</div>
         <label>Receipt photo<input id="receipt-photo" type="file" accept="image/*"></label>
         <div id="receipt-preview"></div>`;
@@ -916,11 +949,20 @@ function open(kind,id,prefill={}){
   $('fields').innerHTML=html[kind]();
   if(kind==='transactions'){
     const type=editor.elements.type;
+    let categoryType;
     const update=()=>{
       const source=editor.elements.account.value, currency=accountCurrency(source);
       editor.elements.amount.previousSibling.textContent='Amount ('+currency+')';
       const transfer=type.value==='transfer';
       const {destination,category,newCategory}=editor.elements;
+      if(!transfer&&categoryType!==type.value){
+        categoryType=type.value;
+        const cats=moneyCategories(data,categoryType);
+        const previous=old.type===categoryType?old.category:null;
+        if(previous&&!cats.includes(previous))cats.push(previous);
+        const selected=previous||(cats.includes('Other')?'Other':cats[0]||'');
+        category.innerHTML=options([...cats.sort((a,b)=>a.localeCompare(b)),['','Add a category…']],selected);
+      }
       $('dest').hidden=destination.disabled=!transfer;
       $('cat').hidden=category.disabled=transfer;
       const addCategory=!transfer&&category.value==='';
@@ -1057,7 +1099,10 @@ editor.onsubmit=async e=>{
       transactions:()=>{
         if(v.type==='transfer'&&(!v.destination||v.account===v.destination||accountCurrency(v.account)!==accountCurrency(v.destination)))throw new Error('Choose a different account in the same currency.');
         const total=amount('amount');
-        const category=v.type==='transfer'?'':(v.category||v.newCategory||'').trim();
+        const requestedCategory=(v.category||v.newCategory||'').trim();
+        const existingCategory=v.type==='transfer'||v.category?null:moneyCategories(data,v.type)
+          .find(category=>moneyCategoryKey(category)===moneyCategoryKey(requestedCategory));
+        const category=v.type==='transfer'?'':existingCategory||requestedCategory;
         if(v.type!=='transfer'&&!category)throw new Error('Choose a category or enter a name for the new one.');
         if(old.goal&&accountCurrency(v.account)!==accountCurrency(old.account)){
           throw new Error('This transaction is linked to a savings goal. Choose an account in the original currency.');
@@ -1077,6 +1122,10 @@ editor.onsubmit=async e=>{
     };
     const record={id:old.id||crypto.randomUUID(),...fields[kind]()};
     await modify(next=>{
+      if(kind==='transactions'&&record.type!=='transfer'&&!v.category
+        && !moneyCategories(next,record.type).includes(record.category)){
+        setMoneyCategory(next,record.type,record.category,true);
+      }
       if(kind==='accounts'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.account===old.id||t.destination===old.id))throw new Error('Create a new account to use a different currency. This account has transactions.');
       if(kind==='savings'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.goal===old.id))throw new Error('This goal has linked transactions. Remove the links before changing currency.');
       if(kind==='budgets'&&next.budgets.some(b=>b.id!==record.id&&b.month===record.month&&b.category===record.category&&currencyOf(b)===record.currency))throw new Error('A budget already exists for that category and month.');
@@ -1145,6 +1194,13 @@ main.addEventListener('click',async e=>{
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='delete-category'&&Object.hasOwn(moneyCategoryTypes,kind)){
+      const name=decodeURIComponent(id);
+      if(!confirm(`Delete “${name}” from ${moneyCategoryTypes[kind].toLowerCase()} categories? Past transactions will keep it.`))return;
+      await modify(next=>setMoneyCategory(next,kind,name,false));
+      $('money-categories-'+kind)?.elements.category.focus();
+      toast('Category deleted.');
+    }
     if(cmd==='report-activity')openReportActivity();
     if(cmd==='money-range'){flowRange=kind;render();}
     if(cmd==='money-question'){moneyQuestion=kind;render();}

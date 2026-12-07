@@ -7,6 +7,33 @@ export const currencyOf = record => record?.currency ?? 'MVR';
 export const accountsBalance = (account, transactions) => transactions.reduce((sum, t) => sum + (t.account === account.id ? (t.type === 'income' ? t.amount : -t.amount) : 0) + (t.type === 'transfer' && t.destination === account.id ? t.amount : 0), account.opening);
 export const accountKinds=['Cash','Bank','Savings','Investment'];
 export const transactionParts = t => t.split?.length?t.split:[{category:t.category,amount:t.amount}];
+const defaultMoneyCategories = {
+  expense:['Housing','Food','Shopping','Transport','Family','Utilities','Health','Education','Giving','Other'],
+  income:['Salary','Other income','Other']
+};
+export const moneyCategoryKey = name => name.trim().toLowerCase();
+export function moneyCategories(workspace,type){
+  const settings=workspace.moneyCategorySettings?.[type];
+  const historical=workspace.transactions.filter(t=>t.type===type).flatMap(transactionParts).map(part=>part.category);
+  const budgetCategories=type==='expense'?workspace.budgets.map(b=>b.category):[];
+  const seen=new Set(settings?.removed||[]);
+  return [...(settings?.added||[]),...defaultMoneyCategories[type],...historical,...budgetCategories].filter(name=>{
+    if(!name||seen.has(moneyCategoryKey(name)))return false;
+    seen.add(moneyCategoryKey(name));
+    return true;
+  });
+}
+
+export function setMoneyCategory(workspace,type,name,enabled){
+  const key=moneyCategoryKey(name);
+  const settings=workspace.moneyCategorySettings??={};
+  const previous=settings[type]||{added:[],removed:[]};
+  const added=previous.added.filter(category=>moneyCategoryKey(category)!==key);
+  const removed=previous.removed.filter(category=>category!==key);
+  if(enabled)added.push(name);
+  else removed.push(key);
+  settings[type]={added,removed};
+}
 export const monthly = (transactions, month) => {
   const result = { income:0, expense:0, categories:new Map() };
   for (const t of transactions.filter(t => t.date.startsWith(month))) {
@@ -68,8 +95,20 @@ function validTransactionExtras(t){
     && t.split.every(part=>part&&label(part.category)&&money(part.amount))
     && t.split[0].category!==t.split[1].category&&t.split[0].amount+t.split[1].amount===t.amount;
 }
+function validMoneyCategorySettings(settings){
+  if(settings===undefined)return true;
+  if(!settings||typeof settings!=='object'||Array.isArray(settings))return false;
+  const validList=(list,max)=>Array.isArray(list)&&list.length<=5000
+    &&list.every(name=>label(name,max))&&new Set(list.map(moneyCategoryKey)).size===list.length;
+  return Object.entries(settings).every(([type,value])=>{
+    if(!Object.hasOwn(defaultMoneyCategories,type)||!value||!validList(value.added,120)||!validList(value.removed,240))return false;
+    const removed=new Set(value.removed);
+    return value.removed.every(name=>name===moneyCategoryKey(name))
+      &&value.added.every(name=>!removed.has(moneyCategoryKey(name)));
+  });
+}
 export function validate(d) {
-  if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)) return false;
+  if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes) || !validMoneyCategorySettings(d.moneyCategorySettings)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }
