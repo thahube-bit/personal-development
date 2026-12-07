@@ -35,7 +35,31 @@ const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',tr
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
-let pinEnabled=false, unlockToken='', viewGeneration=0;
+const unlockStorageKey='steady-days:unlock';
+let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
+
+function restoreUnlock(){
+  try{
+    // A new launch or restored history entry must start locked.
+    if(performance.getEntriesByType('navigation')[0]?.type==='reload'){
+      return sessionStorage.getItem(unlockStorageKey)||'';
+    }
+    sessionStorage.removeItem(unlockStorageKey);
+  }catch{
+    // Continue with a locked session when browser storage is unavailable.
+  }
+  return '';
+}
+
+function setUnlock(token=''){
+  unlockToken=token;
+  try{
+    if(token)sessionStorage.setItem(unlockStorageKey,token);
+    else sessionStorage.removeItem(unlockStorageKey);
+  }catch{
+    // The current page can still use the token without browser storage.
+  }
+}
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
 const visible = (n,currency) => data.hidden ? '••••' : money(n,currency);
@@ -70,7 +94,7 @@ async function load(){
     const result=await api();
     if(generation!==viewGeneration)return;
     pinEnabled=!!result.pinEnabled;
-    if(pinEnabled&&document.hidden){lockWorkspace();return;}
+    if(!pinEnabled&&unlockToken)setUnlock();
     revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render();
   }catch(e){
     if(generation!==viewGeneration||e.status===423)return;
@@ -98,7 +122,7 @@ function hidePrivateWorkspace(){
 }
 function lockWorkspace(recovery=false){
   viewGeneration++;
-  unlockToken='';
+  setUnlock();
   pinEnabled=true;
   hidePrivateWorkspace();
   main.dataset.page='locked';
@@ -172,7 +196,7 @@ function lockWorkspace(recovery=false){
       const payload=recovery?Object.fromEntries(new FormData(form)):{pin:digits};
       const result=await api('POST',payload,recovery?'pin-reset':'pin-unlock');
       if(generation!==viewGeneration)return;
-      unlockToken=result.unlock||'';
+      setUnlock(result.unlock);
       await load();
     }catch(error){
       if(generation!==viewGeneration)return;
@@ -190,7 +214,7 @@ function lockWorkspace(recovery=false){
 }
 function login(){
   pinEnabled=false;
-  unlockToken='';
+  setUnlock();
   hidePrivateWorkspace();
   cigaretteDay='';
   delete main.dataset.page;
@@ -428,7 +452,7 @@ function render(){
   if(page==='money') renderMoney();
   if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
-      ${row('App PIN',pinEnabled?'Enabled · locks when you reopen the app.':'Require a six-digit PIN when you reopen the app.',button(pinEnabled?'Change PIN':'Set up PIN','edit:pin'))}
+      ${row('App PIN',pinEnabled?'Enabled · required when you open a new app session.':'Require a six-digit PIN when you open the app.',button(pinEnabled?'Change PIN':'Set up PIN','edit:pin'))}
       ${pinEnabled?row('Lock workspace','Require your PIN now.',button('Lock now','pin-lock')):''}
       ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
       ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
@@ -1004,7 +1028,7 @@ editor.onsubmit=async e=>{
       const generation=viewGeneration;
       const result=await api('POST',{password:v.password,pin:v.pin},removePin?'pin-reset':'pin-set');
       if(generation!==viewGeneration)return;
-      unlockToken=result.unlock||'';
+      setUnlock(result.unlock);
       pinEnabled=!removePin;
       editor.reset();dialog.close();render();
       toast(removePin?'App PIN turned off.':'App PIN saved.');
@@ -1207,9 +1231,10 @@ window.addEventListener('hashchange',()=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden&&pinEnabled)lockWorkspace();
-  else refreshDay();
+  if(!document.hidden)refreshDay();
 });
-window.addEventListener('pagehide',()=>{if(pinEnabled)lockWorkspace();});
+window.addEventListener('pagehide',event=>{
+  if(event.persisted&&pinEnabled)lockWorkspace();
+});
 setInterval(refreshDay,1000);
 load();
