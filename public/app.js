@@ -441,7 +441,7 @@ function render(){
 }
 function activityPeriod(){
   return byCurrency(filter.currency).filter(({date})=>activityRange
-    ? date>=activityRange.from&&date<=activityRange.to
+    ? datesInRange(activityRange,date)
     : date.startsWith(filter.month));
 }
 function activityTransactions(){
@@ -459,12 +459,30 @@ const options = (items, selected) => items.map(item=>{
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
 }).join('');
 const moneyViews = { overview:'Overview', transactions:'Activity', stats:'Insights', accounts:'Accounts', planning:'Goals & budgets', investments:'Investments', ask:'Ask' };
-const chartColors = ['#b4792e','#507564','#a76854','#8a7c5e','#647c98','#94718a','#7a7f55','#b76d57'];
+const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
+const reportColors = ['#325e4d','#b4792e','#b66450','#587491','#806388','#7b8053','#4d7e7b','#8e6254'];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
 const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
 let moneyView='overview', reportType='expense', transactionView='daily', calendarDay='', flowRange='month', moneyQuestion='';
 let activityRange=null;
+let reportPeriod='month', reportAnchor='', customReportRange=null;
+const dateRangeLabel = ({from,to}) => activityDateFormat.formatRange(new Date(from),new Date(to));
+const datesInRange = ({from,to},date) => date>=from&&date<=to;
+const validDateRange = (from,to) => validLogDate(from)&&validLogDate(to)&&from<=to;
+
+function reportRange(){
+  const anchor=reportAnchor||(currentDay.startsWith(filter.month)?currentDay:filter.month+'-01');
+  const month=anchor.slice(0,7), year=anchor.slice(0,4);
+  if(reportPeriod==='week'){
+    const weekday=new Date(anchor).getUTCDay();
+    const from=shift(anchor,-((weekday+6)%7));
+    return {from,to:shift(from,6),anchor};
+  }
+  if(reportPeriod==='year')return {from:year+'-01-01',to:year+'-12-31',anchor};
+  if(reportPeriod==='custom'&&customReportRange)return {...customReportRange,anchor};
+  return {from:month+'-01',to:shift(monthOffset(month,1)+'-01',-1),anchor};
+}
 
 function selectReportMonth(month){
   filter.month=month;
@@ -478,7 +496,7 @@ function activityDatePicker(){
   const last=shift(monthOffset(filter.month,1)+'-01',-1);
   const {from,to}=activityRange||{from:first,to:last};
   const summary=activityRange
-    ? 'Date range · '+activityDateFormat.formatRange(new Date(from),new Date(to))
+    ? 'Date range · '+dateRangeLabel({from,to})
     : 'Custom date range';
   return `<details class="tile ledger-filters">
     <summary id="activity-date-summary">${esc(summary)}</summary>
@@ -579,23 +597,24 @@ function renderMoneyQuestions(body,m,c){
 
 function renderMoney(){
   const c=filter.currency, m=totals(filter.month,c);
+  const currencyPicker=`<label class="currency-control"><span>Currency</span><select id="report-currency">${options(currencies,c)}</select></label>`;
   main.innerHTML+=`<div class="money-workspace">
-    <div class="money-toolbar">
+    ${moneyView==='stats'?'':`<div class="money-toolbar">
       <div class="period-control">
         <button type="button" data-action="month:prev" aria-label="Previous month">‹</button>
         <input id="month" type="month" aria-label="Report month" value="${esc(filter.month)}">
         <button type="button" data-action="month:next" aria-label="Next month">›</button>
       </div>
-      <label class="currency-control"><span>Currency</span><select id="report-currency">${options(currencies,c)}</select></label>
-    </div>
+      ${currencyPicker}
+    </div>`}
     <nav class="money-nav" aria-label="Money sections">${Object.entries(moneyViews).map(([key,label])=>
       `<button type="button" data-action="money:${key}" aria-pressed="${key===moneyView}">${label}</button>`).join('')}</nav>
-    ${moneyView==='stats'?button('Transaction history by date','activity-date-range'):''}
     <div id="money-content"></div>
   </div>`;
-  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';calendarDay='';render();};
-  $('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))selectReportMonth(e.target.value);};
   const body=$('money-content');
+  if(moneyView==='stats')renderStatistics(body,c,currencyPicker);
+  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';calendarDay='';render();};
+  if(moneyView!=='stats')$('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))selectReportMonth(e.target.value);};
   if(moneyView==='overview')moneyOverview(body,c);
   if(moneyView==='investments')renderInvestments(body,c);
   if(moneyView==='ask')renderMoneyQuestions(body,m,c);
@@ -617,7 +636,7 @@ function renderMoney(){
       e.preventDefault();
       const fields=new FormData(e.currentTarget);
       const from=fields.get('from'), to=fields.get('to');
-      if(!validLogDate(from)||!validLogDate(to)||from>to){
+      if(!validDateRange(from,to)){
         $('activity-date-error').textContent='Enter a start date on or before the end date.';
         return;
       }
@@ -633,7 +652,6 @@ function renderMoney(){
     for(const [id,key] of [['search','search'],['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
     update();
   }
-  if(moneyView==='stats') renderStatistics(body,m,c);
   if(moneyView==='accounts'){
     const accounts=data.accounts.filter(a=>currencyOf(a)===c);
     const balances=accounts.map(a=>[a,accountsBalance(a,data.transactions)]);
@@ -649,36 +667,131 @@ function renderMoney(){
     ${section('Savings goals',add('savings'),savingsRows())}</div>`;
   }
 }
-function renderStatistics(body,m,c){
-  const prior=totals(monthOffset(filter.month,-1),c);
-  const metric=report=>reportType==='net'?report.income-report.expense:report[reportType];
-  const total=metric(m), delta=total-metric(prior);
-  const series=Array.from({length:12},(_,i)=>{
-    const label=monthOffset(filter.month,i-11);
-    return {label,value:metric(totals(label,c))};
+function drawReportPie(canvas,parts,total){
+  const ctx=canvas?.getContext('2d');
+  if(!ctx)return;
+  const x=canvas.width/2, y=canvas.height/2, radius=y-10;
+  let start=-Math.PI/2;
+  const labels=[];
+  parts.forEach(([,amount],index)=>{
+    const share=amount/total, end=start+share*Math.PI*2;
+    ctx.beginPath();
+    if(parts.length>1)ctx.moveTo(x,y);
+    ctx.arc(x,y,radius,start,end);
+    ctx.closePath();
+    ctx.fillStyle=reportColors[index%reportColors.length];
+    ctx.fill();
+    if(parts.length>1){
+      ctx.lineWidth=2;
+      ctx.strokeStyle='#fffdf8';
+      ctx.stroke();
+    }
+    if(share>=.09){
+      const angle=(start+end)/2, distance=parts.length===1?0:radius*.69;
+      labels.push([x+Math.cos(angle)*distance,y+Math.sin(angle)*distance,reportShare(share)]);
+    }
+    start=end;
   });
-  const spending=reportType!=='income';
-  const groups=spending?m.categories:
-    new Map([...Map.groupBy(byCurrency(c).filter(t=>t.date.startsWith(filter.month)&&t.type==='income'),t=>t.category)]
-      .map(([name,items])=>[name,items.reduce((sum,t)=>sum+t.amount,0)]));
-  const parts=[...groups].sort((a,b)=>b[1]-a[1]);
-  body.innerHTML=`<section class="money-feature">
-    <div class="segmented cash-ranges" role="group" aria-label="Insights metric">${[['expense','Spending'],['income','Income'],['net','Cash flow']].map(([type,label])=>
-    `<button data-action="report:${type}" aria-pressed="${type===reportType}">${label}</button>`).join('')}</div>
-    <div class="section-head"><div><p class="eyebrow">${monthName(filter.month)}</p><h2>${money(total,c)}</h2></div>
-    <p class="muted">${delta===0?'No change':money(Math.abs(delta),c)+(delta>0?' higher':' lower')} vs prior month</p></div>
-    <canvas width="760" height="210" role="img" aria-label="12-month trend"></canvas>
-    <div class="money-chart-label"><span>${monthName(series[0].label)}</span><span>${monthName(filter.month)}</span></div>
-    </section>`+section(spending?'Spending by category':'Income by category',null,
-      parts.map(([name,n],i)=>{
-        const old=spending?(prior.categories.get(name)||0):byCurrency(c).filter(t=>t.type==='income'&&t.category===name&&t.date.startsWith(monthOffset(filter.month,-1))).reduce((sum,t)=>sum+t.amount,0);
-        const change=old?Math.round((n-old)/old*100):null;
-        const share=Math.round(n/(spending?m.expense:m.income)*100);
-        return `<button class="chart-row" data-action="category:${esc(encodeURIComponent(name))}"><span class="chart-swatch swatch-${i%chartColors.length}"></span>
-          <span>${esc(name)}<small class="category-share">${share}% of total</small></span><small>${change===null?'':`${change>0?'+':''}${change}%`}</small><strong>${money(n,c)}</strong></button>`;
-      }).join('')||blank('No transactions for this breakdown.'));
-  moneyChart(body.querySelector('canvas'),series,'bars');
+  ctx.font='600 20px system-ui';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillStyle='#fff';
+  for(const [x,y,label] of labels)ctx.fillText(label,x,y);
 }
+const reportShare = new Intl.NumberFormat('en-MV',{style:'percent',maximumFractionDigits:1}).format;
+
+function renderStatistics(body,c,currencyPicker){
+  const range=reportRange();
+  const transactions=byCurrency(c).filter(t=>datesInRange(range,t.date));
+  const summary=monthly(transactions,'');
+  const groups=reportType==='expense'?summary.categories:new Map();
+  if(reportType==='income'){
+    for(const t of transactions.filter(t=>t.type==='income')){
+      for(const {category,amount} of transactionParts(t)){
+        groups.set(category,(groups.get(category)||0)+amount);
+      }
+    }
+  }
+  const parts=[...groups].filter(([,amount])=>amount>0).sort((a,b)=>b[1]-a[1]);
+  const total=summary[reportType], label=reportType==='expense'?'Expenses':'Income';
+  const periodTitle=reportPeriod==='month'?monthName(range.from.slice(0,7))
+    :reportPeriod==='year'?range.from.slice(0,4):dateRangeLabel(range);
+  body.innerHTML=`<section class="tile stats-report" aria-label="Money statistics">
+    <div class="stats-report-header">
+      <div class="stats-period">
+        ${reportPeriod==='custom'?'':'<button type="button" class="secondary" data-action="stats-step:prev" aria-label="Previous period">‹</button>'}
+        <h2>${esc(periodTitle)}</h2>
+        ${reportPeriod==='custom'?'':'<button type="button" class="secondary" data-action="stats-step:next" aria-label="Next period">›</button>'}
+      </div>
+      <div class="stats-report-selectors">
+        <label><span>Period</span><select id="stats-period">${options(reportPeriods,reportPeriod)}</select></label>
+        ${currencyPicker}
+      </div>
+    </div>
+    ${reportPeriod==='custom'?`<form id="stats-date-form" class="stats-date-form">
+      <label>From<input type="date" name="from" value="${esc(range.from)}" required></label>
+      <label>To<input type="date" name="to" value="${esc(range.to)}" required></label>
+      <button type="submit" class="primary">Apply dates</button>
+      <p id="stats-date-error" class="warning" role="alert"></p>
+    </form>`:''}
+    <div class="stats-metrics" role="group" aria-label="Statistics type">
+      ${[['income','Income'],['expense','Expenses']].map(([type,title])=>
+      `<button type="button" data-action="report:${type}" aria-pressed="${type===reportType}">
+        <span>${title}</span><strong>${money(summary[type],c)}</strong>
+      </button>`).join('')}
+    </div>
+    ${parts.length?`<figure class="stats-pie">
+      <canvas width="520" height="272" aria-hidden="true"></canvas>
+      <figcaption>${label} by category</figcaption>
+    </figure>
+    <ul class="stats-categories" aria-label="${label} by category">
+      ${parts.map(([name,amount],index)=>`<li>
+        <button type="button" class="stats-category" data-action="category:${esc(encodeURIComponent(name))}">
+          <span class="stats-share stats-share-${index%reportColors.length}">${reportShare(amount/total)}</span>
+          <span class="stats-category-name">${esc(name)}</span><strong>${money(amount,c)}</strong>
+        </button>
+      </li>`).join('')}
+    </ul>`:blank(`No ${label.toLowerCase()} recorded for this period.`)}
+    <div class="stats-report-footer">${button('View transactions for this period','report-activity')}</div>
+  </section>`;
+  $('stats-period').onchange=e=>{
+    reportPeriod=e.target.value;
+    render();
+    $('stats-period').focus();
+  };
+  if(reportPeriod==='custom'){
+    $('stats-date-form').onsubmit=e=>{
+      e.preventDefault();
+      const fields=new FormData(e.currentTarget);
+      const from=fields.get('from'), to=fields.get('to');
+      if(!validDateRange(from,to)){
+        $('stats-date-error').textContent='Enter a start date on or before the end date.';
+        return;
+      }
+      customReportRange={from,to};
+      render();
+      $('stats-date-form').querySelector('button').focus();
+    };
+  }
+  if(parts.length)drawReportPie(body.querySelector('canvas'),parts,total);
+}
+
+function openReportActivity(category=''){
+  const {from,to}=reportRange();
+  const month=from.slice(0,7);
+  filter.month=month;
+  filter.category=category;
+  filter.type=category?reportType:'';
+  filter.search='';
+  filter.account='';
+  calendarDay='';
+  activityRange=reportPeriod==='month'?null:{from,to};
+  moneyView='transactions';
+  transactionView='daily';
+  render();
+  $('activity-date-summary').focus();
+}
+
 const input=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const select=(label,name,values,value)=>`<label>${label}<select name="${name}">${options(values,value)}</select></label>`;
 const note=(label,value,max)=>`<label>${label}<textarea name="note" maxlength="${max}" ${max>500?'required':''}>${esc(value??'')}</textarea></label>`;
@@ -1017,13 +1130,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money'){moneyView=kind;render();}
-    if(cmd==='activity-date-range'){
-      moneyView='transactions';
-      render();
-      const summary=$('activity-date-summary');
-      summary.parentElement.open=true;
-      summary.focus();
-    }
+    if(cmd==='report-activity')openReportActivity();
     if(cmd==='money-range'){flowRange=kind;render();}
     if(cmd==='money-question'){moneyQuestion=kind;render();}
     if(cmd==='activity-type'){filter.type=kind;render();}
@@ -1038,7 +1145,15 @@ main.addEventListener('click',async e=>{
     if(cmd==='layout'){transactionView=kind;calendarDay='';render();}
     if(cmd==='date'){calendarDay=calendarDay===kind?'':kind;render();}
     if(cmd==='report'){reportType=kind;render();}
-    if(cmd==='category'){filter.category=decodeURIComponent(kind);filter.type=reportType==='income'?'income':'expense';filter.search='';filter.account='';calendarDay='';activityRange=null;moneyView='transactions';transactionView='daily';render();}
+    if(cmd==='stats-step'){
+      const {from}=reportRange();
+      const direction=kind==='prev'?-1:1;
+      if(reportPeriod==='week')reportAnchor=shift(from,7*direction);
+      else reportAnchor=monthOffset(from.slice(0,7),direction*(reportPeriod==='year'?12:1))+'-01';
+      render();
+      main.querySelector(`[data-action="stats-step:${kind}"]`).focus();
+    }
+    if(cmd==='category')openReportActivity(decodeURIComponent(kind));
     if(cmd==='edit')open(kind,id);
     if(cmd==='deposit')open('deposit',kind);
     if(cmd==='habit'){
