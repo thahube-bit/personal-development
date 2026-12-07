@@ -506,8 +506,12 @@ const options = (items, selected) => items.map(item=>{
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
 }).join('');
 const moneyViews = { overview:'Overview', transactions:'Activity', stats:'Insights', accounts:'Accounts', planning:'Goals & budgets', investments:'Investments', ask:'Ask', settings:'Settings' };
+const moneyIcons = {
+  overview:'dashboard', transactions:'journal', stats:'money-insights', accounts:'money',
+  planning:'goals', investments:'money-investments', ask:'money-ask', settings:'settings'
+};
 const moneySectionButtons = () => Object.entries(moneyViews).map(([key,label])=>
-  `<button type="button" data-money-view="${key}" aria-pressed="${route()==='money'&&key===moneyView}">${label}</button>`).join('');
+  `<button type="button" data-money-view="${key}" aria-pressed="${route()==='money'&&key===moneyView}"><span class="nav-icon icon-${moneyIcons[key]}" aria-hidden="true"></span><span>${label}</span></button>`).join('');
 
 function selectMoneyView(view){
   if(!data||!Object.hasOwn(moneyViews,view))return;

@@ -514,19 +514,44 @@ dialog::backdrop{background:#1327209c}
 }
 
 .money-subnav{display:grid;gap:3px;margin:0 0 4px 22px;padding-left:10px;border-left:1px solid #d9e5dc3d}
+.icon-money-insights::before{inset:3px 2px 3px 3px;border:solid;border-width:0 0 1.7px 1.7px;border-radius:0 0 0 2px}
+.icon-money-insights::after{
+  inset:4px 3px 7px 7px;background:
+    linear-gradient(currentColor 0 0) left bottom/2px 45%,
+    linear-gradient(currentColor 0 0) center bottom/2px 73%,
+    linear-gradient(currentColor 0 0) right bottom/2px 100%;
+  background-repeat:no-repeat
+}
+.icon-money-investments::before{
+  left:3px;bottom:6px;width:9px;height:5px;border:solid;border-width:1.7px 0 0 1.7px;
+  transform:skewY(-26deg)
+}
+.icon-money-investments::after{
+  top:4px;right:2px;width:7px;height:7px;border:solid;border-width:1.7px 1.7px 0 0;
+  transform:rotate(-13deg)
+}
+.icon-money-ask::before{inset:2px 2px 5px;border:1.7px solid;border-radius:5px}
+.icon-money-ask::after{left:6px;bottom:3px;width:4px;height:4px;border:solid;border-width:0 0 1.7px 1.7px;transform:skewY(-35deg)}
 .money-subnav button,#mobile-menu.money-drawer nav button{
-  text-align:left;border:1px solid transparent;border-radius:9px;background:transparent;font-weight:620
+  display:flex;align-items:center;gap:8px;text-align:left;
+  border:1px solid transparent;border-radius:9px;background:transparent;font-weight:620
 }
 .money-subnav button{padding:7px 10px;min-height:36px;color:#d9e5dc;font-size:.88rem}
 .money-subnav button:hover{background:#ffffff10}
 .money-subnav button[aria-pressed=true]{background:#ffffff18;border-color:#ffffff25;color:#fff}
 #mobile-menu.money-drawer{
-  inset:0 auto 0 0;margin:0;width:min(84vw,320px);height:100dvh;max-height:none;
-  border-radius:0 20px 20px 0;padding:calc(16px + env(safe-area-inset-top,0px)) 16px calc(16px + env(safe-area-inset-bottom,0px))
+  inset:0 auto 0 0;margin:0;width:min(53vw,11.25rem);height:100dvh;max-height:none;
+  border:0;border-radius:0 16px 16px 0;background:var(--dark);color:#eef3e9;
+  padding:calc(9px + env(safe-area-inset-top,0px)) 7px calc(9px + env(safe-area-inset-bottom,0px))
 }
+#mobile-menu.money-drawer::backdrop{background:#13282070}
 #mobile-menu.money-drawer[open]{animation:money-drawer-enter .18s ease-out}
-#mobile-menu.money-drawer nav button{padding:10px 14px;min-height:46px;color:#334739}
-#mobile-menu.money-drawer nav button:hover{background:var(--wash)}
-#mobile-menu.money-drawer nav button[aria-pressed=true]{background:#e5efdf;color:#234d36;font-weight:750}
+#mobile-menu.money-drawer header{padding-left:8px;margin-bottom:6px}
+#mobile-menu.money-drawer #close-menu{background:transparent;color:#eef3e9;border-color:transparent}
+#mobile-menu.money-drawer nav{gap:3px}
+#mobile-menu.money-drawer nav button{padding:6px 7px;min-height:44px;color:#d9e5dc;font-size:.86rem;line-height:1.2}
+#mobile-menu.money-drawer nav button:hover{background:#ffffff10}
+#mobile-menu.money-drawer nav button[aria-pressed=true]{background:#ffffff18;border-color:#ffffff25;color:#fff;font-weight:750}
+.money-subnav button[aria-pressed=true] .nav-icon,#mobile-menu.money-drawer nav button[aria-pressed=true] .nav-icon{color:#efcb84}
 @keyframes money-drawer-enter{from{transform:translateX(-100%)}}
 @media(prefers-reduced-motion:reduce){#mobile-menu.money-drawer[open]{animation:none}}
