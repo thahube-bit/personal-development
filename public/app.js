@@ -1,5 +1,5 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=d96a7ccaf50b';
-import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=ee96aec3346b';
+import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=4d1b0890ed43';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
@@ -522,7 +522,7 @@ function selectMoneyView(view){
   main.focus({preventScroll:true});
 }
 const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
-const reportColors = ['#325e4d','#b4792e','#b66450','#587491','#806388','#7b8053','#4d7e7b','#8e6254'];
+const reportColors = ['#242424', '#717171', '#bfbfbf', '#4b4b4b', '#d9d9d9', '#626262', '#a0a0a0', '#909090'];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
 const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
@@ -756,24 +756,27 @@ function drawReportPie(canvas,parts,total){
     if(parts.length>1)ctx.moveTo(x,y);
     ctx.arc(x,y,radius,start,end);
     ctx.closePath();
-    ctx.fillStyle=reportColors[index%reportColors.length];
+    const fill=reportColors[index%reportColors.length];
+    ctx.fillStyle=fill;
     ctx.fill();
     if(parts.length>1){
       ctx.lineWidth=2;
-      ctx.strokeStyle='#fffdf8';
+      ctx.strokeStyle='#fff';
       ctx.stroke();
     }
     if(share>=.09){
       const angle=(start+end)/2, distance=parts.length===1?0:radius*.69;
-      labels.push([x+Math.cos(angle)*distance,y+Math.sin(angle)*distance,reportShare(share)]);
+      labels.push([x+Math.cos(angle)*distance,y+Math.sin(angle)*distance,reportShare(share),fill]);
     }
     start=end;
   });
   ctx.font='600 20px system-ui';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
-  ctx.fillStyle='#fff';
-  for(const [x,y,label] of labels)ctx.fillText(label,x,y);
+  for(const [x,y,label,fill] of labels){
+    ctx.fillStyle=fill<'#777777'?'#fff':'#171717';
+    ctx.fillText(label,x,y);
+  }
 }
 const reportShare = new Intl.NumberFormat('en-MV',{style:'percent',maximumFractionDigits:1}).format;
 
