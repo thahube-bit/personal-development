@@ -53,7 +53,7 @@ $('nav').addEventListener('click',e=>{
 });
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
 const moneyCategoryTypes={expense:'Expense',income:'Income'};
-let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
+let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
@@ -492,15 +492,12 @@ function activityPeriod(){
     : date.startsWith(filter.month));
 }
 function activityTransactions(){
-  const search=filter.search.toLowerCase();
   return activityPeriod().filter(t=>
     (!filter.type||(filter.type==='recurring'?t.recurring:t.type===filter.type))
     &&(!filter.account||[t.account,t.destination].includes(filter.account))
     &&(!filter.category||transactionParts(t).some(p=>p.category===filter.category))
-    &&(!search||[t.note,t.merchant,t.tags,t.category,t.type,money(t.amount,filter.currency),...transactionParts(t).map(p=>p.category),titleFor(t.account),titleFor(t.destination)].some(v=>v?.toLowerCase().includes(search)))
   ).sort((a,b)=>b.date.localeCompare(a.date));
 }
-const selectedActivity = () => activityTransactions().filter(t=>!calendarDay||t.date===calendarDay);
 const options = (items, selected) => items.map(item=>{
   const [v,l]=Array.isArray(item)?item:[item,item];
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
@@ -529,7 +526,7 @@ const reportColors = ['#325e4d','#b4792e','#b66450','#587491','#806388','#7b8053
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
 const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
-let moneyView='overview', reportType='expense', transactionView='daily', calendarDay='', flowRange='month', moneyQuestion='';
+let moneyView='overview', reportType='expense', flowRange='month', moneyQuestion='';
 let activityRange=null;
 let reportPeriod='month', reportAnchor='', customReportRange=null;
 const dateRangeLabel = ({from,to}) => activityDateFormat.formatRange(new Date(from),new Date(to));
@@ -552,7 +549,6 @@ function reportRange(){
 function selectReportMonth(month){
   filter.month=month;
   if(moneyView==='transactions')activityRange=null;
-  calendarDay='';
   render();
 }
 
@@ -578,7 +574,7 @@ function activityDatePicker(){
 }
 
 function transactionGroups(){
-  const grouped=Map.groupBy(selectedActivity(),t=>t.date);
+  const grouped=Map.groupBy(activityTransactions(),t=>t.date);
   return [...grouped].map(([day,items])=>{
     const m=monthly(items,day), c=filter.currency;
     return `<section class="ledger-day"><div class="ledger-day-head"><h3>${activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
@@ -588,18 +584,6 @@ function transactionGroups(){
         <span class="${t.type==='income'?'credit':t.type==='expense'?'debit':'muted'}">${t.type==='income'?'+':t.type==='expense'?'−':''}${money(t.amount,c)}</span>
       </button>`).join('')}</section>`;
   }).join('')||blank('No transactions for this selection.');
-}
-function calendar(){
-  const first=filter.month+'-01', start=new Date(first), count=new Date(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)).getUTCDate();
-  const days=new Set(activityTransactions().map(t=>t.date));
-  return `<div class="ledger-calendar" aria-label="Transaction calendar">
-    ${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<small>${d}</small>`).join('')}
-    ${'<span></span>'.repeat(start.getUTCDay())}
-    ${Array.from({length:count},(_,i)=>{
-      const day=shift(first,i);
-      return `<button type="button" data-action="date:${day}" aria-label="${dayName(day)}${days.has(day)?', has transactions':''}" aria-pressed="${calendarDay===day}">${i+1}${days.has(day)?'<i></i>':''}</button>`;
-    }).join('')}
-  </div>`;
 }
 function moneyOverview(body,c){
   const list=byCurrency(c);
@@ -661,14 +645,18 @@ function renderMoneyQuestions(body,m,c){
 }
 
 function renderMoneySettings(){
-  main.innerHTML+=`<p class="muted">Deleting a category hides it from new transactions. Past transactions keep their categories.</p>
+  const period=activityRange?dateRangeLabel(activityRange):monthName(filter.month);
+  const count=activityTransactions().length;
+  main.innerHTML+=section('Activity exports',null,`<p class="muted">${esc(period)} · ${filter.currency} · ${count} ${count===1?'transaction':'transactions'} matching your Activity filters</p>
+    <div class="stack"><div class="actions">${button('Export Excel','transaction-excel')}${button('Export CSV','csv')}</div></div>`)+
+    `<div class="stack"><p class="muted">Deleting a category hides it from new transactions. Past transactions keep their categories.</p>
     <div class="grid">${Object.entries(moneyCategoryTypes).map(([type,label])=>{
       const names=moneyCategories(data,type).sort((a,b)=>a.localeCompare(b));
       return section(label+' categories',null,`<form class="formstack" id="money-categories-${type}">
         ${input(label+' category name','category','','text','required maxlength="120"')}
         <div class="actions"><button type="submit" class="primary">Add category</button></div>
       </form><div class="stack">${names.map(name=>row(name,'',button('Delete',`delete-category:${type}:${encodeURIComponent(name)}`,'danger'))).join('')||blank('No categories yet.')}</div>`);
-    }).join('')}</div>`;
+    }).join('')}</div></div>`;
   for(const type of Object.keys(moneyCategoryTypes)){
     const form=$('money-categories-'+type);
     form.onsubmit=async e=>{
@@ -708,7 +696,7 @@ function renderMoney(){
   </div>`;
   const body=$('money-content');
   if(moneyView==='stats')renderStatistics(body,c,currencyPicker);
-  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';calendarDay='';render();};
+  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';render();};
   if(moneyView!=='stats')$('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))selectReportMonth(e.target.value);};
   if(moneyView==='overview')moneyOverview(body,c);
   if(moneyView==='investments')renderInvestments(body,c);
@@ -717,9 +705,6 @@ function renderMoney(){
     const cats=[...new Set([...moneyCategories(data,'expense'),...moneyCategories(data,'income'),
       ...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
     body.innerHTML=activityDatePicker()+statsTiles(activityRange?monthly(activityPeriod(),''):m,c)+`<section class="tile ledger-panel">
-      <div class="section-head">${activityRange?'<h2>Transactions</h2>':`<div class="segmented" aria-label="Transaction view">${[['daily','Daily'],['calendar','Calendar']].map(([id,label])=>`<button data-action="layout:${id}" aria-pressed="${transactionView===id}">${label}</button>`).join('')}</div>`}
-      <div class="actions">${button('Excel','transaction-excel')}${button('Export CSV','csv')}${button('+ Add transaction','edit:transactions','primary')}</div></div>
-      <label class="activity-search">Search activity<input id="search" value="${esc(filter.search)}" placeholder="Merchant, note, tag or amount"></label>
       <div class="segmented activity-types" aria-label="Activity filters">
         ${[['','All'],['expense','Expenses'],['income','Income'],['recurring','Recurring'],['transfer','Transfers']].map(([type,label])=>`<button data-action="activity-type:${type}" aria-pressed="${filter.type===type}">${label}</button>`).join('')}
       </div>
@@ -727,7 +712,7 @@ function renderMoney(){
       <div class="filters">
       <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
       <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label></div></details>
-      <div id="calendar-slot"></div><div id="transactions"></div></section>`;
+      <div id="transactions"></div></section>`;
     $('activity-date-form').onsubmit=e=>{
       e.preventDefault();
       const fields=new FormData(e.currentTarget);
@@ -737,15 +722,11 @@ function renderMoney(){
         return;
       }
       activityRange={from,to};
-      calendarDay='';
       render();
       $('activity-date-summary').focus();
     };
-    const update=()=>{
-      $('calendar-slot').innerHTML=!activityRange&&transactionView==='calendar'?calendar():'';
-      $('transactions').innerHTML=transactionGroups();
-    };
-    for(const [id,key] of [['search','search'],['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
+    const update=()=>{$('transactions').innerHTML=transactionGroups();};
+    for(const [id,key] of [['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
     update();
   }
   if(moneyView==='accounts'){
@@ -878,12 +859,9 @@ function openReportActivity(category=''){
   filter.month=month;
   filter.category=category;
   filter.type=category?reportType:'';
-  filter.search='';
   filter.account='';
-  calendarDay='';
   activityRange=reportPeriod==='month'?null:{from,to};
   moneyView='transactions';
-  transactionView='daily';
   render();
   $('activity-date-summary').focus();
 }
@@ -1179,7 +1157,7 @@ const activityExportName = () => 'transactions-'+(activityRange
   : filter.month)+'-'+filter.currency;
 function exportCSV(){
   const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...selectedActivity().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
+  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...activityTransactions().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
   download(activityExportName()+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 main.addEventListener('click',async e=>{
@@ -1217,8 +1195,6 @@ main.addEventListener('click',async e=>{
       selectReportMonth(filter.month);
       $('activity-date-summary').focus();
     }
-    if(cmd==='layout'){transactionView=kind;calendarDay='';render();}
-    if(cmd==='date'){calendarDay=calendarDay===kind?'':kind;render();}
     if(cmd==='report'){reportType=kind;render();}
     if(cmd==='stats-step'){
       const {from}=reportRange();
@@ -1251,7 +1227,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='pin-lock')lockWorkspace();
     if(cmd==='excel')download('steady-days-money-report-'+currentDay+'.xlsx',financeReport(data));
     if(cmd==='transaction-excel'){
-      download(activityExportName()+'.xlsx',workbook([['Transactions',transactionRows(data,selectedActivity())]]));
+      download(activityExportName()+'.xlsx',workbook([['Transactions',transactionRows(data,activityTransactions())]]));
     }
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');

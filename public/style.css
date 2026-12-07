@@ -27,10 +27,6 @@ body:has(#mobile-menu[open]){overflow:hidden}
 .ledger-entry strong,.ledger-entry small{display:block;overflow-wrap:anywhere}
 .ledger-entry>span:last-child{font-weight:650;text-align:right}
 .credit{color:#276c53}.debit{color:#9a472d}
-.ledger-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;max-width:450px;margin:12px auto}
-.ledger-calendar button{border:1px solid var(--line);background:#fff;border-radius:6px;min-height:36px;position:relative;padding:4px}
-.ledger-calendar button[aria-pressed=true]{border-color:var(--green);background:#eee0c2}
-.ledger-calendar i{position:absolute;width:4px;height:4px;border-radius:50%;background:var(--green);bottom:3px;left:calc(50% - 2px)}
 .money-balance{background:var(--green);color:#fff;border-radius:14px;padding:20px;margin:0 0 14px}
 .money-balance small{color:#d7e6d3}.money-balance h2{font-size:2rem;margin-top:4px}
 .stat-switch button{display:grid;gap:3px;text-align:left;flex:1}
@@ -116,7 +112,6 @@ main:focus{outline:none}
 .stats .amount{font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .overview-currency .amount{font-size:clamp(1rem,2.2vw,1.65rem)}
 .overview-grid .tile{min-height:116px}
-.ledger-panel .section-head{align-items:center}
 .login-brand{display:flex;align-items:center;gap:10px;font-weight:750;margin-bottom:16px}
 .login .primary{min-height:44px}
 .mobile-dock{display:none}
@@ -250,7 +245,6 @@ main:focus{outline:none}
 .cash-ranges{margin:10px 0}
 .cash-ranges button,.activity-types button{border-radius:999px}
 .cash-ranges button[aria-pressed=true],.activity-types button[aria-pressed=true]{background:#30261e;color:#fff7e8;border-color:#30261e}
-.activity-search{margin-bottom:10px}
 .activity-types{margin-bottom:12px}
 .ledger-day{border:0;background:transparent;margin-bottom:14px}
 .ledger-day-head{background:transparent;color:var(--muted);padding:6px 0}
