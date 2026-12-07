@@ -1,0 +1,4 @@
+project/
+*.jks
+*.keystore
+assetlinks.json
