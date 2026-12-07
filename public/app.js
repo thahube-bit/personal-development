@@ -8,16 +8,32 @@ const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
 const mobileLayout = matchMedia('(max-width: 850px)');
-menuButton.onclick = () => {
+function openMobileMenu(section){
+  const money=section==='money';
+  const trigger=money?$('open-money-menu'):menuButton;
+  $('menu-title').textContent=money?'Money':'More';
+  $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
+  $('mobile-nav').innerHTML=money?moneySectionButtons():['journal','settings'].map(id=>navLink(id,route())).join('');
+  mobileMenu.classList.toggle('money-drawer',money);
   mobileMenu.showModal();
-  menuButton.setAttribute('aria-expanded','true');
-};
+  trigger.setAttribute('aria-expanded','true');
+}
+menuButton.onclick = () => openMobileMenu('more');
 $('close-menu').onclick = () => mobileMenu.close();
-mobileMenu.addEventListener('close',()=>menuButton.setAttribute('aria-expanded','false'));
+mobileMenu.addEventListener('close',()=>{
+  menuButton.setAttribute('aria-expanded','false');
+  $('open-money-menu')?.setAttribute('aria-expanded','false');
+});
 mobileMenu.addEventListener('click',e=>{
   if(e.target===mobileMenu){
     const bounds=mobileMenu.getBoundingClientRect();
-    if(e.clientY<bounds.top || e.clientX<bounds.left || e.clientX>=bounds.right)mobileMenu.close();
+    if(e.clientY<bounds.top || e.clientY>=bounds.bottom || e.clientX<bounds.left || e.clientX>=bounds.right)mobileMenu.close();
+    return;
+  }
+  const section=e.target.closest('[data-money-view]');
+  if(section){
+    mobileMenu.close();
+    selectMoneyView(section.dataset.moneyView);
     return;
   }
   const link=e.target.closest('a');
@@ -31,6 +47,10 @@ mobileLayout.addEventListener('change',e=>{
 const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'Journal', money:'Money', settings:'Settings' };
 const dockPages = ['dashboard','goals','habits','money'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
+$('nav').addEventListener('click',e=>{
+  const section=e.target.closest('[data-money-view]');
+  if(section)selectMoneyView(section.dataset.moneyView);
+});
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
 const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
@@ -393,9 +413,12 @@ function render(){
   if(!data)return;
   main.onkeydown=null;
   const page=route();
-  $('nav').innerHTML=Object.keys(pages).map(id=>navLink(id,page)).join('');
-  $('dock-links').innerHTML=dockPages.map(id=>navLink(id,page)).join('');
-  $('mobile-nav').innerHTML=['journal','settings'].map(id=>navLink(id,page)).join('');
+  $('nav').innerHTML=Object.keys(pages).map(id=>navLink(id,page)+
+    (id==='money'&&page==='money'?`<div class="money-subnav" role="group" aria-label="Money sections">${moneySectionButtons()}</div>`:'')).join('');
+  $('dock-links').innerHTML=dockPages.map(id=>id==='money'
+    ? `<button type="button" id="open-money-menu" ${page==='money'?'class="current"':''} aria-controls="mobile-menu" aria-haspopup="dialog" aria-expanded="${mobileMenu.open&&mobileMenu.classList.contains('money-drawer')}"><span class="nav-icon icon-money" aria-hidden="true"></span>Money</button>`
+    :navLink(id,page)).join('');
+  $('open-money-menu').onclick=()=>openMobileMenu('money');
   $('mobile-dock').hidden=false;
   menuButton.classList.toggle('current',!dockPages.includes(page));
   main.dataset.page=page;
@@ -404,7 +427,8 @@ function render(){
     goals:button('+ Add goal','edit:goals','primary'),
     journal:button('+ Add entry','edit:journal','primary')
   };
-  main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':pages[page]}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
+  const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
+  main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay), month=currentDay.slice(0,7);
     const reports=new Map(currencies.map(c=>[c,totals(month,c)]));
@@ -483,6 +507,20 @@ const options = (items, selected) => items.map(item=>{
   return `<option value="${esc(v)}" ${v===selected?'selected':''}>${esc(l)}</option>`;
 }).join('');
 const moneyViews = { overview:'Overview', transactions:'Activity', stats:'Insights', accounts:'Accounts', planning:'Goals & budgets', investments:'Investments', ask:'Ask' };
+const moneySectionButtons = () => Object.entries(moneyViews).map(([key,label])=>
+  `<button type="button" data-money-view="${key}" aria-pressed="${route()==='money'&&key===moneyView}">${label}</button>`).join('');
+
+function selectMoneyView(view){
+  if(!data||!Object.hasOwn(moneyViews,view))return;
+  moneyView=view;
+  if(route()!=='money'){
+    location.hash='money';
+    return;
+  }
+  render();
+  window.scrollTo(0,0);
+  main.focus({preventScroll:true});
+}
 const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
 const reportColors = ['#325e4d','#b4792e','#b66450','#587491','#806388','#7b8053','#4d7e7b','#8e6254'];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
@@ -631,8 +669,6 @@ function renderMoney(){
       </div>
       ${currencyPicker}
     </div>`}
-    <nav class="money-nav" aria-label="Money sections">${Object.entries(moneyViews).map(([key,label])=>
-      `<button type="button" data-action="money:${key}" aria-pressed="${key===moneyView}">${label}</button>`).join('')}</nav>
     <div id="money-content"></div>
   </div>`;
   const body=$('money-content');
@@ -1153,7 +1189,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
-    if(cmd==='money'){moneyView=kind;render();}
+    if(cmd==='money')selectMoneyView(kind);
     if(cmd==='report-activity')openReportActivity();
     if(cmd==='money-range'){flowRange=kind;render();}
     if(cmd==='money-question'){moneyQuestion=kind;render();}
