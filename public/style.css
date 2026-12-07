@@ -25,6 +25,8 @@ body:has(#mobile-menu[open]){overflow:hidden}
 .ledger-entry{grid-template-columns:minmax(0,1fr) auto;background:transparent;border:0;border-top:1px solid var(--line);width:100%;text-align:left;color:var(--ink)}
 .ledger-entry:hover,.chart-row:hover{background:#f1e7d3}
 .ledger-entry strong,.ledger-entry small{display:block;overflow-wrap:anywhere}
+.ledger-entry .ledger-note{margin-top:5px;color:var(--ink);white-space:pre-wrap}
+.transaction-editor textarea[name="note"]{min-height:64px;resize:vertical}
 .ledger-entry>span:last-child{font-weight:650;text-align:right}
 .credit{color:#276c53}.debit{color:#9a472d}
 .money-balance{background:var(--green);color:#fff;border-radius:14px;padding:20px;margin:0 0 14px}

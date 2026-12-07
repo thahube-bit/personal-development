@@ -580,7 +580,7 @@ function transactionGroups(){
     return `<section class="ledger-day"><div class="ledger-day-head"><h3>${activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
       <span class="credit">+${money(m.income,c)}</span><span class="debit">−${money(m.expense,c)}</span></div>
       ${items.map(t=>`<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
-        <span><strong>${esc(t.merchant||t.note||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small></span>
+        <span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
         <span class="${t.type==='income'?'credit':t.type==='expense'?'debit':'muted'}">${t.type==='income'?'+':t.type==='expense'?'−':''}${money(t.amount,c)}</span>
       </button>`).join('')}</section>`;
   }).join('')||blank('No transactions for this selection.');
@@ -911,6 +911,7 @@ function open(kind,id,prefill={}){
         `<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div>
         <div id="cat">${select('Category','category',[])}</div>
         <div id="new-cat" hidden>${input('New category','newCategory','','text','maxlength="120"')}</div>
+        ${note('Notes (optional)',old.note,500)}
         <label>Receipt photo<input id="receipt-photo" type="file" accept="image/*"></label>
         <div id="receipt-preview"></div>`;
     },
@@ -1089,7 +1090,7 @@ editor.onsubmit=async e=>{
         if(old.goal&&accountCurrency(v.account)!==accountCurrency(old.account)){
           throw new Error('This transaction is linked to a savings goal. Choose an account in the original currency.');
         }
-        const entry={note:'',...old,...clean(v,['type','date','account']),amount:total,
+        const entry={...old,...clean(v,['type','date','account','note']),amount:total,
           destination:v.type==='transfer'?v.destination:'',category,receipt};
         if(old.split){
           if(v.type!=='expense')throw new Error('This transaction has a saved split and must remain an expense.');
