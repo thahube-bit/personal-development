@@ -16,9 +16,9 @@ body:has(#mobile-menu[open]){overflow:hidden}
 .ledger-panel{margin-top:14px}
 .segmented{display:flex;gap:5px;flex-wrap:wrap}
 .segmented button[aria-pressed=true],.transaction-types input:checked+span{color:#163e30;background:#eee0c2;border-color:#c3a575}
-.ledger-filters,.allocation{background:#f8f2e5;border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:12px}
-.ledger-filters summary,.allocation summary{cursor:pointer;font-weight:650}
-.ledger-filters .filters,.allocation label{margin-top:10px}
+.ledger-filters{background:#f8f2e5;border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin-bottom:12px}
+.ledger-filters summary{cursor:pointer;font-weight:650}
+.ledger-filters .filters{margin-top:10px}
 .ledger-day{margin-top:10px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .ledger-day-head,.ledger-entry{display:grid;align-items:center;gap:10px;padding:10px 12px}
 .ledger-day-head{grid-template-columns:1fr auto auto;background:#f6efe1;font-size:.87rem}
@@ -52,7 +52,6 @@ body:has(#mobile-menu[open]){overflow:hidden}
 .transaction-types span{display:block;text-align:center;text-transform:capitalize;cursor:pointer;padding-inline:4px}
 .transaction-types input:focus-visible+span{outline:2px solid #96671f;outline-offset:2px}
 .transaction-editor textarea{min-height:62px}
-.transaction-editor .allocation{margin-bottom:0}
 @media(max-width:620px){
   .chart-layout{grid-template-columns:1fr;gap:8px}
   .money-toolbar{gap:6px}
@@ -262,15 +261,6 @@ main:focus{outline:none}
 .money-questions button{text-align:left}
 .money-answer:not(:empty){background:#f7edd8;padding:12px;border-radius:10px;margin-top:12px;line-height:1.5}
 .amount-entry input{font-size:clamp(1.65rem,7vw,2.5rem);font-variant-numeric:tabular-nums;background:#fbf1dd;border-color:#e8d6b5}
-.entry-keypad,.transaction-editor #split-expense{padding:8px 10px;border:1px solid var(--line);border-radius:9px}
-.entry-keypad summary,.transaction-editor #split-expense summary{cursor:pointer;font-weight:650}
-.entry-keypad>div{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:8px}
-.entry-keypad button,.category-quick button{background:#fffaf0;border:1px solid var(--line);border-radius:8px;padding:8px}
-.entry-keypad button{min-height:36px}
-.category-quick{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
-.category-quick button{border-radius:999px;padding:5px 9px;font-size:.78rem}
-#split-values label,.transaction-editor #split-expense label{margin-top:7px}
-.entry-tools{display:grid;gap:8px}
 #receipt-preview:empty{display:none}
 #receipt-preview img{display:block;width:min(100%,230px);max-height:250px;object-fit:contain;object-position:left;margin-bottom:7px}
 @media(max-width:560px){
@@ -376,7 +366,7 @@ dialog::backdrop{background:#1327209c}
 .segmented button,.transaction-types span{background:#fffefa;border-color:#dde3d5;color:#334739;border-radius:10px}
 .segmented button[aria-pressed=true],.transaction-types input:checked+span{background:#e3eddc;border-color:#b9cdb0;color:#234432}
 .habit-overview{background:#e8efdf;border-color:#dbe3d3}
-.habit-comparison>div,.habit-notifications .allocation,.allocation,.ledger-filters,.savings-plan,.money-answer:not(:empty){background:var(--wash);border-color:#e4e8dc}
+.habit-comparison>div,.ledger-filters,.savings-plan,.money-answer:not(:empty){background:var(--wash);border-color:#e4e8dc}
 .habit-footer{padding-top:12px}
 .habit-meta,.habit-footnote{color:var(--muted)}
 .cigarette-days button[aria-current=date],.cigarette-days button:hover{background:var(--wash)}
@@ -390,7 +380,6 @@ dialog::backdrop{background:#1327209c}
 .ledger-entry{background:#fffefa}
 .ledger-entry:hover,.chart-row:hover{background:#eef3e8}
 .amount-entry input{background:#eef3e8;border-color:#dce5d6}
-.entry-keypad button,.category-quick button{background:#f5f7ef;border-color:#dce5d6}
 
 /* Compact mobile navigation */
 @media(max-width:850px){

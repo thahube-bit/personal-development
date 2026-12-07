@@ -73,10 +73,6 @@ export function moneyChart(canvas,points,kind='line'){
 export async function receiptPhoto(file){
   const image=await createImageBitmap(file);
   try{
-    let scanned='';
-    if('TextDetector' in globalThis){
-      try{scanned=(await new TextDetector().detect(image)).map(row=>row.rawValue).join('\n');}catch{}
-    }
     const canvas=document.createElement('canvas');
     for(const size of [900,640,440,320]){
       const scale=Math.min(1,size/Math.max(image.width,image.height));
@@ -85,7 +81,7 @@ export async function receiptPhoto(file){
       const ctx=canvas.getContext('2d');
       ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
       const url=canvas.toDataURL('image/jpeg',.63);
-      if(url.length<=48000)return {url,scanned};
+      if(url.length<=48000)return url;
     }
     throw new Error('This receipt image is too detailed. Crop it before attaching.');
   }finally{image.close();}

@@ -1,5 +1,5 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js';
-import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js';
+import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=ee96aec3346b';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
@@ -52,7 +52,7 @@ $('nav').addEventListener('click',e=>{
   if(section)selectMoneyView(section.dataset.moneyView);
 });
 const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
-const categories = ['Salary','Other income','Housing','Food','Transport','Family','Utilities','Health','Education','Giving','Other'];
+const categories = ['Salary','Other income','Housing','Food','Shopping','Transport','Family','Utilities','Health','Education','Giving','Other'];
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',search:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 const unlockStorageKey='steady-days:unlock';
@@ -132,7 +132,6 @@ function hidePrivateWorkspace(){
   $('dock-links').replaceChildren();
   $('mobile-dock').hidden=true;
   if(mobileMenu.open)mobileMenu.close();
-  editing?.recognition?.abort();
   if(dialog.open)dialog.close();
   editor.reset();
   $('fields').replaceChildren();
@@ -890,27 +889,15 @@ function open(kind,id,prefill={}){
     transactions:()=>{
       const accountList=data.accounts.filter(a=>!a.archived||[old.account,old.destination].includes(a.id)).map(a=>[a.id,a.title+' ('+currencyOf(a)+')']);
       const cats=[...new Set([...categories,...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])];
-      return `<div class="segmented transaction-types" role="group" aria-label="Transaction type">${['expense','income','transfer'].map(type=>`<label><input type="radio" name="type" value="${type}" ${type===(old.type||'expense')?'checked':''}><span>${type}</span></label>`).join('')}</div>`+`<div class="amount-entry">${cash('Amount','amount',old.amount)}</div>
-        <details class="entry-keypad"><summary>Number keypad</summary><div>
-          ${[1,2,3,4,5,6,7,8,9,'.',0,'⌫'].map(key=>`<button type="button" data-amount-key="${key}" ${key==='⌫'?'aria-label="Delete last digit"':''}>${key}</button>`).join('')}</div></details>`+
-        input('Merchant or payee','merchant',old.merchant,'text','maxlength="120"')+
-        input('Date','date',old.date||currentDay,'date','required')+select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])
-        +`<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div>
-        <div id="cat">${input('Category','category',old.category||'Other','text','maxlength="120" list="transaction-categories"')}
-          <datalist id="transaction-categories">${options(cats)}</datalist>
-          <div class="category-quick" aria-label="Common categories">${['Food','Transport','Shopping','Housing','Other'].map(category=>`<button type="button" data-quick-category="${category}">${category}</button>`).join('')}</div></div>
-        <details id="split-expense" ${old.split?'open':''}><summary>Split expense</summary>
-          ${check('Split across two categories','split',!!old.split)}
-          <div id="split-values">${input('Second category','splitCategory',old.split?.[1]?.category,'text','maxlength="120" list="transaction-categories"')}
-          ${cash('Amount for second category','splitAmount',old.split?.[1]?.amount)}</div>
-        </details>`+
-        input('Tags','tags',old.tags,'text','maxlength="120"')+check('Mark as recurring','recurring',old.recurring)+
-        note('Note',old.note,500)+
-        `<div class="entry-tools">${'SpeechRecognition' in window||'webkitSpeechRecognition' in window?'<button type="button" class="secondary" id="voice-note">Dictate note</button>':''}
-          <label class="receipt-upload">Receipt photo<input id="receipt-photo" type="file" accept="image/*" ></label>
-        </div><div id="receipt-preview"></div>
-        <details class="allocation"><summary>Savings allocation</summary>${select('Savings goal','goal',[['','No allocation'],...data.savings.map(s=>[s.id,s.title+' ('+currencyOf(s)+')'])],old.goal)}
-        ${select('Savings direction','direction',['contribution','withdrawal'],old.direction)}</details>`;
+      return `<div class="segmented transaction-types" role="group" aria-label="Transaction type">${['expense','income','transfer'].map(type=>`<label><input type="radio" name="type" value="${type}" ${type===(old.type||'expense')?'checked':''}><span>${type}</span></label>`).join('')}</div>
+        <div class="amount-entry">${cash('Amount','amount',old.amount)}</div>`+
+        input('Date','date',old.date||currentDay,'date','required')+
+        select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])+
+        `<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div>
+        <div id="cat">${select('Category','category',[...cats,['','Add a category…']],old.category||'Other')}</div>
+        <div id="new-cat" hidden>${input('New category','newCategory','','text','maxlength="120"')}</div>
+        <label>Receipt photo<input id="receipt-photo" type="file" accept="image/*"></label>
+        <div id="receipt-preview"></div>`;
     },
     pin:()=>input('Account password','password','','password','required autocomplete="current-password"')+
       input('New six-digit PIN','pin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')+
@@ -932,27 +919,21 @@ function open(kind,id,prefill={}){
     const update=()=>{
       const source=editor.elements.account.value, currency=accountCurrency(source);
       editor.elements.amount.previousSibling.textContent='Amount ('+currency+')';
-      $('dest').hidden=type.value!=='transfer';
-      $('cat').hidden=type.value==='transfer';
-      const split=$('split-expense'), values=$('split-values');
-      split.hidden=type.value!=='expense';
-      const splitOn=!split.hidden&&editor.elements.split.checked;
-      values.hidden=!splitOn;
-      editor.elements.splitAmount.disabled=!splitOn;
-      editor.elements.splitCategory.disabled=!splitOn;
-      editor.elements.splitCategory.required=splitOn;
-      const dest=editor.elements.destination, goal=editor.elements.goal;
-      for(const o of dest.options)o.disabled=o.value===source||accountCurrency(o.value)!==currency;
-      if(dest.selectedOptions[0]?.disabled)dest.value=Array.from(dest.options).find(o=>!o.disabled)?.value||'';
-      for(const o of goal.options)o.disabled=!!o.value&&currencyOf(data.savings.find(s=>s.id===o.value))!==currency;
-      if(goal.selectedOptions[0]?.disabled)goal.value='';
+      const transfer=type.value==='transfer';
+      const {destination,category,newCategory}=editor.elements;
+      $('dest').hidden=destination.disabled=!transfer;
+      $('cat').hidden=category.disabled=transfer;
+      const addCategory=!transfer&&category.value==='';
+      $('new-cat').hidden=newCategory.disabled=!addCategory;
+      newCategory.required=addCategory;
+      for(const option of destination.options)option.disabled=option.value===source||accountCurrency(option.value)!==currency;
+      if(destination.selectedOptions[0]?.disabled)destination.value=Array.from(destination.options).find(o=>!o.disabled)?.value||'';
     };
     editor.elements.account.onchange=update;
+    editor.elements.category.onchange=update;
     if(old.destination)editor.elements.destination.value=old.destination;
     for(const choice of type)choice.onchange=update;
-    $('fields').querySelector('.allocation').open=!!old.goal;
-    editor.elements.split.onchange=update;
-    configureTransactionEntry();
+    configureReceipt();
     update();
   }
   if(goal){
@@ -979,23 +960,8 @@ function open(kind,id,prefill={}){
   }
   dialog.showModal();
 }
-function configureTransactionEntry(){
-  const draft=editing, amount=editor.elements.amount;
-  $('fields').querySelector('.entry-keypad').onclick=e=>{
-    const key=e.target.closest('[data-amount-key]')?.dataset.amountKey;
-    if(!key)return;
-    const raw=amount.dataset.keypadValue??amount.value;
-    let next=key==='⌫'?raw.slice(0,-1):raw+key;
-    if(next==='.')next='0.';
-    if(!/^\d{0,10}(\.\d{0,2})?$/.test(next))return;
-    amount.dataset.keypadValue=next;
-    amount.value=next.endsWith('.')?next.slice(0,-1):next;
-  };
-  amount.oninput=()=>delete amount.dataset.keypadValue;
-  $('fields').querySelector('.category-quick').onclick=e=>{
-    const category=e.target.closest('[data-quick-category]')?.dataset.quickCategory;
-    if(category)editor.elements.category.value=category;
-  };
+function configureReceipt(){
+  const draft=editing;
   const preview=$('receipt-preview'), file=$('receipt-photo');
   const showReceipt=()=>{
     preview.innerHTML=draft.receipt?`<img src="${esc(draft.receipt)}" alt="Attached receipt"><button type="button" class="secondary">Remove receipt</button>`:'';
@@ -1008,34 +974,15 @@ function configureTransactionEntry(){
     const submit=editor.querySelector('[type=submit]');
     submit.disabled=true;
     try{
-      const photo=await receiptPhoto(file.files[0]);
+      const receipt=await receiptPhoto(file.files[0]);
       if(editing!==draft||!dialog.open)return;
-      draft.receipt=photo.url;
+      draft.receipt=receipt;
       showReceipt();
-      if(photo.scanned&&!editor.elements.note.value)editor.elements.note.value=photo.scanned.slice(0,500);
     }catch(error){
       if(editing===draft&&dialog.open)$('form-error').textContent=error.message||'This receipt image could not be opened.';
     }finally{if(editing===draft)submit.disabled=false;}
   };
-  const voice=$('voice-note'), Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(voice)voice.onclick=()=>{
-    if(!confirm('Dictation may send audio to your browser’s speech service. Continue?'))return;
-    let recognition;
-    try{
-      recognition=new Speech();
-      recognition.lang='en-GB';
-      recognition.onresult=e=>{
-        if(editing===draft&&dialog.open)editor.elements.note.value=e.results[0][0].transcript.slice(0,500);
-      };
-      recognition.onerror=()=>{if(editing===draft&&dialog.open)$('form-error').textContent='Dictation was unavailable. You can type your note.';};
-      recognition.onend=()=>{voice.disabled=false;};
-      draft.recognition=recognition;
-      voice.disabled=true;
-      recognition.start();
-    }catch{voice.disabled=false;$('form-error').textContent='Dictation was unavailable. You can type your note.';}
-  };
 }
-dialog.addEventListener('close',()=>{editing?.recognition?.abort();});
 async function commit(next){
   if(saving) throw new Error('A save is already in progress.');
   saving=true;
@@ -1109,13 +1056,21 @@ editor.onsubmit=async e=>{
       },
       transactions:()=>{
         if(v.type==='transfer'&&(!v.destination||v.account===v.destination||accountCurrency(v.account)!==accountCurrency(v.destination)))throw new Error('Choose a different account in the same currency.');
-        const total=amount('amount'), category=v.type==='transfer'?'':v.category.trim()||'Other';
-        const entry={...clean(v,['type','date','account','goal','direction','note','merchant','tags']),amount:total,
-          destination:v.type==='transfer'?v.destination:'',category,recurring:form.has('recurring'),receipt};
-        if(v.type==='expense'&&form.has('split')){
-          const partial=amount('splitAmount'), other=v.splitCategory.trim();
-          if(!(partial>0&&partial<total)||!other||other===category)throw new Error('Enter a different category and a positive split amount below the transaction total.');
-          entry.split=[{category,amount:total-partial},{category:other,amount:partial}];
+        const total=amount('amount');
+        const category=v.type==='transfer'?'':(v.category||v.newCategory||'').trim();
+        if(v.type!=='transfer'&&!category)throw new Error('Choose a category or enter a name for the new one.');
+        if(old.goal&&accountCurrency(v.account)!==accountCurrency(old.account)){
+          throw new Error('This transaction is linked to a savings goal. Choose an account in the original currency.');
+        }
+        const entry={note:'',...old,...clean(v,['type','date','account']),amount:total,
+          destination:v.type==='transfer'?v.destination:'',category,receipt};
+        if(old.split){
+          if(v.type!=='expense')throw new Error('This transaction has a saved split and must remain an expense.');
+          const [first,second]=old.split;
+          if(category===second.category)throw new Error('Choose a category other than the saved second category ('+second.category+').');
+          if(total<2)throw new Error('Enter at least 0.02 to keep both saved categories.');
+          const partial=Math.min(total-1,Math.max(1,Math.round(total*(second.amount/(first.amount+second.amount)))));
+          entry.split=[{category,amount:total-partial},{category:second.category,amount:partial}];
         }
         return entry;
       }
