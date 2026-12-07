@@ -590,6 +590,7 @@ function renderMoney(){
     </div>
     <nav class="money-nav" aria-label="Money sections">${Object.entries(moneyViews).map(([key,label])=>
       `<button type="button" data-action="money:${key}" aria-pressed="${key===moneyView}">${label}</button>`).join('')}</nav>
+    ${moneyView==='stats'?button('Transaction history by date','activity-date-range'):''}
     <div id="money-content"></div>
   </div>`;
   $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';calendarDay='';render();};
@@ -1016,6 +1017,13 @@ main.addEventListener('click',async e=>{
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money'){moneyView=kind;render();}
+    if(cmd==='activity-date-range'){
+      moneyView='transactions';
+      render();
+      const summary=$('activity-date-summary');
+      summary.parentElement.open=true;
+      summary.focus();
+    }
     if(cmd==='money-range'){flowRange=kind;render();}
     if(cmd==='money-question'){moneyQuestion=kind;render();}
     if(cmd==='activity-type'){filter.type=kind;render();}
