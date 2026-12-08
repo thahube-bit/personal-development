@@ -6,7 +6,7 @@ import { supportsPush, currentSubscription, subscribe } from './notifications.js
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
 import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
-import { createZikrView } from './zikr-view.js?v=e9d4d50e90b1';
+import { createZikrView } from './zikr-view.js?v=757c3855bb91';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 
 const $ = id => document.getElementById(id);

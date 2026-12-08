@@ -162,32 +162,48 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
         ${button(focus?'Exit focus':'Focus mode','focus',`class="zikr-quiet" aria-pressed="${focus}"`)}
       </div>
       <div class="zikr-phrase">
-        ${c.arabic?`<p class="zikr-arabic" lang="ar" dir="rtl">${esc(c.arabic)}</p>`:''}
-        <h2 id="zikr-phrase">${esc(c.title)}</h2>
-        ${c.meaning?`<p class="zikr-meaning">${esc(c.meaning)}</p>`:''}
+        ${phraseText(c,'zikr-phrase')}
+        ${button('↗','read','class="zikr-read" aria-label="Read full phrase"')}
       </div>
-      <div class="zikr-ring" id="zikr-ring">
-        <button type="button" class="zikr-tap" data-zikr="tap" aria-label="Add one zikr" aria-describedby="zikr-count zikr-round-label">
-          <strong id="zikr-count">0</strong>
-          <span>Tap to count</span>
-        </button>
+      <div class="zikr-stage">
+        <div class="zikr-ring" id="zikr-ring">
+          <button type="button" class="zikr-tap" data-zikr="tap" aria-label="Add one zikr" aria-describedby="zikr-count zikr-round-label">
+            <strong id="zikr-count">0</strong>
+            <span>Tap to count</span>
+          </button>
+        </div>
+        <p class="zikr-round-label" id="zikr-round-label"></p>
       </div>
-      <p class="zikr-round-label" id="zikr-round-label"></p>
       <p class="visually-hidden" id="zikr-milestone" role="status"></p>
       <div class="zikr-controls">
         ${button('Undo tap','undo','class="zikr-quiet" id="zikr-undo"')}
         ${button('New round','round','class="zikr-quiet" id="zikr-round"')}
         ${button('Edit phrase','edit:'+c.id,'class="zikr-quiet"')}
       </div>
-      <div class="zikr-goal">
-        <div><span>Today’s goal</span><strong id="zikr-goal-number"></strong></div>
-        <progress id="zikr-goal" max="${c.goal}" value="0" aria-label="Daily goal"></progress>
+      <div class="zikr-counter-footer">
+        <div class="zikr-goal">
+          <div><span>Today’s goal</span><strong id="zikr-goal-number"></strong></div>
+          <progress id="zikr-goal" max="${c.goal}" value="0" aria-label="Daily goal"></progress>
+        </div>
+        <section class="zikr-session" aria-label="Session timer">
+          <div><span class="eyebrow">Timer</span><strong id="zikr-timer">00:00</strong></div>
+          ${button('Start timer','timer','class="zikr-quiet" id="zikr-timer-button"')}
+        </section>
       </div>
-    </section>
-    <section class="tile zikr-session" aria-label="Session timer">
-      <div><span class="eyebrow">Session timer</span><strong id="zikr-timer">00:00</strong></div>
-      ${button('Start timer','timer','class="secondary" id="zikr-timer-button"')}
     </section>`;
+  }
+
+  function phraseText(c,heading){
+    return `${c.arabic?`<p class="zikr-arabic" lang="ar" dir="rtl">${esc(c.arabic)}</p>`:''}
+      <h2 id="${heading}">${esc(c.title)}</h2>
+      ${c.meaning?`<p class="zikr-meaning">${esc(c.meaning)}</p>`:''}`;
+  }
+
+  function showPhrase(c){
+    const dialog=el('zikr-dialog');
+    dialog.innerHTML=`<header><p class="eyebrow">Zikr phrase</p>${button('×','close','class="secondary" aria-label="Close"')}</header>
+      <div class="zikr-full-phrase">${phraseText(c,'zikr-form-title')}</div>`;
+    dialog.showModal();
   }
 
   function paintCount(state,c){
@@ -313,6 +329,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     if(!root?.isConnected)return;
     const state=preview(), c=getActive(state), today=getDay();
     root.classList.toggle('zikr-focus',focus);
+    root.classList.toggle('zikr-counter-screen',page==='count');
     root.innerHTML=`<div class="zikr-module">
       ${focus?'':segment([['count','Counter'],['phrases','Phrases'],['history','History']],page,'page','Zikr sections')}
       ${page==='count'?countPanel(state,c):page==='phrases'?library(state):stats(state,c,today)}
@@ -382,6 +399,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
       if(!root.contains(document.activeElement)||document.activeElement.disabled)el('zikr-count')?.parentElement.focus({preventScroll:true});
       return;
     }
+    if(command==='read'){showPhrase(c);return;}
     if(command==='edit'||command==='add'){openEditor(state.counters.find(x=>x.id===value));return;}
     if(command==='timer'){
       if(timer)pause();
