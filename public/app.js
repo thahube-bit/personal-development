@@ -1,8 +1,9 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=d96a7ccaf50b';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=3571165997ef';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
+import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -13,7 +14,7 @@ function openMobileMenu(section){
   const trigger=money?$('open-money-menu'):menuButton;
   $('menu-title').textContent=money?'Money':'More';
   $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
-  $('mobile-nav').innerHTML=money?moneySectionButtons():['journal','settings'].map(id=>navLink(id,route())).join('');
+  $('mobile-nav').innerHTML=money?moneySectionButtons():['english','journal','settings'].map(id=>navLink(id,route())).join('');
   mobileMenu.classList.toggle('money-drawer',money);
   mobileMenu.showModal();
   trigger.setAttribute('aria-expanded','true');
@@ -44,7 +45,7 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', journal:'Journal', money:'Money', settings:'Settings' };
 const dockPages = ['dashboard','goals','habits','money'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 $('nav').addEventListener('click',e=>{
@@ -55,6 +56,7 @@ const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',tr
 const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
+let englishTurn=null, englishReview=null;
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
 
@@ -136,6 +138,8 @@ function hidePrivateWorkspace(){
   editor.reset();
   $('fields').replaceChildren();
   editing=null;
+  englishTurn=null;
+  englishReview=null;
   delete main.dataset.page;
   $('status').textContent='';
 }
@@ -408,6 +412,140 @@ function savingsRows(hide=false){
       (hide?'':`<div class="savings-deposit"><small>${latest?`Last deposit · ${format(latest.amount)} · ${esc(latest.date)}`:''}</small>${deposit}</div>`);
   }).join('')||blank('No savings goals yet.');
 }
+function englishPlan(){
+  const sessions=data.englishPractice||[];
+  const finished=sessions.filter(session=>session.marks.length===questionsPerLesson).length;
+  const last=sessions[finished-1];
+  const active=sessions[finished];
+  const ready=finished<lessonDays && (!!active||!last||last.date<currentDay);
+  let streak=0;
+  let expected=last?.date===currentDay?currentDay:shift(currentDay,-1);
+  for(let index=finished-1;index>=0&&sessions[index].date===expected;index--){
+    streak++;
+    expected=shift(expected,-1);
+  }
+  return {sessions,finished,last,ready,streak};
+}
+
+function renderEnglish(){
+  const {finished,last,ready,streak}=englishPlan();
+  const complete=finished===lessonDays;
+  const progress=`<section class="tile english-course">
+    <div><p class="eyebrow">90-day course</p><h2>${finished} of ${lessonDays} days complete</h2></div>
+    ${streak?`<span class="english-streak">${streak}-day streak</span>`:''}
+    <progress value="${finished}" max="${lessonDays}" aria-label="Course progress"></progress>
+    <div class="english-phases">
+      <span class="${finished<30?'current':''}">1–30 · Basics</span>
+      <span class="${finished>=30&&finished<60?'current':''}">31–60 · Practical English</span>
+      <span class="${finished>=60?'current':''}">61–90 · Confident writing</span>
+    </div>
+  </section>`;
+  main.innerHTML+=`<div class="english-workspace"><p class="muted">Fill in the blanks with 10 questions a day. Set aside about 10 minutes.</p>${progress}<div id="english-game"></div></div>`;
+  if(englishReview||ready){renderEnglishQuestion();return;}
+  const result=last?.marks||'';
+  $('english-game').innerHTML=`<section class="tile english-finish">
+    <div class="english-medal" aria-hidden="true">✓</div>
+    <h2 id="english-feedback-title" tabindex="-1">${complete?'90-day challenge complete!':`Day ${finished} complete!`}</h2>
+    <p>${[...result].filter(mark=>mark==='F').length} right on the first try · ${[...result].filter(mark=>mark==='H').length} right after a hint</p>
+    <p class="muted">${complete?'Keep your skills fresh by reviewing your answers.':'Your next lesson will be ready tomorrow.'}</p>
+    ${button('Review practice','english-review','primary')}
+  </section>`;
+}
+
+function currentEnglishQuestion(){
+  if(englishReview){
+    const {questions,index}=englishReview;
+    return {question:questions[index],index,total:questions.length,title:'Review practice',key:'review-'+index};
+  }
+  const {sessions,finished,ready}=englishPlan();
+  if(!ready)return null;
+  const index=sessions[finished]?.marks.length||0;
+  const day=finished+1;
+  const {title,questions}=englishLesson(day);
+  return {question:questions[index],index,total:questionsPerLesson,title:`Day ${day} · ${title}`,key:`day-${day}-${index}`,day};
+}
+
+function renderEnglishQuestion(focus=false){
+  const item=currentEnglishQuestion();
+  if(!item)return;
+  const {question,index,total,title,key}=item;
+  if(englishTurn?.key!==key)englishTurn={key,tries:0,result:'',answer:''};
+  const turn=englishTurn;
+  const choices=question.choices.map(choice=>button(choice,`english-choice:${encodeURIComponent(choice)}`)).join('');
+  $('english-game').innerHTML=`<section class="tile english-question" aria-labelledby="english-prompt">
+    <div class="english-question-head"><span>${title}</span><strong>${index+1} / ${total}</strong></div>
+    <progress value="${index+(turn.result?1:0)}" max="${total}" aria-label="Lesson progress"></progress>
+    <p class="eyebrow english-topic">${esc(question.topic)}</p>
+    <h2 id="english-prompt" tabindex="-1">${question.prompt.split('___').map(part=>esc(part)).join('<span class="english-blank" aria-label="blank">____</span>')}</h2>
+    ${turn.result?`<div class="english-feedback ${turn.result==='R'?'correction':'correct'}" role="status" tabindex="-1" id="english-result">
+      <strong>${turn.result==='R'?'Answer revealed':turn.result==='F'?'Correct on the first try!':'Correct! The hint helped.'}</strong>
+      <p class="english-sentence">${esc(question.completed)}</p>
+      <p>${esc(question.explanation)}</p>
+    </div>
+    <div class="actions">${button(index+1===total?'Finish practice':'Next question','english-next','primary')}</div>`:
+    `<form id="english-answer-form" class="formstack">
+      <label>Type your answer<input id="english-answer" name="answer" type="text" value="${esc(turn.answer)}" maxlength="80" autocomplete="off" autocorrect="off" spellcheck="false" required></label>
+      <div class="actions"><button type="submit" class="primary">Check answer</button></div>
+    </form>
+    <div class="actions english-choices" role="group" aria-label="Or choose an answer">${choices}</div>
+    ${turn.tries?`<div class="english-feedback hint" role="status" tabindex="-1" id="english-result"><strong>Try again</strong><p>${esc(question.hint)}</p></div><div class="actions">${button('Show answer','english-reveal')}</div>`:''}`}
+    ${englishReview?button('Back to course','english-end-review'):''}
+  </section>`;
+  const form=$('english-answer-form');
+  if(form)form.onsubmit=event=>{event.preventDefault();checkEnglishAnswer($('english-answer').value);};
+  if(focus)($('english-result')||$('english-prompt')).focus({preventScroll:true});
+}
+
+function checkEnglishAnswer(answer){
+  const item=currentEnglishQuestion();
+  if(!item||englishTurn?.key!==item.key||englishTurn.result||!englishAnswerKey(answer))return;
+  englishTurn.answer=answer;
+  if(englishAnswerKey(answer)===englishAnswerKey(item.question.answer)){
+    englishTurn.result=englishTurn.tries?'H':'F';
+  }else if(++englishTurn.tries>=2){
+    englishTurn.result='R';
+  }
+  renderEnglishQuestion(true);
+}
+
+async function nextEnglishQuestion(){
+  const item=currentEnglishQuestion();
+  if(!item||englishTurn?.key!==item.key||!englishTurn.result)return;
+  if(englishReview){
+    if(++englishReview.index===englishReview.questions.length){
+      englishReview=null;
+      englishTurn=null;
+      render();
+      toast('Review complete.');
+    }else renderEnglishQuestion(true);
+    return;
+  }
+  const mark=englishTurn.result;
+  await modify(next=>{
+    const sessions=next.englishPractice??=[];
+    const current=sessions[item.day-1]||{date:currentDay,marks:''};
+    sessions[item.day-1]={date:currentDay,marks:current.marks+mark};
+  });
+  if(route()==='english')($('english-feedback-title')||$('english-prompt'))?.focus({preventScroll:true});
+}
+
+function startEnglishReview(){
+  const {sessions,finished}=englishPlan();
+  const questions=[];
+  for(let day=finished;day>0&&questions.length<questionsPerLesson;day--){
+    const marks=sessions[day-1].marks;
+    const lesson=englishLesson(day);
+    for(const [index,mark] of [...marks].entries()){
+      if(mark!=='F')questions.push(lesson.questions[index]);
+    }
+  }
+  if(!finished)return;
+  englishReview={index:0,questions:questions.length?questions.slice(0,questionsPerLesson):englishLesson(finished).questions};
+  englishTurn=null;
+  render();
+  $('english-prompt')?.focus({preventScroll:true});
+}
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -430,6 +568,7 @@ function render(){
   main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay), month=currentDay.slice(0,7);
+    const english=englishPlan();
     const reports=new Map(currencies.map(c=>[c,totals(month,c)]));
     const due=data.habits.filter(h=>scheduled(h,currentDay));
     const completed=due.filter(h=>h.logs.includes(currentDay)).length;
@@ -452,6 +591,11 @@ function render(){
         <a class="text-link" href="#habits">Open habits <span aria-hidden="true">→</span></a>
       </section>
     </div>
+    <section class="tile english-dashboard" aria-labelledby="english-dashboard-title">
+      <span class="english-mark" aria-hidden="true">Aa</span>
+      <div><h2 id="english-dashboard-title">English Practice</h2><p class="muted">${english.finished===lessonDays?'90-day course complete':'10-minute daily challenge'}</p></div>
+      <a class="primary english-link" href="#english">${english.ready?'Practise':'Open practice'} <span aria-hidden="true">→</span></a>
+    </section>
     <section class="overview-money" aria-labelledby="overview-money-title">
       <div class="section-head"><h2 id="overview-money-title">Money this month</h2><a class="text-link" href="#money">View money <span aria-hidden="true">→</span></a></div>
       ${metrics.map(c=>`<div class="overview-currency">${metrics.length>1?`<h3>${c}</h3>`:''}${statsTiles(reports.get(c),c,true)}</div>`).join('')}
@@ -469,6 +613,7 @@ function render(){
     <div class="goal-progress"><small>${g.due?'Due '+historyDate.format(new Date(g.due)):'Progress'}</small><strong>${g.progress}%</strong></div>${meter(g.progress)}
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
   if(page==='habits')renderHabits();
+  if(page==='english')renderEnglish();
   if(page==='journal')main.innerHTML+=`<div class="module-cards journal-cards">${[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>
     `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
   ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
@@ -1189,6 +1334,19 @@ main.addEventListener('click',async e=>{
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='english-choice')checkEnglishAnswer(decodeURIComponent(kind));
+    if(cmd==='english-reveal'&&englishTurn?.tries&&!englishTurn.result){
+      englishTurn.result='R';
+      renderEnglishQuestion(true);
+    }
+    if(cmd==='english-next')await nextEnglishQuestion();
+    if(cmd==='english-review')startEnglishReview();
+    if(cmd==='english-end-review'){
+      englishReview=null;
+      englishTurn=null;
+      render();
+      $('english-feedback-title')?.focus({preventScroll:true});
+    }
     if(cmd==='delete-category'&&Object.hasOwn(moneyCategoryTypes,kind)){
       const name=decodeURIComponent(id);
       if(!confirm(`Delete “${name}” from ${moneyCategoryTypes[kind].toLowerCase()} categories? Past transactions will keep it.`))return;

@@ -107,8 +107,16 @@ function validMoneyCategorySettings(settings){
       &&value.added.every(name=>!removed.has(moneyCategoryKey(name)));
   });
 }
+function validEnglishPractice(sessions){
+  if(sessions===undefined)return true;
+  return Array.isArray(sessions)&&sessions.length<=90&&sessions.every((session,index)=>
+    session&&date(session.date)&&typeof session.marks==='string'&&/^[FHR]{1,10}$/.test(session.marks)
+    &&(index===sessions.length-1||session.marks.length===10)
+    &&(!index||sessions[index-1].date<session.date));
+}
 export function validate(d) {
-  if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes) || !validMoneyCategorySettings(d.moneyCategorySettings)) return false;
+  if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }

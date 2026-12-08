@@ -560,3 +560,32 @@ dialog::backdrop{background:#14133c88}
 .money-subnav button[aria-pressed=true] .nav-icon,#mobile-menu.money-drawer nav button[aria-pressed=true] .nav-icon{color:#ffd2aa}
 @keyframes money-drawer-enter{from{transform:translateX(-100%)}}
 @media(prefers-reduced-motion:reduce){#mobile-menu.money-drawer[open]{animation:none}}
+
+.icon-english::before{inset:2px;border:1.7px solid;border-radius:4px}
+.icon-english::after{content:"A";inset:2px;display:grid;place-items:center;font-size:10px;font-weight:750}
+.english-dashboard{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:13px}
+.english-dashboard h2{margin-bottom:4px}
+.english-mark,.english-medal{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--plum-wash);color:var(--plum);font-size:1.1rem;font-weight:750}
+.english-dashboard .english-link{display:inline-flex;align-items:center;gap:6px;margin-left:auto;text-decoration:none}
+.english-workspace{display:grid;gap:12px;max-width:780px}
+.english-course{display:grid;grid-template-columns:1fr auto;gap:9px;background:linear-gradient(135deg,var(--wash),var(--paper))}
+.english-course h2{margin-top:5px}
+.english-course>.eyebrow,.english-course progress,.english-phases{grid-column:1/-1}
+.english-streak{align-self:start;padding:5px 9px;border-radius:999px;background:var(--sand-wash);color:#8f400e;font-size:.78rem;font-weight:750}
+.english-phases{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:.76rem;color:var(--muted)}
+.english-phases .current{color:var(--action);font-weight:750}
+.english-question,.english-finish{display:grid;gap:12px}
+.english-question-head{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--plum);font-size:.87rem;font-weight:720}
+.english-topic{color:var(--muted);margin-top:3px}
+.english-question h2{font-size:clamp(1.25rem,4vw,1.8rem);line-height:1.35}
+.english-blank{color:var(--action);letter-spacing:.07em}
+.english-choices .secondary{min-height:44px}
+.english-feedback{display:grid;gap:6px;padding:12px;border-radius:10px;background:var(--wash);line-height:1.45}
+.english-feedback.hint,.english-feedback.correction{background:var(--sand-wash)}
+.english-sentence{font-weight:720;color:var(--ink)}
+.english-finish>*{justify-self:start}
+.english-medal{background:var(--wash);color:var(--action)}
+@media(max-width:420px){
+  .english-dashboard .english-link{margin-left:0}
+  .english-phases{gap:4px 8px}
+}
