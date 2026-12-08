@@ -1,9 +1,10 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=3571165997ef';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=682f5f41e4c7';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
+import { dailyWisdom, wisdomCorrection, wisdomCopies } from './wisdom.js?v=5a1ff27fd2f0';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -57,6 +58,7 @@ const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
+let englishSection='blanks';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
 
@@ -427,7 +429,64 @@ function englishPlan(){
   return {sessions,finished,last,ready,streak};
 }
 
+function renderWisdom(){
+  const day=currentDay;
+  const {theme,text}=dailyWisdom(day);
+  const completed=data.wisdomPractice?.date===day?data.wisdomPractice.count:0;
+  const done=completed===wisdomCopies;
+  main.innerHTML+=`<div class="english-workspace">
+    <section class="tile wisdom-reflection" aria-labelledby="wisdom-title">
+      <p class="eyebrow">${esc(theme)}</p>
+      <h2 id="wisdom-title">Today’s Islamic wisdom</h2>
+      <blockquote id="wisdom-text">${esc(text)}</blockquote>
+      <p>Original reflection inspired by Islamic values.</p>
+    </section>
+    <section class="tile wisdom-practice" aria-labelledby="wisdom-practice-title">
+      <div class="section-head"><h2 id="wisdom-practice-title" tabindex="-1">${done?'Today’s practice complete':'Copy the reflection'}</h2>
+        <strong>${completed} of ${wisdomCopies} copies</strong></div>
+      <progress value="${completed}" max="${wisdomCopies}" aria-label="Wisdom copies completed"></progress>
+      ${done?'<p>Come back tomorrow for a new reflection.</p>':`<p class="muted">Copy the words, capital letters, and punctuation as shown.</p>
+      <form id="wisdom-copy" class="formstack">
+        <label>Copy ${completed+1} of ${wisdomCopies}<textarea id="wisdom-entry" rows="3" maxlength="500" required aria-describedby="wisdom-text wisdom-error"></textarea></label>
+        <p id="wisdom-error" class="warning" role="status"></p>
+        <div class="actions"><button type="submit" class="primary">Check copy</button></div>
+      </form>`}
+    </section>
+  </div>`;
+  if(done)return;
+  const form=$('wisdom-copy'), entry=$('wisdom-entry'), feedback=$('wisdom-error');
+  entry.oninput=()=>{
+    entry.removeAttribute('aria-invalid');
+    feedback.textContent='';
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(saving)return;
+    const error=wisdomCorrection(text,entry.value);
+    if(error){
+      entry.setAttribute('aria-invalid','true');
+      feedback.textContent=error;
+      entry.focus();
+      return;
+    }
+    const submit=form.querySelector('[type=submit]');
+    submit.disabled=true;
+    try{
+      await modify(next=>{next.wisdomPractice={date:day,count:completed+1};});
+      if(route()==='english'&&englishSection==='wisdom'){
+        ($('wisdom-entry')||$('wisdom-practice-title'))?.focus({preventScroll:true});
+      }
+    }catch(err){feedback.textContent=err.message;}
+    finally{submit.disabled=false;}
+  };
+}
+
 function renderEnglish(){
+  main.innerHTML+=`<div class="segmented english-tabs" role="group" aria-label="English activities">
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom']].map(([id,title])=>
+      `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
+  </div>`;
+  if(englishSection==='wisdom'){renderWisdom();return;}
   const {finished,last,ready,streak}=englishPlan();
   const complete=finished===lessonDays;
   const progress=`<section class="tile english-course">
@@ -1334,6 +1393,11 @@ main.addEventListener('click',async e=>{
     if(cmd==='habit-range'){habitRange=kind;render();}
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='english-section'){
+      englishSection=kind;
+      render();
+      main.querySelector(`[data-action="english-section:${kind}"]`).focus({preventScroll:true});
+    }
     if(cmd==='english-choice')checkEnglishAnswer(decodeURIComponent(kind));
     if(cmd==='english-reveal'&&englishTurn?.tries&&!englishTurn.result){
       englishTurn.result='R';

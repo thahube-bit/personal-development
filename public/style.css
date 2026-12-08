@@ -589,3 +589,14 @@ dialog::backdrop{background:#14133c88}
   .english-dashboard .english-link{margin-left:0}
   .english-phases{gap:4px 8px}
 }
+
+.english-tabs{margin-bottom:12px}
+.wisdom-reflection{display:grid;gap:10px;background:linear-gradient(130deg,var(--dark),#254b61);color:#fff}
+.wisdom-reflection .eyebrow{color:#ffd2aa}
+.wisdom-reflection blockquote{margin:0;max-width:40ch;font-size:clamp(1.2rem,4vw,1.58rem);line-height:1.45;font-weight:620}
+.wisdom-reflection>p:last-child{color:#e2e5ef;font-size:.8rem}
+.wisdom-practice{display:grid;gap:10px}
+.wisdom-practice .section-head{margin:0}
+.wisdom-practice .section-head strong{color:var(--action);font-variant-numeric:tabular-nums}
+.wisdom-practice textarea{min-height:92px}
+#wisdom-error:empty{display:none}
