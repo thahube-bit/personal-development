@@ -114,14 +114,14 @@ function validEnglishPractice(sessions){
     &&(index===sessions.length-1||session.marks.length===10)
     &&(!index||sessions[index-1].date<session.date));
 }
-function validWisdomPractice(practice){
+function validCopyPractice(practice,maxCopies){
   return practice===undefined||!!(practice&&date(practice.date)
-    &&Number.isInteger(practice.count)&&practice.count>=1&&practice.count<=3);
+    &&Number.isInteger(practice.count)&&practice.count>=1&&practice.count<=maxCopies);
 }
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice)
-    || !validWisdomPractice(d.wisdomPractice)) return false;
+    || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }

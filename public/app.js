@@ -1,10 +1,11 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=682f5f41e4c7';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=bdf056b662da';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
-import { dailyWisdom, wisdomCorrection, wisdomCopies } from './wisdom.js?v=5a1ff27fd2f0';
+import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
+import { dailySentence } from './sentences.js?v=d89af938a7bd';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -429,32 +430,35 @@ function englishPlan(){
   return {sessions,finished,last,ready,streak};
 }
 
-function renderWisdom(){
+function renderCopyPractice(section){
   const day=currentDay;
-  const {theme,text}=dailyWisdom(day);
-  const completed=data.wisdomPractice?.date===day?data.wisdomPractice.count:0;
-  const done=completed===wisdomCopies;
+  const sentence=section==='sentences';
+  const passage=sentence?dailySentence(day):dailyWisdom(day);
+  const record=sentence?'sentencePractice':'wisdomPractice';
+  const copies=sentence?5:wisdomCopies;
+  const completed=data[record]?.date===day?data[record].count:0;
+  const done=completed===copies;
   main.innerHTML+=`<div class="english-workspace">
-    <section class="tile wisdom-reflection" aria-labelledby="wisdom-title">
-      <p class="eyebrow">${esc(theme)}</p>
-      <h2 id="wisdom-title">Today’s Islamic wisdom</h2>
-      <blockquote id="wisdom-text">${esc(text)}</blockquote>
-      <p>Original reflection inspired by Islamic values.</p>
+    <section class="tile copy-passage" aria-labelledby="copy-title">
+      <p class="eyebrow">${esc(passage.topic??passage.theme)}</p>
+      <h2 id="copy-title">${sentence?"Today’s sentence":"Today’s Islamic wisdom"}</h2>
+      <blockquote id="copy-text">${esc(passage.text)}</blockquote>
+      ${sentence?'':'<p class="wisdom-source">Original reflection inspired by Islamic values.</p>'}
     </section>
-    <section class="tile wisdom-practice" aria-labelledby="wisdom-practice-title">
-      <div class="section-head"><h2 id="wisdom-practice-title" tabindex="-1">${done?'Today’s practice complete':'Copy the reflection'}</h2>
-        <strong>${completed} of ${wisdomCopies} copies</strong></div>
-      <progress value="${completed}" max="${wisdomCopies}" aria-label="Wisdom copies completed"></progress>
-      ${done?'<p>Come back tomorrow for a new reflection.</p>':`<p class="muted">Copy the words, capital letters, and punctuation as shown.</p>
-      <form id="wisdom-copy" class="formstack">
-        <label>Copy ${completed+1} of ${wisdomCopies}<textarea id="wisdom-entry" rows="3" maxlength="500" required aria-describedby="wisdom-text wisdom-error"></textarea></label>
-        <p id="wisdom-error" class="warning" role="status"></p>
+    <section class="tile copy-practice" aria-labelledby="copy-practice-title">
+      <div class="section-head"><h2 id="copy-practice-title" tabindex="-1">${done?'Today’s practice complete':sentence?'Copy the sentence':'Copy the reflection'}</h2>
+        <strong>${completed} of ${copies} copies</strong></div>
+      <progress value="${completed}" max="${copies}" aria-label="Copies completed"></progress>
+      ${done?`<p>Come back tomorrow for a new ${sentence?'sentence':'reflection'}.</p>`:`<p class="muted">Copy the words, capital letters, and punctuation as shown.</p>
+      <form id="copy-form" class="formstack">
+        <label>Copy ${completed+1} of ${copies}<textarea id="copy-entry" rows="3" maxlength="500" required aria-describedby="copy-text copy-error"></textarea></label>
+        <p id="copy-error" class="warning" role="status"></p>
         <div class="actions"><button type="submit" class="primary">Check copy</button></div>
       </form>`}
     </section>
   </div>`;
   if(done)return;
-  const form=$('wisdom-copy'), entry=$('wisdom-entry'), feedback=$('wisdom-error');
+  const form=$('copy-form'), entry=$('copy-entry'), feedback=$('copy-error');
   entry.oninput=()=>{
     entry.removeAttribute('aria-invalid');
     feedback.textContent='';
@@ -462,7 +466,8 @@ function renderWisdom(){
   form.onsubmit=async event=>{
     event.preventDefault();
     if(saving)return;
-    const error=wisdomCorrection(text,entry.value);
+    if(day!==dateKey()){refreshDay();return;}
+    const error=copyCorrection(passage.text,entry.value);
     if(error){
       entry.setAttribute('aria-invalid','true');
       feedback.textContent=error;
@@ -472,9 +477,9 @@ function renderWisdom(){
     const submit=form.querySelector('[type=submit]');
     submit.disabled=true;
     try{
-      await modify(next=>{next.wisdomPractice={date:day,count:completed+1};});
-      if(route()==='english'&&englishSection==='wisdom'){
-        ($('wisdom-entry')||$('wisdom-practice-title'))?.focus({preventScroll:true});
+      await modify(next=>{next[record]={date:day,count:completed+1};});
+      if(route()==='english'&&englishSection===section){
+        ($('copy-entry')||$('copy-practice-title'))?.focus({preventScroll:true});
       }
     }catch(err){feedback.textContent=err.message;}
     finally{submit.disabled=false;}
@@ -483,10 +488,10 @@ function renderWisdom(){
 
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
-  if(englishSection==='wisdom'){renderWisdom();return;}
+  if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();
   const complete=finished===lessonDays;
   const progress=`<section class="tile english-course">

@@ -168,12 +168,12 @@ export function dailyWisdom(day){
   return {theme,text:reflections[index]+' '+actions[actionIndex]};
 }
 
-export function wisdomCorrection(expected,entry){
+export function copyCorrection(expected,entry){
   const typed=entry.trim();
-  if(!typed)return 'Type the reflection above to begin.';
+  if(!typed)return 'Type the text above to begin.';
   if(typed===expected)return '';
   const index=[...expected].findIndex((character,i)=>character!==typed[i]);
-  if(index===-1)return 'Check the end of your copy. There are extra characters after the last sentence.';
+  if(index===-1)return 'Check the end of your copy. There are extra characters after the final punctuation.';
   const character=expected[index];
   const hint=character===' '?'a space':`“${character}”`;
   return typed.length<=index
