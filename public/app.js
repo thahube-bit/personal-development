@@ -1,10 +1,12 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=bdf056b662da';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=bfe52cb96f07';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
+import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
+import { createZikrView } from './zikr-view.js?v=e9d4d50e90b1';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 
 const $ = id => document.getElementById(id);
@@ -16,7 +18,7 @@ function openMobileMenu(section){
   const trigger=money?$('open-money-menu'):menuButton;
   $('menu-title').textContent=money?'Money':'More';
   $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
-  $('mobile-nav').innerHTML=money?moneySectionButtons():['english','journal','settings'].map(id=>navLink(id,route())).join('');
+  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','journal','settings'].map(id=>navLink(id,route())).join('');
   mobileMenu.classList.toggle('money-drawer',money);
   mobileMenu.showModal();
   trigger.setAttribute('aria-expanded','true');
@@ -47,7 +49,7 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', journal:'Journal', money:'Money', settings:'Settings' };
 const dockPages = ['dashboard','goals','habits','money'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 $('nav').addEventListener('click',e=>{
@@ -88,6 +90,8 @@ function setUnlock(token=''){
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
 const visible = (n,currency) => data.hidden ? '••••' : money(n,currency);
+const zikr=createZikrView({getWorkspace:()=>data,saveWorkspace:saveZikrWorkspace,
+  canSave:()=>!saving,getDay:()=>currentDay,getToday:dateKey,escape:esc});
 const todayLabel = () => new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeZone:'Indian/Maldives'}).format(new Date());
 const route = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
 const button = (title, action, kind='secondary') => `<button class="${kind}" data-action="${esc(action)}">${esc(title)}</button>`;
@@ -130,6 +134,7 @@ async function load(){
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
+  zikr.clear();
   data=null;
   main.onkeydown=null;
   $('nav').replaceChildren();
@@ -678,6 +683,10 @@ function render(){
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
+  if(page==='zikr'){
+    main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
+    zikr.mount($('zikr-root'));
+  }
   if(page==='journal')main.innerHTML+=`<div class="module-cards journal-cards">${[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>
     `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
   ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
@@ -1239,6 +1248,29 @@ async function commit(next){
   }
   finally { saving=false; }
 }
+async function saveZikrWorkspace(batch){
+  const generation=viewGeneration;
+  saving=true;
+  try{
+    for(let attempt=0;attempt<3;attempt++){
+      if(generation!==viewGeneration||!data)return;
+      const next=structuredClone(data);
+      if(next.zikr?.receipts.includes(batch.id))return;
+      applyZikrBatch(next,batch);
+      try{
+        const result=await api('PUT',{revision,data:next});
+        if(generation===viewGeneration){revision=result.revision;data=next;}
+        return;
+      }catch(error){
+        if(error.status!==409||attempt===2)throw error;
+        const latest=await api();
+        if(generation!==viewGeneration)return;
+        revision=latest.revision;
+        data=latest.data||empty();
+      }
+    }
+  }finally{saving=false;}
+}
 async function modify(fn){const next=structuredClone(data);fn(next);await commit(next);}
 const clean = (record,keys)=>Object.fromEntries(keys.map(k=>[k,String(record[k]??'').trim()]));
 editor.onsubmit=async e=>{
@@ -1491,6 +1523,7 @@ function refreshDay(){
   }
 }
 window.addEventListener('hashchange',()=>{
+  if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
   render();
   if(data && mobileLayout.matches){
     window.scrollTo(0,0);
@@ -1498,10 +1531,18 @@ window.addEventListener('hashchange',()=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden)refreshDay();
+  if(document.hidden)zikr.pause();
+  else refreshDay();
+});
+window.addEventListener('online',()=>void zikr.flush());
+window.addEventListener('beforeunload',event=>{
+  if(!zikr.hasPending())return;
+  event.preventDefault();
+  event.returnValue='';
 });
 window.addEventListener('pagehide',event=>{
+  zikr.pause();
   if(event.persisted&&pinEnabled)lockWorkspace();
 });
-setInterval(refreshDay,1000);
+setInterval(()=>{zikr.timerTick();refreshDay();},1000);
 load();

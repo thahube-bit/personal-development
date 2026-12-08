@@ -1,3 +1,5 @@
+import { validZikr } from './zikr.js';
+
 export const dateKey = (date = new Date()) => new Intl.DateTimeFormat('en-CA', {timeZone:'Indian/Maldives', year:'numeric', month:'2-digit', day:'2-digit'}).format(date);
 const maldivesClock = new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 export const habitClock = date => maldivesClock.format(date);
@@ -121,7 +123,7 @@ function validCopyPractice(practice,maxCopies){
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice)
-    || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5)) return false;
+    || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validZikr(d.zikr,date)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }
