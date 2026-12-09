@@ -10,6 +10,8 @@ import { createZikrView } from './zikr-view.js?v=757c3855bb91';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
+import { tideStations } from './tide-data.js?v=af892d111f6b';
+import { mountTides } from './tides-view.js?v=8395a49af5f0';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -20,7 +22,7 @@ function openMobileMenu(section){
   const trigger=money?$('open-money-menu'):menuButton;
   $('menu-title').textContent=money?'Money':'More';
   $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
-  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','nakaiy','journal','settings'].map(id=>navLink(id,route())).join('');
+  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','nakaiy','tides','journal','settings'].map(id=>navLink(id,route())).join('');
   mobileMenu.classList.toggle('money-drawer',money);
   mobileMenu.showModal();
   trigger.setAttribute('aria-expanded','true');
@@ -51,7 +53,7 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', nakaiy:'Nakaiy', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
 const dockPages = ['dashboard','goals','habits','money'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 $('nav').addEventListener('click',e=>{
@@ -633,6 +635,19 @@ function startEnglishReview(){
   $('english-prompt')?.focus({preventScroll:true});
 }
 
+function renderTides(){
+  main.insertAdjacentHTML('beforeend',`<div id="tides-root" class="tides-layout">
+    <div class="tile tides-tools">
+      <label>Observed gauge station<select id="tide-station">${options(Object.entries(tideStations))}</select></label>
+      <button type="button" class="secondary" id="tides-refresh">Refresh</button>
+      <p id="tides-last-check" class="muted" role="status"></p>
+    </div>
+    <div id="tides-result" class="tides-results"></div>
+    <p class="muted tides-note">Gauge readings are provisional and use a station-specific reference level. Before travelling at sea, check official marine forecasts and warnings.</p>
+  </div>`);
+  mountTides($('tides-root'),esc);
+}
+
 function renderNakaiy(){
   const day=nakaiyDate||currentDay;
   const catalog=nakaiyEntries(data.nakaiy);
@@ -692,7 +707,9 @@ function render(){
     dashboard:button('+ Add transaction','edit:transactions','primary'),
     goals:button('+ Add goal','edit:goals','primary'),
     journal:button('+ Add entry','edit:journal','primary'),
-    nakaiy:nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''
+    nakaiy:'<a class="secondary tides-link" href="#tides">Sea Tides</a>'+
+      (nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''),
+    tides:'<a class="secondary tides-link" href="#nakaiy">Nakaiy calendar</a>'
   };
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
   main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
@@ -745,6 +762,7 @@ function render(){
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
   if(page==='nakaiy')renderNakaiy();
+  if(page==='tides')renderTides();
   if(page==='zikr'){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
     zikr.mount($('zikr-root'));

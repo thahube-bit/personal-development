@@ -1,3 +1,4 @@
+import { tideRequest } from './functions/api/tides.js';
 import { createServer } from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
@@ -26,7 +27,8 @@ const DB = {
   }
 };
 const env={DB,OWNER_PASSPHRASE:process.env.OWNER_PASSPHRASE || 'local-development-passphrase'};
-const files={'/':'index.html','/app.js':'app.js','/excel.js':'excel.js','/english.js':'english.js','/wisdom.js':'wisdom.js','/sentences.js':'sentences.js','/vocabulary.js':'vocabulary.js','/nakaiy.js':'nakaiy.js','/zikr.js':'zikr.js','/zikr-view.js':'zikr-view.js','/money-viz.js':'money-viz.js','/ledger.js':'ledger.js','/style.css':'style.css','/quiet-atoll.webp':'quiet-atoll.webp','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js','/favicon.ico':'favicon.ico','/ibrahim-thahuseen-logo.png':'ibrahim-thahuseen-logo.png','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/manifest.webmanifest':'manifest.webmanifest'};
+const tideEnv={MSRO_TIDES_API_KEY:process.env.MSRO_TIDES_API_KEY,MSRO_TIDE_ISLAND:process.env.MSRO_TIDE_ISLAND};
+const files={'/':'index.html','/app.js':'app.js','/excel.js':'excel.js','/english.js':'english.js','/wisdom.js':'wisdom.js','/sentences.js':'sentences.js','/vocabulary.js':'vocabulary.js','/nakaiy.js':'nakaiy.js','/tide-data.js':'tide-data.js','/tides-view.js':'tides-view.js','/zikr.js':'zikr.js','/zikr-view.js':'zikr-view.js','/money-viz.js':'money-viz.js','/ledger.js':'ledger.js','/style.css':'style.css','/quiet-atoll.webp':'quiet-atoll.webp','/quotes.js':'quotes.js','/sw.js':'sw.js','/notifications.js':'notifications.js','/favicon.ico':'favicon.ico','/ibrahim-thahuseen-logo.png':'ibrahim-thahuseen-logo.png','/icon-192.png':'icon-192.png','/icon-512.png':'icon-512.png','/manifest.webmanifest':'manifest.webmanifest'};
 const types={html:'text/html',js:'text/javascript',css:'text/css',png:'image/png',webp:'image/webp',ico:'image/x-icon',webmanifest:'application/manifest+json'};
 createServer(async (req,res)=>{
   try {
@@ -35,6 +37,11 @@ createServer(async (req,res)=>{
       const init={method:req.method,headers:req.headers};
       if(!['GET','HEAD'].includes(req.method)){init.body=Readable.toWeb(req);init.duplex='half';}
       const result=await onRequest({request:new Request(url,init),env});
+      res.writeHead(result.status,Object.fromEntries(result.headers));
+      return res.end(await result.text());
+    }
+    if(url.pathname==='/api/tides'){
+      const result=await tideRequest(new Request(url,{method:req.method}),tideEnv);
       res.writeHead(result.status,Object.fromEntries(result.headers));
       return res.end(await result.text());
     }

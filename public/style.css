@@ -784,3 +784,33 @@ dialog::backdrop{background:#14133c88}
 .nakaiy-catalog button small{font-weight:500;white-space:nowrap}
 .nakaiy-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(max-width:700px){.nakaiy-layout{grid-template-columns:1fr}}
+
+.icon-tides::before,.icon-tides::after{left:1px;right:1px;height:6px;border-bottom:2px solid;border-radius:50%}
+.icon-tides::before{top:4px}
+.icon-tides::after{top:10px}
+.tides-link{text-decoration:none}
+.tides-layout,.tides-results{display:grid;gap:12px}
+.tides-results{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.tides-tools{display:flex;align-items:end;flex-wrap:wrap;gap:8px}
+.tides-tools label{min-width:0;flex:1;max-width:285px}
+.tides-tools :is(select,button){min-height:44px}
+.tides-tools [role=status]{font-size:.8rem;flex-basis:100%}
+.tides-tools [role=status]:empty{display:none}
+.tides-gauge,.tides-forecast{display:grid;gap:9px}
+.tides-gauge{color:#f2f8fb;background:linear-gradient(135deg,#1a2141,#154b5b);border-color:#235161}
+.tides-gauge .section-head{margin:0}
+.tides-gauge :is(.muted,small,.text-link){color:#c4edeb}
+.tides-status{border:1px solid #8b9dbb;border-radius:999px;padding:4px 8px;color:#fce0b7;font-size:.75rem;font-weight:700}
+.tides-status.recent{color:#9eebd9;border-color:#6da8a4}
+.tides-value{font-size:clamp(2.1rem,8vw,3.3rem);font-weight:740;line-height:1.05}
+.tides-chart{margin:4px 0;min-width:0}
+.tides-chart figcaption{display:flex;justify-content:space-between;gap:5px;font-size:.8rem;flex-wrap:wrap}
+.tides-chart svg{width:100%;height:112px;display:block;margin-top:5px}
+.tides-gridlines{stroke:currentColor;opacity:.18;fill:none}
+.tides-line{stroke:var(--action);stroke-width:2;vector-effect:non-scaling-stroke;fill:none}
+.tides-gauge .tides-line{stroke:#82ddcb}
+.tides-chart-times{display:flex;justify-content:space-between;font-size:.68rem;gap:4px}
+.tides-events{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tides-events div{display:grid;gap:3px;background:var(--wash);border-radius:9px;padding:8px}
+.tides-events span,.tides-note{font-size:.82rem}
+@media(max-width:740px){.tides-results{grid-template-columns:1fr}}

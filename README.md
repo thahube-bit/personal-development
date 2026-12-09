@@ -38,3 +38,9 @@ On each device, open **Habits → Enable notifications**, allow browser notifica
 Apply `migrations/0004_workspace_pin.sql` before deploying the PIN feature. Enable a six-digit PIN from **Settings → Security**. Once enabled, the workspace asks for the PIN after reopening the app on any signed-in device. Use **Forgot PIN?** with the account password to turn it off if needed. The PIN does not extend the existing sign-in session.
 
 Download the complete money workbook from **Settings → Reports & backups** or export the filtered transaction view from **Money → Transactions**.
+
+### Maldives sea tides
+
+The Sea Tides page polls the public IOC Sea Level Station Monitoring Facility feed for radar observations at Malé / Hulhulé, Hanimaadhoo, and Gan. Measurements are provisional and use each gauge’s own reference level.
+
+For in-app predictions, obtain an approved [MSRO GeoHub API key](https://geohub.msro.mv/api) and store it as the Cloudflare Worker secret `MSRO_TIDES_API_KEY`. Set the optional Worker variable `MSRO_TIDE_ISLAND` to an exact island identifier from GeoHub to replace the default `.Hulhumaale`. In local development, pass the same names as environment variables. The page attributes forecasts to MSRO and links to the official Maldives Meteorological Service chart.
