@@ -9,7 +9,7 @@ import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
 import { createZikrView } from './zikr-view.js?v=757c3855bb91';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
-import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=690d1a5f3d21';
+import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
