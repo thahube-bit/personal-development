@@ -6,7 +6,7 @@ import { supportsPush, currentSubscription, subscribe } from './notifications.js
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
 import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
-import { createZikrView } from './zikr-view.js?v=757c3855bb91';
+import { createZikrView } from './zikr-view.js?v=4ed59b5dbee2';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
@@ -17,32 +17,20 @@ const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
 const mobileLayout = matchMedia('(max-width: 850px)');
-function openMobileMenu(section){
-  const money=section==='money';
-  const trigger=money?$('open-money-menu'):menuButton;
-  $('menu-title').textContent=money?'Money':'More';
-  $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
-  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','countdowns','nakaiy','tides','journal','settings'].map(id=>navLink(id,route())).join('');
-  mobileMenu.classList.toggle('money-drawer',money);
+menuButton.onclick = () => {
+  const page=route();
+  $('mobile-nav').innerHTML=mobilePages.map(id=>navLink(id,page)).join('');
   mobileMenu.showModal();
-  trigger.setAttribute('aria-expanded','true');
-}
-menuButton.onclick = () => openMobileMenu('more');
+  menuButton.setAttribute('aria-expanded','true');
+};
 $('close-menu').onclick = () => mobileMenu.close();
 mobileMenu.addEventListener('close',()=>{
   menuButton.setAttribute('aria-expanded','false');
-  $('open-money-menu')?.setAttribute('aria-expanded','false');
 });
 mobileMenu.addEventListener('click',e=>{
   if(e.target===mobileMenu){
     const bounds=mobileMenu.getBoundingClientRect();
     if(e.clientY<bounds.top || e.clientY>=bounds.bottom || e.clientX<bounds.left || e.clientX>=bounds.right)mobileMenu.close();
-    return;
-  }
-  const section=e.target.closest('[data-money-view]');
-  if(section){
-    mobileMenu.close();
-    selectMoneyView(section.dataset.moneyView);
     return;
   }
   const link=e.target.closest('a');
@@ -54,7 +42,7 @@ mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
 const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
-const dockPages = ['dashboard','goals','habits','money'];
+const mobilePages = ['dashboard','goals','habits','money','english','zikr','countdowns','nakaiy','tides','journal','settings'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 $('nav').addEventListener('click',e=>{
   const section=e.target.closest('[data-money-view]');
@@ -145,8 +133,7 @@ function hidePrivateWorkspace(){
   main.onkeydown=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
-  $('dock-links').replaceChildren();
-  $('mobile-dock').hidden=true;
+  menuButton.hidden=true;
   if(mobileMenu.open)mobileMenu.close();
   if(dialog.open)dialog.close();
   editor.reset();
@@ -382,7 +369,7 @@ async function saveCigaretteCount(day,count){
 }
 function renderHabits(){
   const habits=[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
-  main.innerHTML+=`<div class="segmented habit-tabs" role="group" aria-label="Habit view">
+  main.innerHTML+=`<div class="segmented habit-tabs module-tabs" role="group" aria-label="Habit view">
     <button data-action="habit-view:today" aria-pressed="${habitView==='today'}">Today</button>
     <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Consistency</button>
     <button data-action="habit-view:cigarettes" aria-pressed="${habitView==='cigarettes'}">Cigarette log</button></div>`;
@@ -512,7 +499,7 @@ function renderCopyPractice(section){
 }
 
 function renderEnglish(){
-  main.innerHTML+=`<div class="segmented english-tabs" role="group" aria-label="English activities">
+  main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
     ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
@@ -725,12 +712,7 @@ function render(){
   const page=route();
   $('nav').innerHTML=Object.keys(pages).map(id=>navLink(id,page)+
     (id==='money'&&page==='money'?`<div class="money-subnav" role="group" aria-label="Money sections">${moneySectionButtons()}</div>`:'')).join('');
-  $('dock-links').innerHTML=dockPages.map(id=>id==='money'
-    ? `<button type="button" id="open-money-menu" ${page==='money'?'class="current"':''} aria-controls="mobile-menu" aria-haspopup="dialog" aria-expanded="${mobileMenu.open&&mobileMenu.classList.contains('money-drawer')}"><span class="nav-icon icon-money" aria-hidden="true"></span>Money</button>`
-    :navLink(id,page)).join('');
-  $('open-money-menu').onclick=()=>openMobileMenu('money');
-  $('mobile-dock').hidden=false;
-  menuButton.classList.toggle('current',!dockPages.includes(page));
+  menuButton.hidden=false;
   main.dataset.page=page;
   const headerActions={
     dashboard:button('+ Add transaction','edit:transactions','primary'),
@@ -801,7 +783,10 @@ function render(){
   if(page==='journal')main.innerHTML+=`<div class="module-cards journal-cards">${[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>
     `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
   ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
-  if(page==='money') renderMoney();
+  if(page==='money'){
+    renderMoney();
+    main.insertAdjacentHTML('beforeend',`<div class="segmented module-tabs money-tabs" role="group" aria-label="Money sections">${moneySectionButtons(true)}</div>`);
+  }
   if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
       ${row('App PIN',pinEnabled?'Enabled · required when you open a new app session.':'Require a six-digit PIN when you open the app.',button(pinEnabled?'Change PIN':'Set up PIN','edit:pin'))}
@@ -836,8 +821,8 @@ const moneyIcons = {
   overview:'dashboard', transactions:'journal', stats:'money-insights', accounts:'money',
   planning:'goals', investments:'money-investments', ask:'money-ask', settings:'settings'
 };
-const moneySectionButtons = () => Object.entries(moneyViews).map(([key,label])=>
-  `<button type="button" data-money-view="${key}" aria-pressed="${route()==='money'&&key===moneyView}"><span class="nav-icon icon-${moneyIcons[key]}" aria-hidden="true"></span><span>${label}</span></button>`).join('');
+const moneySectionButtons = (mobile=false) => Object.entries(moneyViews).map(([key,label])=>
+  `<button type="button" ${mobile?`data-action="money:${key}"`:`data-money-view="${key}"`} aria-pressed="${route()==='money'&&key===moneyView}"><span class="nav-icon icon-${moneyIcons[key]}" aria-hidden="true"></span><span>${mobile&&key==='planning'?'Planning':label}</span></button>`).join('');
 
 function selectMoneyView(view){
   if(!data||!Object.hasOwn(moneyViews,view))return;
@@ -1595,7 +1580,12 @@ main.addEventListener('click',async e=>{
       $('nakaiy-date').focus({preventScroll:true});
       $('nakaiy-name').scrollIntoView({block:'nearest'});
     }
-    if(cmd==='habit-view'){habitView=kind;render();}
+    if(cmd==='habit-view'){
+      habitView=kind;
+      render();
+      if(mobileLayout.matches)window.scrollTo(0,0);
+      main.querySelector(`[data-action="habit-view:${kind}"]`)?.focus({preventScroll:true});
+    }
     if(cmd==='cigarette-history'){cigaretteHistory=Number(kind);render();}
     if(cmd==='cigarette-date'){cigaretteDay=kind;render();}
     if(cmd==='cigarette'){
@@ -1609,6 +1599,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='english-section'){
       englishSection=kind;
       render();
+      if(mobileLayout.matches)window.scrollTo(0,0);
       main.querySelector(`[data-action="english-section:${kind}"]`).focus({preventScroll:true});
     }
     if(cmd==='english-choice')checkEnglishAnswer(decodeURIComponent(kind));
@@ -1699,6 +1690,7 @@ function refreshDay(){
   }
 }
 window.addEventListener('hashchange',()=>{
+  if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
   render();
   if(data && mobileLayout.matches){

@@ -14,7 +14,7 @@ const clock = seconds => {
   return (parts[0]?parts:parts.slice(1)).map(n=>String(n).padStart(2,'0')).join(':');
 };
 const button = (label,action,attributes='') => `<button type="button" data-zikr="${action}" ${attributes}>${label}</button>`;
-const segment = (options,value,action,label) => `<div class="segmented zikr-tabs" role="group" aria-label="${label}">
+const segment = (options,value,action,label) => `<div class="segmented zikr-tabs${action==='page'?' module-tabs':''}" role="group" aria-label="${label}">
   ${options.map(([id,title])=>button(title,action+':'+id,`aria-pressed="${value===id}"`)).join('')}
 </div>`;
 const metric = (heading,value) => `<div><span>${heading}</span><strong>${value}</strong></div>`;
@@ -409,7 +409,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
       }
       return;
     }
-    if(command==='page'){if(page==='count')pause();page=value;focus=false;}
+    if(command==='page'){if(page==='count')pause();page=value;focus=false;window.scrollTo(0,0);}
     if(command==='focus')focus=!focus;
     if(command==='library')showArchived=value==='archived';
     if(command==='range')range=value;
