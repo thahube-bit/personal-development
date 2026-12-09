@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=7c4b1d9a97e5';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays } from './ledger.js?v=643259c8bb16';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -22,7 +22,7 @@ function openMobileMenu(section){
   const trigger=money?$('open-money-menu'):menuButton;
   $('menu-title').textContent=money?'Money':'More';
   $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
-  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','nakaiy','tides','journal','settings'].map(id=>navLink(id,route())).join('');
+  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','countdowns','nakaiy','tides','journal','settings'].map(id=>navLink(id,route())).join('');
   mobileMenu.classList.toggle('money-drawer',money);
   mobileMenu.showModal();
   trigger.setAttribute('aria-expanded','true');
@@ -53,14 +53,14 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
 const dockPages = ['dashboard','goals','habits','money'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 $('nav').addEventListener('click',e=>{
   const section=e.target.closest('[data-money-view]');
   if(section)selectMoneyView(section.dataset.moneyView);
 });
-const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal',nakaiy:'Nakaiy'};
+const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal',nakaiy:'Nakaiy',countdowns:'event'};
 const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
@@ -690,6 +690,35 @@ function renderNakaiy(){
   };
 }
 
+function renderCountdowns(){
+  const events=[...(data.countdowns||[])].sort((a,b)=>a.date.localeCompare(b.date)||a.title.localeCompare(b.title));
+  if(!events.length){
+    main.innerHTML+=section('Your countdowns',null,blank('Add an event to see how many days are left or how many days have passed.'));
+    return;
+  }
+  const cards=(title,id,list)=>list.length?`<section class="countdown-group" aria-labelledby="countdown-${id}">
+    <h2 id="countdown-${id}">${title}</h2><div class="countdown-list">${list.map(event=>{
+      const days=countdownDays(currentDay,event.date);
+      const number=Math.abs(days);
+      const unit=number===1?'day':'days';
+      return `<article class="countdown-card countdown-${id}">
+        <div class="countdown-number">${days===0?'<strong>Today</strong>':`<strong>${number.toLocaleString('en-GB')}</strong>
+          <span>${unit} ${days>0?'to go':'since'}</span>`}</div>
+        <div class="countdown-detail"><h3>${esc(event.title)}</h3><time datetime="${esc(event.date)}">${historyDate.format(new Date(event.date))}</time></div>
+        <div class="countdown-actions">
+          <button type="button" class="countdown-heart" data-action="countdown-favorite:${esc(event.id)}"
+            aria-label="Favourite ${esc(event.title)}" aria-pressed="${event.favorite}">${event.favorite?'♥':'♡'}</button>
+          ${edit('countdowns',event.id)}
+        </div>
+      </article>`;
+    }).join('')}</div>
+  </section>`:'';
+  main.innerHTML+=`<div class="countdown-workspace">
+    ${cards('Upcoming','upcoming',events.filter(event=>event.date>=currentDay))}
+    ${cards('Previous','previous',events.filter(event=>event.date<currentDay).reverse())}
+  </div>`;
+}
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -706,6 +735,7 @@ function render(){
   const headerActions={
     dashboard:button('+ Add transaction','edit:transactions','primary'),
     goals:button('+ Add goal','edit:goals','primary'),
+    countdowns:button('+ Add event','edit:countdowns','primary'),
     journal:button('+ Add entry','edit:journal','primary'),
     nakaiy:'<a class="secondary tides-link" href="#tides">Sea Tides</a>'+
       (nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''),
@@ -761,6 +791,7 @@ function render(){
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
+  if(page==='countdowns')renderCountdowns();
   if(page==='nakaiy')renderNakaiy();
   if(page==='tides')renderTides();
   if(page==='zikr'){
@@ -1221,6 +1252,7 @@ function open(kind,id,prefill={}){
     goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
     habits:()=>title+input('Time (Maldives)','time',old.time,'time')+check('Send a reminder','reminder',old.reminder)+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
     nakaiy:()=>nakaiyEditorFields(old),
+    countdowns:()=>title+input('Event date','date',old.date||currentDay,'date','required')+check('Favourite','favorite',old.favorite),
     journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
     accounts:()=>title+select('Account type','kind',accountKinds,old.kind)+`<div id="opening-date">${input('Opening date','opened',old.opened||currentDay,'date')}</div>`+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
     budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...moneyCategories(data,'expense'),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
@@ -1445,6 +1477,7 @@ editor.onsubmit=async e=>{
         return {...clean(v,['title','time']),reminder:form.has('reminder'),days,start,logs,checkins:old.checkins||{},...(schedules?{schedules}:{})};
       },
       journal:()=>clean(v,['date','note']),
+      countdowns:()=>({...clean(v,['title','date']),favorite:form.has('favorite')}),
       accounts:()=>({...clean(v,['title','kind','currency']),opening:amount('opening'),archived:form.has('archived'),...(v.kind==='Investment'?{opened:v.opened}:{})}),
       budgets:()=>({...clean(v,['month','category','currency']),amount:amount('amount')}),
       savings:()=>({...clean(v,['title','due','currency']),amount:amount('amount')}),
@@ -1490,6 +1523,7 @@ editor.onsubmit=async e=>{
       if(kind==='accounts'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.account===old.id||t.destination===old.id))throw new Error('Create a new account to use a different currency. This account has transactions.');
       if(kind==='savings'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.goal===old.id))throw new Error('This goal has linked transactions. Remove the links before changing currency.');
       if(kind==='budgets'&&next.budgets.some(b=>b.id!==record.id&&b.month===record.month&&b.category===record.category&&currencyOf(b)===record.currency))throw new Error('A budget already exists for that category and month.');
+      if(kind==='countdowns')next.countdowns??=[];
       const records=next[goal?'transactions':kind];
       const i=records.findIndex(x=>x.id===record.id);
       if(i<0)records.push(record);else records[i]=record;
@@ -1544,6 +1578,13 @@ main.addEventListener('click',async e=>{
   if(!action||!data||saving)return;
   const [cmd,kind,id]=action.split(':');
   try{
+    if(cmd==='countdown-favorite'){
+      await modify(next=>{
+        const event=next.countdowns.find(event=>event.id===kind);
+        if(event)event.favorite=!event.favorite;
+      });
+      if(route()==='countdowns')main.querySelector(`[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
+    }
     if(cmd==='nakaiy-today'||cmd==='nakaiy-date'||cmd==='nakaiy-select'){
       if(cmd==='nakaiy-select'){
         const entry=nakaiyEntries(data.nakaiy).find(entry=>entry.id===kind);

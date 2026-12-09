@@ -121,11 +121,20 @@ function validCopyPractice(practice,maxCopies){
   return practice===undefined||!!(practice&&date(practice.date)
     &&Number.isInteger(practice.count)&&practice.count>=1&&practice.count<=maxCopies);
 }
+export const countdownDays = (today,target) => (Date.parse(target)-Date.parse(today))/86400000;
+
+function validCountdowns(events){
+  if(events===undefined)return true;
+  return Array.isArray(events)&&events.length<=5000&&events.every(event=>
+    event&&label(event.id,48)&&label(event.title)&&date(event.date)&&typeof event.favorite==='boolean')
+    &&new Set(events.map(event=>event.id)).size===events.length;
+}
+
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
-    || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy)) return false;
+    || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }

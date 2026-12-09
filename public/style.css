@@ -814,3 +814,26 @@ dialog::backdrop{background:#14133c88}
 .tides-events div{display:grid;gap:3px;background:var(--wash);border-radius:9px;padding:8px}
 .tides-events span,.tides-note{font-size:.82rem}
 @media(max-width:740px){.tides-results{grid-template-columns:1fr}}
+
+.icon-countdowns::before{inset:3px 2px 2px;border:1.7px solid;border-radius:4px}
+.icon-countdowns::after{inset:8px 3px auto;border-top:1.7px solid}
+.countdown-workspace,.countdown-group,.countdown-list{display:grid;gap:10px}
+.countdown-workspace{gap:21px;max-width:920px}
+.countdown-group h2{font-size:1.14rem}
+.countdown-card{
+  display:grid;grid-template-columns:minmax(88px,auto) minmax(0,1fr) auto;align-items:center;gap:clamp(8px,3vw,21px);
+  min-height:125px;padding:clamp(13px,3vw,22px);border-radius:17px;color:#fff;
+  background:linear-gradient(105deg,#171638 12%,#253351 62%,#205860);box-shadow:0 6px 16px #16163618;
+}
+.countdown-previous{background:linear-gradient(105deg,#173132,#235457 70%,#3e6252)}
+.countdown-number{display:grid;gap:3px;font-variant-numeric:tabular-nums}
+.countdown-number strong{font-size:clamp(1.72rem,6.5vw,3rem);line-height:1;letter-spacing:-.035em;color:#ffe1bb}
+.countdown-number span,.countdown-detail time{font-size:.82rem;color:#e8f3f5}
+.countdown-detail{display:grid;gap:5px;min-width:0;overflow-wrap:anywhere}
+.countdown-detail h3{font-size:clamp(1.05rem,4vw,1.42rem)}
+.countdown-actions{display:grid;gap:5px;justify-items:end}
+.countdown-actions button{color:#fff;background:#ffffff12;border:1px solid #ffffff57;min-height:44px;min-width:44px;border-radius:10px}
+.countdown-heart{font-size:1.25rem;line-height:1}
+.countdown-heart[aria-pressed=true]{color:#ffd0ab}
+.countdown-actions .secondary{padding:5px 8px;font-size:.8rem}
+.countdown-actions button:focus-visible{outline-color:#ffe1bb}
