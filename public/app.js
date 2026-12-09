@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=a988c7332f99';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=7c4b1d9a97e5';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -9,6 +9,7 @@ import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
 import { createZikrView } from './zikr-view.js?v=757c3855bb91';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
+import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=690d1a5f3d21';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -19,7 +20,7 @@ function openMobileMenu(section){
   const trigger=money?$('open-money-menu'):menuButton;
   $('menu-title').textContent=money?'Money':'More';
   $('mobile-nav').setAttribute('aria-label',money?'Money sections':'More sections');
-  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','journal','settings'].map(id=>navLink(id,route())).join('');
+  $('mobile-nav').innerHTML=money?moneySectionButtons():['zikr','english','nakaiy','journal','settings'].map(id=>navLink(id,route())).join('');
   mobileMenu.classList.toggle('money-drawer',money);
   mobileMenu.showModal();
   trigger.setAttribute('aria-expanded','true');
@@ -50,19 +51,20 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', nakaiy:'Nakaiy', journal:'Journal', money:'Money', settings:'Settings' };
 const dockPages = ['dashboard','goals','habits','money'];
 const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
 $('nav').addEventListener('click',e=>{
   const section=e.target.closest('[data-money-view]');
   if(section)selectMoneyView(section.dataset.moneyView);
 });
-const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal'};
+const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal',nakaiy:'Nakaiy'};
 const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
 let englishSection='blanks';
+let nakaiyDate='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
 
@@ -136,6 +138,7 @@ async function load(){
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
   zikr.clear();
+  nakaiyDate='';
   data=null;
   main.onkeydown=null;
   $('nav').replaceChildren();
@@ -630,6 +633,48 @@ function startEnglishReview(){
   $('english-prompt')?.focus({preventScroll:true});
 }
 
+function renderNakaiy(){
+  const day=nakaiyDate||currentDay;
+  const catalog=nakaiyEntries(data.nakaiy);
+  const current=catalog.find(entry=>inNakaiy(entry,day));
+  const upcoming=current?null:nextNakaiy(catalog,day);
+  const averages=current?nakaiyAverages.filter(([key])=>current[key]!=null):[];
+  main.innerHTML+=`<div class="nakaiy-layout">
+    <div class="nakaiy-content">
+      <div class="tile nakaiy-date-bar">
+        <label>Find Nakaiy by date<input id="nakaiy-date" type="date" min="1900-01-01" max="9998-12-31" value="${esc(day)}"></label>
+        ${button('Today','nakaiy-today')}
+      </div>
+      <section class="nakaiy-feature" aria-labelledby="nakaiy-name">
+        <div class="nakaiy-feature-top"><p class="eyebrow">${current?esc(current.season):(day===currentDay?'Today in Maldives':esc(nakaiyDayLabel(day)))}</p>
+          ${current?edit('nakaiy',current.id):''}</div>
+        <h2 id="nakaiy-name">${current?esc(current.title):'No entry for this date yet'}</h2>
+        ${current?`<p class="nakaiy-range">${esc(nakaiyOccurrence(current,day))}</p>
+          ${current.summary?`<p class="nakaiy-summary">${esc(current.summary)}</p>`:''}`:
+          `<p class="nakaiy-summary">Next recorded Nakaiy is ${esc(upcoming.entry.title)} on ${esc(nakaiyDayLabel(upcoming.start))}.</p>
+          ${button('View '+upcoming.entry.title,'nakaiy-date:'+upcoming.start)}`}
+      </section>
+      ${averages.length?`<section class="tile nakaiy-averages"><h2>Reference averages</h2>
+        <dl>${averages.map(([key,label,unit])=>`<div><dt>${label}</dt><dd>${esc(current[key])} <small>${unit}</small></dd></div>`).join('')}</dl>
+      </section>`:''}
+      ${current?`<div class="nakaiy-notes">${nakaiyNotes.filter(([key])=>current[key]).map(([key,label])=>
+        `<section class="tile"><h2>${label}</h2><p>${esc(current[key])}</p></section>`).join('')}</div>`:''}
+      <p class="nakaiy-source muted">Traditional calendar and reference averages from the supplied records. For current weather and sea conditions, check the official forecast.</p>
+    </div>
+    <section class="tile nakaiy-catalog" aria-labelledby="nakaiy-list">
+      <div class="section-head"><h2 id="nakaiy-list">Recorded Nakaiy</h2><strong>${catalog.length} of ${nakaiyTotal}</strong></div>
+      ${nakaiySeasons.filter(season=>catalog.some(entry=>entry.season===season)).map(season=>`
+        <h3>${season}</h3><ul>${catalog.filter(entry=>entry.season===season).map(entry=>`
+          <li><button type="button" data-action="nakaiy-select:${esc(entry.id)}" aria-pressed="${entry.id===current?.id}">
+          <span>${esc(entry.title)}</span><small>${esc(nakaiyRangeLabel(entry))}</small></button></li>`).join('')}</ul>`).join('')}
+    </section>
+  </div>`;
+  const field=$('nakaiy-date');
+  field.onchange=()=>{
+    if(field.value&&field.validity.valid){nakaiyDate=field.value;render();$('nakaiy-date').focus({preventScroll:true});}
+  };
+}
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -646,7 +691,8 @@ function render(){
   const headerActions={
     dashboard:button('+ Add transaction','edit:transactions','primary'),
     goals:button('+ Add goal','edit:goals','primary'),
-    journal:button('+ Add entry','edit:journal','primary')
+    journal:button('+ Add entry','edit:journal','primary'),
+    nakaiy:nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''
   };
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
   main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
@@ -698,6 +744,7 @@ function render(){
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
+  if(page==='nakaiy')renderNakaiy();
   if(page==='zikr'){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
     zikr.mount($('zikr-root'));
@@ -1116,8 +1163,29 @@ const select=(label,name,values,value)=>`<label>${label}<select name="${name}">$
 const note=(label,value,max)=>`<label>${label}<textarea name="note" maxlength="${max}" ${max>500?'required':''}>${esc(value??'')}</textarea></label>`;
 const check=(label,name,value)=>`<label><span><input name="${name}" type="checkbox" ${value?'checked':''}> ${label}</span></label>`;
 const cash=(label,name,v='',zero=false)=>input(label,name,v===''?'':v/100,'number',`required min="${zero?-1000000000:.01}" max="1000000000" step="0.01" inputmode="decimal"`);
+function nakaiyEditorFields(old){
+  const monthNames=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'});
+  const months=Array.from({length:12},(_,i)=>[String(i+1).padStart(2,'0'),monthNames.format(new Date(Date.UTC(2000,i)))]);
+  const days=Array.from({length:31},(_,i)=>[String(i+1).padStart(2,'0'),String(i+1)]);
+  const recurringDate=(label,key,fallback)=>{
+    const [month,day]=(old[key]||fallback).split('-');
+    return `<div class="nakaiy-editor-grid">${select(label+' month',key+'Month',months,month)}
+      ${select(label+' day',key+'Day',days,day)}</div>`;
+  };
+  const selected=(nakaiyDate||currentDay).slice(-5);
+  const fallback=selected==='02-29'?'02-28':selected;
+  return input('Name','title',old.title,'text','required maxlength="120"')+
+    select('Season','season',nakaiySeasons,old.season)+
+    '<p class="muted">Dates repeat every year and include both the first and last day.</p>'+
+    recurringDate('Start','start',fallback)+recurringDate('End','end',fallback)+
+    input('Summary (optional)','summary',old.summary,'text','maxlength="3000"')+
+    `<div class="nakaiy-editor-grid">${nakaiyAverages.map(([key,label,unit])=>
+      input(label+' ('+unit+')',key,old[key]??'','number','min="0" max="10000" step="any"')).join('')}</div>`+
+    nakaiyNotes.map(([key,label])=>`<label>${label}<textarea name="${key}" maxlength="3000">${esc(old[key]??'')}</textarea></label>`).join('');
+}
+
 function open(kind,id,prefill={}){
-  const old=data[kind]?.find(x=>x.id===id)||prefill;
+  const old=(kind==='nakaiy'?nakaiyEntries(data.nakaiy):data[kind])?.find(x=>x.id===id)||prefill;
   const goal=kind==='deposit'&&data.savings.find(s=>s.id===id);
   const depositAccounts=goal?data.accounts.filter(a=>!a.archived&&currencyOf(a)===currencyOf(goal)):[];
   if(kind==='deposit'&&!goal)return;
@@ -1127,13 +1195,14 @@ function open(kind,id,prefill={}){
   editing={kind,old,goal,receipt:old.receipt||''};
   $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
-  $('remove').hidden=!id||kind==='deposit';
+  $('remove').hidden=!id||kind==='deposit'||kind==='nakaiy';
   $('remove').textContent=kind==='accounts'?'Delete account':'Delete';
   const title=input('Name','title',old.title,'text','required maxlength="120"');
   const due=input('Target date','due',old.due,'date');
   const html={
     goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
     habits:()=>title+input('Time (Maldives)','time',old.time,'time')+check('Send a reminder','reminder',old.reminder)+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
+    nakaiy:()=>nakaiyEditorFields(old),
     journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
     accounts:()=>title+select('Account type','kind',accountKinds,old.kind)+`<div id="opening-date">${input('Opening date','opened',old.opened||currentDay,'date')}</div>`+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
     budgets:()=>input('Month','month',old.month||filter.month,'month','required')+select('Category','category',[...new Set([...moneyCategories(data,'expense'),old.category].filter(Boolean))],old.category)+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Monthly limit','amount',old.amount),
@@ -1319,6 +1388,29 @@ editor.onsubmit=async e=>{
       await api('DELETE',{password:v.password});
       dialog.close();login();return;
     }
+    if(kind==='nakaiy'){
+      const day=nakaiyDate||currentDay;
+      const record={id:old.id||crypto.randomUUID(),
+        ...clean(v,['title','season','summary',...nakaiyNotes.map(([key])=>key)]),
+        start:v.startMonth+'-'+v.startDay,end:v.endMonth+'-'+v.endDay,
+        ...Object.fromEntries(nakaiyAverages.map(([key])=>[key,v[key]===''?null:Number(v[key])]))};
+      if(!validateNakaiyEntry(record))throw new Error('Enter a name and valid recurring dates. A period can include 29 February between its start and end dates.');
+      await modify(next=>{
+        const other=nakaiyEntries(next.nakaiy).filter(entry=>entry.id!==record.id);
+        const conflict=other.find(entry=>inNakaiy(entry,record.start)||inNakaiy(record,entry.start));
+        if(conflict)throw new Error('This date range overlaps '+conflict.title+'.');
+        const overrides=[...(next.nakaiy||[]).filter(entry=>entry.id!==record.id),record];
+        if(!validNakaiy(overrides))throw new Error('Use a unique name and keep the calendar within 27 entries.');
+        next.nakaiy=overrides;
+      });
+      dialog.close();
+      if(!inNakaiy(record,day)&&route()==='nakaiy'){
+        nakaiyDate=nakaiyStart(record,day);
+        render();
+      }
+      toast('Nakaiy saved.');
+      return;
+    }
     const fields={
       goals:()=>({...clean(v,['title','category','due','next']),progress:Number(v.progress),archived:form.has('archived')}),
       habits:()=>{
@@ -1434,6 +1526,16 @@ main.addEventListener('click',async e=>{
   if(!action||!data||saving)return;
   const [cmd,kind,id]=action.split(':');
   try{
+    if(cmd==='nakaiy-today'||cmd==='nakaiy-date'||cmd==='nakaiy-select'){
+      if(cmd==='nakaiy-select'){
+        const entry=nakaiyEntries(data.nakaiy).find(entry=>entry.id===kind);
+        if(!entry)return;
+        nakaiyDate=nakaiyStart(entry,nakaiyDate||currentDay);
+      }else nakaiyDate=cmd==='nakaiy-today'?'':kind;
+      render();
+      $('nakaiy-date').focus({preventScroll:true});
+      $('nakaiy-name').scrollIntoView({block:'nearest'});
+    }
     if(cmd==='habit-view'){habitView=kind;render();}
     if(cmd==='cigarette-history'){cigaretteHistory=Number(kind);render();}
     if(cmd==='cigarette-date'){cigaretteDay=kind;render();}
