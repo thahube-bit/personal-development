@@ -747,3 +747,10 @@ dialog::backdrop{background:#14133c88}
   .zikr-counter-screen .zikr-stage{grid-column:2;grid-row:1 / 3}
   .zikr-counter-screen .zikr-counter-footer{grid-column:2;grid-row:3}
 }
+
+.vocabulary-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:8px}
+.vocabulary-word{display:grid;align-content:start;gap:8px;background:linear-gradient(135deg,var(--wash),var(--paper) 75%)}
+.vocabulary-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.vocabulary-heading h3{font-size:clamp(1.27rem,4.5vw,1.6rem);line-height:1.2;color:var(--action)}
+.vocabulary-heading small{color:var(--action);font-weight:700}
+.vocabulary-word blockquote{margin:0;padding-inline-start:10px;border-inline-start:2px solid var(--action);color:var(--ink);line-height:1.45}

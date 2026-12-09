@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=bfe52cb96f07';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate } from './ledger.js?v=a988c7332f99';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -8,6 +8,7 @@ import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86
 import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
 import { createZikrView } from './zikr-view.js?v=757c3855bb91';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
+import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -437,28 +438,42 @@ function englishPlan(){
 
 function renderCopyPractice(section){
   const day=currentDay;
+  const vocabulary=section==='vocabulary';
   const sentence=section==='sentences';
-  const passage=sentence?dailySentence(day):dailyWisdom(day);
-  const record=sentence?'sentencePractice':'wisdomPractice';
-  const copies=sentence?5:wisdomCopies;
+  const record=vocabulary?'vocabularyPractice':sentence?'sentencePractice':'wisdomPractice';
+  const copies=vocabulary?2:sentence?5:wisdomCopies;
   const completed=data[record]?.date===day?data[record].count:0;
   const done=completed===copies;
+  const words=vocabulary?dailyVocabulary(day):null;
+  const passage=vocabulary?{text:words[completed]?.example}:sentence?dailySentence(day):dailyWisdom(day);
+  const returnMessage=vocabulary?'Come back tomorrow for two new words.':`Come back tomorrow for a new ${sentence?'sentence':'reflection'}.`;
+  const title=done?'Today’s practice complete':vocabulary?'Rewrite the example':sentence?'Copy the sentence':'Copy the reflection';
+  const prompt=vocabulary&&!done?`Example ${completed+1} of ${copies} · ${words[completed].word}`:`Copy ${completed+1} of ${copies}`;
   main.innerHTML+=`<div class="english-workspace">
-    <section class="tile copy-passage" aria-labelledby="copy-title">
+    ${vocabulary?`<section aria-labelledby="vocabulary-title">
+      <h2 id="vocabulary-title">Today’s two words</h2>
+      <div class="vocabulary-cards">
+        ${words.map(({word,meaning,example},index)=>`<article class="tile vocabulary-word">
+          <div class="vocabulary-heading"><h3>${esc(word)}</h3>${index<completed?'<small>Practised</small>':''}</div>
+          <p>${esc(meaning)}</p>
+          <blockquote ${index===completed?'id="copy-text"':''}>${esc(example)}</blockquote>
+        </article>`).join('')}
+      </div>
+    </section>`:`<section class="tile copy-passage" aria-labelledby="copy-title">
       <p class="eyebrow">${esc(passage.topic??passage.theme)}</p>
       <h2 id="copy-title">${sentence?"Today’s sentence":"Today’s Islamic wisdom"}</h2>
       <blockquote id="copy-text">${esc(passage.text)}</blockquote>
       ${sentence?'':'<p class="wisdom-source">Original reflection inspired by Islamic values.</p>'}
-    </section>
+    </section>`}
     <section class="tile copy-practice" aria-labelledby="copy-practice-title">
-      <div class="section-head"><h2 id="copy-practice-title" tabindex="-1">${done?'Today’s practice complete':sentence?'Copy the sentence':'Copy the reflection'}</h2>
-        <strong>${completed} of ${copies} copies</strong></div>
-      <progress value="${completed}" max="${copies}" aria-label="Copies completed"></progress>
-      ${done?`<p>Come back tomorrow for a new ${sentence?'sentence':'reflection'}.</p>`:`<p class="muted">Copy the words, capital letters, and punctuation as shown.</p>
+      <div class="section-head"><h2 id="copy-practice-title" tabindex="-1">${title}</h2>
+        <strong>${completed} of ${copies} ${vocabulary?'examples':'copies'}</strong></div>
+      <progress value="${completed}" max="${copies}" aria-label="${vocabulary?'Examples':'Copies'} completed"></progress>
+      ${done?`<p>${returnMessage}</p>`:`<p class="muted">Copy the words, capital letters, and punctuation as shown.</p>
       <form id="copy-form" class="formstack">
-        <label>Copy ${completed+1} of ${copies}<textarea id="copy-entry" rows="3" maxlength="500" required aria-describedby="copy-text copy-error"></textarea></label>
+        <label>${esc(prompt)}<textarea id="copy-entry" rows="3" maxlength="500" required aria-describedby="copy-text copy-error"></textarea></label>
         <p id="copy-error" class="warning" role="status"></p>
-        <div class="actions"><button type="submit" class="primary">Check copy</button></div>
+        <div class="actions"><button type="submit" class="primary">${vocabulary?'Check example':'Check copy'}</button></div>
       </form>`}
     </section>
   </div>`;
@@ -493,7 +508,7 @@ function renderCopyPractice(section){
 
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
