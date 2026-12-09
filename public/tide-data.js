@@ -22,3 +22,44 @@ export function tideExtremes(points){
   }
   return events;
 }
+
+const radarSensors={Male2:['rad','ra2'],hani:['ra2'],ganm:['rad','ra2','ra3','ras']};
+
+export function gaugeQuery(station,now){
+  const utcMinute=time=>new Date(time).toISOString().slice(0,16);
+  const url=new URL('https://www.ioc-sealevelmonitoring.org/service.php');
+  url.search=new URLSearchParams({query:'data',code:station,format:'json',
+    timestart:utcMinute(now-24*tideHour),timestop:utcMinute(now)});
+  for(const sensor of radarSensors[station])url.searchParams.append('includesensors[]',sensor);
+  return url;
+}
+
+export function readings(rows,read,start,end){
+  const byTime=new Map();
+  for(const row of rows){
+    const [time,value]=read(row);
+    if(!Number.isFinite(time)||time<start||time>end||value==null||
+       typeof value!=='number'&&typeof value!=='string'||String(value).trim()==='')continue;
+    const height=Number(value);
+    if(Number.isFinite(height)&&Math.abs(height)<100)byTime.set(time,{time,height});
+  }
+  return [...byTime.values()].sort((a,b)=>a.time-b.time);
+}
+
+export function thin(points,interval){
+  const buckets=new Map(points.map(point=>[Math.floor(point.time/interval),point]));
+  return [...buckets.values()];
+}
+
+export function gaugeReadings(rows,station,now){
+  if(!Array.isArray(rows))return {status:'upstream-error',points:[]};
+  const series=radarSensors[station].map(sensor=>readings(rows.filter(row=>row?.sensor===sensor),row=>{
+    const stamp=String(row.stime??'').trim().replace(' ','T');
+    return [/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(stamp)?Date.parse(stamp+'Z'):NaN,row.slevel];
+  },now-24*tideHour,now));
+  // Keep each chart on a single radar datum. Prefer the first radar with fresh data.
+  const recent=series.find(points=>points.length&&now-points.at(-1).time<=20*tideMinute);
+  const freshest=series.reduce((best,points)=>(points.at(-1)?.time??0)>(best.at(-1)?.time??0)?points:best,[]);
+  const points=recent||freshest;
+  return {status:points.length?'available':'unavailable',points:thin(points,10*tideMinute)};
+}

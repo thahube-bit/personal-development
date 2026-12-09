@@ -1,25 +1,7 @@
 import { dateKey, shift } from '../../public/ledger.js';
-import { tideStations, tideHour, tideMinute, tideExtremes } from '../../public/tide-data.js';
+import { tideStations, tideHour, tideMinute, tideExtremes, gaugeQuery, gaugeReadings, readings, thin } from '../../public/tide-data.js';
 
-const gaugeUrl='https://www.ioc-sealevelmonitoring.org/service.php';
 const msroUrl='https://dlcgwsrtoihwascuencq.supabase.co/functions/v1/tide-api';
-
-function readings(rows, read, start, end){
-  const byTime=new Map();
-  for(const row of rows){
-    const [time,value]=read(row);
-    if(!Number.isFinite(time)||time<start||time>end||value==null||
-       typeof value!=='number'&&typeof value!=='string'||String(value).trim()==='')continue;
-    const height=Number(value);
-    if(Number.isFinite(height)&&Math.abs(height)<100)byTime.set(time,{time,height});
-  }
-  return [...byTime.values()].sort((a,b)=>a.time-b.time);
-}
-
-function thin(points, interval){
-  const buckets=new Map(points.map(point=>[Math.floor(point.time/interval),point]));
-  return [...buckets.values()];
-}
 
 async function jsonFrom(url,headers={}){
   const result=await fetch(url,{headers:{Accept:'application/json',...headers},signal:AbortSignal.timeout(8000),redirect:'error'});
@@ -28,19 +10,10 @@ async function jsonFrom(url,headers={}){
 }
 
 async function observations(station,now){
-  const start=now-24*tideHour;
-  const utcMinute=time=>new Date(time).toISOString().slice(0,16);
-  const url=new URL(gaugeUrl);
-  url.search=new URLSearchParams({
-    query:'data',code:station,format:'json',timestart:utcMinute(start),timestop:utcMinute(now),'includesensors[]':'rad'
-  });
-  const rows=await jsonFrom(url);
-  if(!Array.isArray(rows))throw new Error('Unexpected gauge response.');
-  const points=readings(rows.filter(row=>row?.sensor==='rad'), row=>{
-    const stamp=String(row.stime??'').trim().replace(' ','T');
-    return [/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?$/.test(stamp)?Date.parse(stamp+'Z'):NaN,row.slevel];
-  },start,now);
-  return {status:points.length?'available':'unavailable',points:thin(points,10*tideMinute)};
+  const url=gaugeQuery(station,now);
+  const result=await fetch(url.href,{signal:AbortSignal.timeout(9000)});
+  if(!result.ok)return {status:'upstream-error',points:[]};
+  return gaugeReadings(await result.json(),station,now);
 }
 
 async function prediction(env,now){
@@ -68,12 +41,12 @@ export async function tideRequest(request,env){
   if(request.method!=='GET')return new Response(null,{status:405,headers:{Allow:'GET'}});
   if(!Object.hasOwn(tideStations,station))return Response.json({error:'Unknown gauge station.'},{status:400});
   const cache=globalThis.caches?.default;
-  const key=new Request(url.origin+'/api/tides?station='+station+'&feed=v1');
+  const key=new Request(url.origin+'/api/tides?station='+station+'&feed=v2');
   const cached=await cache?.match(key).catch(()=>null);
   if(cached)return cached;
   const now=Date.now();
   const [observed,forecast]=await Promise.all([
-    observations(station,now).catch(()=>({status:'unavailable',points:[]})),
+    observations(station,now).catch(()=>({status:'upstream-error',points:[]})),
     prediction(env,now).catch(()=>({status:'unavailable'}))
   ]);
   const response=Response.json({station,checkedAt:now,observed,forecast},{

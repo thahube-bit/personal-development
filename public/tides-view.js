@@ -1,5 +1,5 @@
 
-import { tideStations, tideHour, tideMinute } from './tide-data.js?v=af892d111f6b';
+import { tideStations, tideHour, tideMinute, gaugeQuery, gaugeReadings } from './tide-data.js?v=e30720d21d3c';
 
 const timeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateTimeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -41,7 +41,7 @@ function gaugeCard(feed,station,now){
     ${last?`<p class="tides-value">${metres(last.height)}</p>
       <p class="muted">Measured ${dateTimeFormat.format(last.time)} Maldives time · relative to the gauge datum</p>
       ${chart(points,feed.checkedAt-24*tideHour,feed.checkedAt,'Past 24 hours')}`:
-      `<p>${feed?'No gauge readings received for the past 24 hours.':'Loading the latest gauge readings…'}</p>`}
+      `<p>${feed?.observed.status==='upstream-error'?'Could not connect to the gauge feed. Open the station page for readings.':feed?'No gauge readings received for the past 24 hours.':'Loading the latest gauge readings…'}</p>`}
     <a class="text-link" href="${ioc+station}" target="_blank" rel="noopener noreferrer">IOC sea-level station ↗</a>
   </section>`;
 }
@@ -88,13 +88,27 @@ export function mountTides(root,esc){
       const response=await fetch('/api/tides?station='+encodeURIComponent(selector.value),{signal:request.signal});
       if(!response.ok)throw new Error('Tide feed unavailable.');
       const next=await response.json();
+      if(next.observed.status==='upstream-error'&&!request.signal.aborted){
+        try{
+          const now=Date.now();
+          const upstream=await fetch(gaugeQuery(selector.value,now),{
+            signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)])
+          });
+          if(upstream.ok){
+            const observed=gaugeReadings(await upstream.json(),selector.value,now);
+            if(observed.points.length)next.observed=observed;
+          }
+        }catch{
+          // The source link remains available if the browser cannot read the feed.
+        }
+      }
       if(request.signal.aborted)return;
       feed=next;
       status.textContent='Feed checked '+dateTimeFormat.format(feed.checkedAt)+' · Maldives time';
     }catch{
       if(request.signal.aborted)return;
       status.textContent=feed?'Refresh failed. Showing the last received readings.':'Unable to connect to the tide feeds.';
-      feed??={observed:{points:[]},forecast:{status:'unavailable'}};
+      feed??={observed:{status:'upstream-error',points:[]},forecast:{status:'unavailable'}};
     }finally{
       if(controller===request&&!request.signal.aborted&&root.isConnected){
         refresh.disabled=false;
