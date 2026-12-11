@@ -114,7 +114,7 @@ main:focus{outline:none}
 .stats .amount{font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .overview-currency .amount{font-size:clamp(1rem,2.2vw,1.65rem)}
 .overview-grid .tile{min-height:116px}
-.login-brand{display:flex;align-items:center;gap:10px;font-weight:750;margin-bottom:16px}
+.login-brand{display:block;width:64px;height:64px;margin-bottom:16px}
 .login .primary{min-height:44px}
 .money-tabs{display:none}
 .nav-icon{display:inline-block;width:20px;height:20px;position:relative;flex:none;color:inherit}
@@ -177,15 +177,14 @@ main:focus{outline:none}
 .habit-footnote{margin:12px 2px;font-size:.82rem}
 @media(max-width:900px){.habit-grid{grid-template-columns:1fr}}
 
-.brand img,.login-brand img{display:block;width:100%;height:auto}
+.brand img{display:block;width:100%;height:auto}
 .shell>aside .brand{padding:0}
-.login-brand{width:min(100%,265px)}
 .mobile-brand{display:none}
 @media(max-width:850px){
   .shell:has(main[data-page]) .mobile-brand{
     display:flex;align-items:center;gap:10px;
   }
-  .mobile-brand .brand{width:200px;max-width:100%;padding:0}
+  .mobile-brand .brand{width:44px;padding:0}
   main[data-page]{padding-top:16px}
 }
 
@@ -279,7 +278,7 @@ body{background:var(--page)}
 .shell{grid-template-columns:238px minmax(0,1fr)}
 .shell>aside{background:var(--paper);border-right:1px solid var(--line);padding:25px 16px;gap:24px;color:var(--ink)}
 .shell>aside .brand{justify-content:center;padding:8px 7px;border-radius:10px;background:var(--paper)}
-.shell>aside .brand img{width:auto;max-width:100%;height:96px;object-fit:contain}
+.shell>aside .brand img{width:72px;height:72px}
 #nav{gap:6px}
 #nav a{color:var(--muted);min-height:46px;padding-inline:13px;font-weight:620;border:1px solid transparent}
 #nav a:hover{background:var(--wash)}
@@ -391,7 +390,6 @@ dialog::backdrop{background:#14133c88}
     display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;
     border:1px solid var(--line);border-radius:11px;background:var(--paper);color:var(--action);
   }
-  .mobile-brand .brand{width:178px}
   main[data-page]{padding-top:14px}
   .top{gap:10px;margin-bottom:16px;flex-direction:row;align-items:flex-end}
   .top h1{font-size:clamp(1.95rem,7vw,2.65rem)}
@@ -434,6 +432,11 @@ dialog::backdrop{background:#14133c88}
 }
 @media(max-width:360px){.top{align-items:flex-start;flex-wrap:wrap}}
 
+.shell:has(.launch-mark){display:block}
+.shell:has(.launch-mark)>aside{display:none}
+#main:has(.launch-mark){display:grid;place-items:center;min-height:100dvh;padding:0}
+.launch-mark{display:block}
+
 /* PIN entry */
 .shell:has(#main[data-page=locked]){display:block;background:var(--dark)}
 .shell:has(#main[data-page=locked])>aside,.shell:has(#main[data-page=locked]) .mobile-brand{display:none}
@@ -450,13 +453,7 @@ dialog::backdrop{background:#14133c88}
   border-radius:22px;box-shadow:0 18px 48px #14133c20;
 }
 .pin-header{margin-bottom:8px}
-.pin-emblem{
-  display:grid;place-items:center;width:47px;height:47px;margin:0 auto 11px;
-  border-radius:16px;background:var(--plum-wash);color:var(--plum);
-}
-.pin-emblem i{display:block;position:relative;width:18px;height:14px;margin-top:6px;border-radius:4px;background:currentColor}
-.pin-emblem i::before{content:"";position:absolute;left:3px;right:3px;height:10px;bottom:10px;border:2px solid currentColor;border-radius:10px 10px 0 0}
-.pin-brand{font-size:.67rem;font-weight:750;letter-spacing:.12em;text-transform:uppercase;color:var(--plum);margin-bottom:4px}
+.pin-emblem{display:block;width:60px;height:60px;margin:0 auto 10px}
 .pin-screen h1{font:740 clamp(1.62rem,5.9vw,2.05rem)/1.12 system-ui,sans-serif;letter-spacing:-.045em}
 .pin-form{margin:10px auto 0;width:min(100%,276px)}
 .pin-form label{text-align:left;margin-bottom:9px}
@@ -481,7 +478,7 @@ dialog::backdrop{background:#14133c88}
 .pin-actions button:hover{text-decoration:underline}
 @media(max-height:600px){
   .pin-screen{padding-block:12px 6px}
-  .pin-emblem{width:36px;height:36px;margin-bottom:6px}
+  .pin-emblem{width:42px;height:42px;margin-bottom:6px}
   .pin-dots{margin-block:11px}
   .pin-keypad{gap:4px}
   .pin-actions{margin-top:3px}
