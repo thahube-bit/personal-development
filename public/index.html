@@ -1,13 +1,19 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="A private workspace for personal development and money management."><title>Steady Days</title><meta name="theme-color" content="#14133c"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/favicon.ico?v=9defe8829d10" sizes="any"><link rel="apple-touch-icon" href="/icon-192.png?v=da35790ae28c"><link rel="stylesheet" href="/style.css?v=9e03dec92f26"><script type="module" src="/app.js?v=c4f87cce7eb8"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="A private workspace for personal development and money management."><title>Steady Days</title><meta name="theme-color" content="#14133c"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/favicon.ico?v=9defe8829d10" sizes="any"><link rel="apple-touch-icon" href="/icon-192.png?v=da35790ae28c"><link rel="stylesheet" href="/style.css?v=faf256ac28f8"><script type="module" src="/app.js?v=61131c6eb9a8"></script></head>
 <body>
 <div class="shell">
-<aside><a class="brand" href="#dashboard"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="72" height="72"></a><nav id="nav" aria-label="Workspace"></nav><div class="aside-bottom"><span class="workspace-dot" aria-hidden="true"></span>Private workspace</div></aside>
+<aside id="sidebar" hidden aria-label="Workspace sidebar">
+  <div class="sidebar-header">
+    <a class="brand" href="#dashboard" title="Steady Days overview"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="44" height="44"></a>
+    <button type="button" id="toggle-sidebar" class="sidebar-toggle" aria-controls="nav" aria-label="Collapse sidebar" title="Collapse sidebar"><span aria-hidden="true"></span></button>
+  </div>
+  <nav id="nav" aria-label="Workspace"></nav>
+</aside>
 <div class="mobile-brand"><button type="button" id="open-menu" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-haspopup="dialog" aria-expanded="false" hidden><span class="nav-icon icon-menu" aria-hidden="true"></span></button><a class="brand" href="#dashboard"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="44" height="44"></a></div>
 <main id="main" tabindex="-1"><img class="launch-mark" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="96" height="96"></main>
 </div>
 <dialog id="mobile-menu" aria-labelledby="menu-title">
-  <header><h2 id="menu-title">Menu</h2><button type="button" id="close-menu" class="secondary" aria-label="Close menu">×</button></header>
+  <header><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="40" height="40"><h2 id="menu-title">Workspace</h2><button type="button" id="close-menu" aria-label="Close menu">×</button></header>
   <nav id="mobile-nav" aria-label="Workspace"></nav>
 </dialog>
 <dialog id="dialog" aria-labelledby="form-title"><form id="editor"><header><h2 id="form-title"></h2><button type="button" id="close" aria-label="Close">×</button></header><div id="fields"></div><p id="form-error" role="alert"></p><footer><button type="button" id="remove" class="danger">Delete</button><button type="submit" class="primary">Save</button></footer></form></dialog>

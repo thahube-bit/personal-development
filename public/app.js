@@ -15,11 +15,24 @@ import { mountTides } from './tides-view.js?v=659c02eb31e7';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
+const sidebar = $('sidebar'), sidebarToggle = $('toggle-sidebar');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
+const sidebarPreference = 'steady-days:compact-sidebar';
+function setSidebarCompact(compact){
+  sidebar.classList.toggle('compact',compact);
+  const label=compact?'Expand sidebar':'Collapse sidebar';
+  sidebarToggle.setAttribute('aria-label',label);
+  sidebarToggle.title=label;
+}
+try{setSidebarCompact(localStorage.getItem(sidebarPreference)==='true');}catch{}
+sidebarToggle.onclick=()=>{
+  const compact=!sidebar.classList.contains('compact');
+  setSidebarCompact(compact);
+  try{localStorage.setItem(sidebarPreference,String(compact));}catch{}
+};
 const mobileLayout = matchMedia('(max-width: 850px)');
 menuButton.onclick = () => {
-  const page=route();
-  $('mobile-nav').innerHTML=mobilePages.map(id=>navLink(id,page)).join('');
+  $('mobile-nav').innerHTML=workspaceNavigation(route());
   mobileMenu.showModal();
   menuButton.setAttribute('aria-expanded','true');
 };
@@ -42,8 +55,20 @@ mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
 const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
-const mobilePages = ['dashboard','goals','habits','money','english','zikr','countdowns','nakaiy','tides','journal','settings'];
-const navLink = (id,page) => `<a href="#${id}" ${id===page?'aria-current="page"':''}><span class="nav-icon icon-${id}" aria-hidden="true"></span><span>${pages[id]}</span></a>`;
+const navGroups = [
+  ['Daily',['dashboard','goals','habits','journal']],
+  ['Practice',['english','zikr']],
+  ['Tools',['money','countdowns','nakaiy','tides']]
+];
+const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
+  <span class="nav-icon icon-${id}" aria-hidden="true"></span><span class="sidebar-label">${pages[id]}</span></a>`;
+function workspaceNavigation(page,desktop=false){
+  return navGroups.map(([label,ids])=>`<div class="sidebar-group" role="group" aria-label="${label}">
+    <p class="sidebar-group-title" aria-hidden="true">${label}</p>
+    ${ids.map(id=>navLink(id,page)+(desktop&&id==='money'&&page===id
+      ?`<div class="money-subnav" role="group" aria-label="Money sections">${moneySectionButtons()}</div>`:'')).join('')}
+  </div>`).join('')+`<div class="sidebar-footer">${navLink('settings',page)}</div>`;
+}
 $('nav').addEventListener('click',e=>{
   const section=e.target.closest('[data-money-view]');
   if(section)selectMoneyView(section.dataset.moneyView);
@@ -134,6 +159,7 @@ function hidePrivateWorkspace(){
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
   menuButton.hidden=true;
+  sidebar.hidden=true;
   if(mobileMenu.open)mobileMenu.close();
   if(dialog.open)dialog.close();
   editor.reset();
@@ -778,8 +804,8 @@ function render(){
   if(!data)return;
   main.onkeydown=null;
   const page=route();
-  $('nav').innerHTML=Object.keys(pages).map(id=>navLink(id,page)+
-    (id==='money'&&page==='money'?`<div class="money-subnav" role="group" aria-label="Money sections">${moneySectionButtons()}</div>`:'')).join('');
+  $('nav').innerHTML=workspaceNavigation(page,true);
+  sidebar.hidden=false;
   menuButton.hidden=false;
   main.dataset.page=page;
   const headerActions={
@@ -852,8 +878,8 @@ function render(){
     `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
   ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
   if(page==='money'){
-    renderMoney();
     main.insertAdjacentHTML('beforeend',`<div class="segmented module-tabs money-tabs" role="group" aria-label="Money sections">${moneySectionButtons(true)}</div>`);
+    renderMoney();
   }
   if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
