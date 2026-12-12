@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays } from './ledger.js?v=643259c8bb16';
+import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=8a68c3704024';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -48,12 +48,12 @@ $('nav').addEventListener('click',e=>{
   const section=e.target.closest('[data-money-view]');
   if(section)selectMoneyView(section.dataset.moneyView);
 });
-const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal',nakaiy:'Nakaiy',countdowns:'event'};
+const names = {goals:'goal',habits:'habit',journal:'entry',accounts:'account',transactions:'transaction',budgets:'budget',savings:'savings goal',nakaiy:'Nakaiy',countdowns:'event',byHeart:'sentence'};
 const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
-let englishSection='blanks';
+let englishSection='blanks', byHeartId='';
 let nakaiyDate='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
@@ -141,6 +141,7 @@ function hidePrivateWorkspace(){
   editing=null;
   englishTurn=null;
   englishReview=null;
+  byHeartId='';
   delete main.dataset.page;
   $('status').textContent='';
 }
@@ -497,11 +498,79 @@ function renderCopyPractice(section){
   };
 }
 
+function renderByHeart(){
+  const sentences=data.byHeart||[];
+  const active=sentences.find(sentence=>sentence.id===byHeartId);
+  if(!active){
+    main.innerHTML+=`<section class="tile english-workspace" aria-labelledby="by-heart-title">
+      <div class="section-head">
+        <h2 id="by-heart-title" tabindex="-1">By Heart</h2>
+        ${button('+ Add sentence','edit:byHeart','primary')}
+      </div>
+      ${sentences.length?'<p class="muted">Tap a sentence to hide it and practise from memory.</p>':
+        '<p class="muted">Add a sentence you want to learn, then rewrite it correctly ten times from memory.</p>'}
+      ${sentences.length?`<ul class="by-heart-list">${sentences.map(sentence=>`<li>
+        <button type="button" class="by-heart-sentence" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}">
+          <span>${esc(sentence.text)}</span>
+          <small>${sentence.count===byHeartGoal?'Complete':sentence.count+' of '+byHeartGoal+' correct'}</small>
+        </button>
+        ${edit('byHeart',encodeURIComponent(sentence.id))}
+      </li>`).join('')}</ul>`:''}
+    </section>`;
+    return;
+  }
+  const done=active.count===byHeartGoal;
+  main.innerHTML+=`<section class="tile english-workspace copy-practice" aria-labelledby="by-heart-title">
+    <div class="section-head">
+      <h2 id="by-heart-title" tabindex="-1">${done?'Sentence complete':'Write from memory'}</h2>
+      ${button('Back to sentences','by-heart')}
+    </div>
+    <p>${active.count} of ${byHeartGoal} correct</p>
+    <progress value="${active.count}" max="${byHeartGoal}" aria-label="Correct rewrites"></progress>
+    ${done?'<p>You rewrote this sentence correctly ten times from memory.</p>':`
+      <p class="muted">Match the capital letters and punctuation.</p>
+      <form id="by-heart-form" class="formstack">
+        <label>Rewrite ${active.count+1} of ${byHeartGoal}
+          <textarea id="by-heart-entry" rows="3" maxlength="${byHeartMaxLength}" required
+            autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="by-heart-feedback"></textarea>
+        </label>
+        <p id="by-heart-feedback" class="warning" role="status"></p>
+        <div class="actions"><button type="submit" class="primary">Check sentence</button></div>
+      </form>`}
+  </section>`;
+  if(done)return;
+  const form=$('by-heart-form'), entry=$('by-heart-entry'), feedback=$('by-heart-feedback');
+  entry.oninput=()=>{
+    entry.removeAttribute('aria-invalid');
+    feedback.textContent='';
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(saving)return;
+    if(entry.value.trim()!==active.text.trim()){
+      entry.setAttribute('aria-invalid','true');
+      feedback.textContent='Try again. The sentence doesn’t match yet.';
+      entry.focus();
+      return;
+    }
+    const submit=form.querySelector('[type=submit]');
+    submit.disabled=true;
+    try{
+      await modify(next=>{next.byHeart.find(sentence=>sentence.id===active.id).count++;});
+      if(route()==='english'&&englishSection==='by-heart'&&byHeartId===active.id){
+        ($('by-heart-entry')||$('by-heart-title'))?.focus({preventScroll:true});
+      }
+    }catch(error){feedback.textContent=error.message;}
+    finally{submit.disabled=false;}
+  };
+}
+
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
+  if(englishSection==='by-heart'){renderByHeart();return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();
   const complete=finished===lessonDays;
@@ -1236,6 +1305,8 @@ function open(kind,id,prefill={}){
     goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
     habits:()=>title+input('Time (Maldives)','time',old.time,'time')+check('Send a reminder','reminder',old.reminder)+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
     nakaiy:()=>nakaiyEditorFields(old),
+    byHeart:()=>input('Sentence','text',old.text,'text',`required maxlength="${byHeartMaxLength}"`)
+      +(old.count?'<p class="muted">Changing the sentence resets its progress.</p>':''),
     countdowns:()=>title+input('Event date','date',old.date||currentDay,'date','required')+check('Favourite','favorite',old.favorite),
     journal:()=>input('Date','date',old.date||currentDay,'date','required')+note('Reflection',old.note,10000),
     accounts:()=>title+select('Account type','kind',accountKinds,old.kind)+`<div id="opening-date">${input('Opening date','opened',old.opened||currentDay,'date')}</div>`+select('Currency','currency',currencies,old.id?currencyOf(old):filter.currency)+cash('Opening balance','opening',old.opening??0,true)+check('Archived','archived',old.archived),
@@ -1461,6 +1532,11 @@ editor.onsubmit=async e=>{
         return {...clean(v,['title','time']),reminder:form.has('reminder'),days,start,logs,checkins:old.checkins||{},...(schedules?{schedules}:{})};
       },
       journal:()=>clean(v,['date','note']),
+      byHeart:()=>{
+        const text=v.text.trim();
+        if(!text)throw new Error('Write a sentence to practise.');
+        return {text,count:text===old.text?old.count:0};
+      },
       countdowns:()=>({...clean(v,['title','date']),favorite:form.has('favorite')}),
       accounts:()=>({...clean(v,['title','kind','currency']),opening:amount('opening'),archived:form.has('archived'),...(v.kind==='Investment'?{opened:v.opened}:{})}),
       budgets:()=>({...clean(v,['month','category','currency']),amount:amount('amount')}),
@@ -1507,7 +1583,7 @@ editor.onsubmit=async e=>{
       if(kind==='accounts'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.account===old.id||t.destination===old.id))throw new Error('Create a new account to use a different currency. This account has transactions.');
       if(kind==='savings'&&old.id&&currencyOf(old)!==record.currency&&next.transactions.some(t=>t.goal===old.id))throw new Error('This goal has linked transactions. Remove the links before changing currency.');
       if(kind==='budgets'&&next.budgets.some(b=>b.id!==record.id&&b.month===record.month&&b.category===record.category&&currencyOf(b)===record.currency))throw new Error('A budget already exists for that category and month.');
-      if(kind==='countdowns')next.countdowns??=[];
+      if(kind==='countdowns'||kind==='byHeart')next[kind]??=[];
       const records=next[goal?'transactions':kind];
       const i=records.findIndex(x=>x.id===record.id);
       if(i<0)records.push(record);else records[i]=record;
@@ -1597,9 +1673,16 @@ main.addEventListener('click',async e=>{
     if(cmd==='money')selectMoneyView(kind);
     if(cmd==='english-section'){
       englishSection=kind;
+      byHeartId='';
       render();
       if(mobileLayout.matches)window.scrollTo(0,0);
       main.querySelector(`[data-action="english-section:${kind}"]`).focus({preventScroll:true});
+    }
+    if(cmd==='by-heart'){
+      byHeartId=kind?decodeURIComponent(kind):'';
+      render();
+      window.scrollTo(0,0);
+      ($('by-heart-entry')||$('by-heart-title'))?.focus({preventScroll:true});
     }
     if(cmd==='english-choice')checkEnglishAnswer(decodeURIComponent(kind));
     if(cmd==='english-reveal'&&englishTurn?.tries&&!englishTurn.result){
@@ -1643,7 +1726,7 @@ main.addEventListener('click',async e=>{
       main.querySelector(`[data-action="stats-step:${kind}"]`).focus();
     }
     if(cmd==='category')openReportActivity(decodeURIComponent(kind));
-    if(cmd==='edit')open(kind,id);
+    if(cmd==='edit')open(kind,kind==='byHeart'&&id?decodeURIComponent(id):id);
     if(cmd==='deposit')open('deposit',kind);
     if(cmd==='habit'){
       const now=new Date(), day=dateKey(now);
@@ -1691,6 +1774,7 @@ function refreshDay(){
 window.addEventListener('hashchange',()=>{
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
+  if(route()!=='english')byHeartId='';
   render();
   if(data && mobileLayout.matches){
     window.scrollTo(0,0);

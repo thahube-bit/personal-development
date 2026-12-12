@@ -130,11 +130,22 @@ function validCountdowns(events){
     &&new Set(events.map(event=>event.id)).size===events.length;
 }
 
+export const byHeartGoal = 10;
+export const byHeartMaxLength = 500;
+
+function validByHeart(sentences){
+  if(sentences===undefined)return true;
+  return Array.isArray(sentences)&&sentences.length<=5000&&sentences.every(sentence=>
+    sentence&&label(sentence.id,48)&&label(sentence.text,byHeartMaxLength)
+    &&Number.isInteger(sentence.count)&&sentence.count>=0&&sentence.count<=byHeartGoal)
+    &&new Set(sentences.map(sentence=>sentence.id)).size===sentences.length;
+}
+
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
-    || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
+    || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }
