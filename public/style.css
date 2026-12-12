@@ -995,3 +995,75 @@ dialog::backdrop{background:#142d2688}
 [data-theme=graphite] .stats-share-5{background:#94999c;color:#202224}
 [data-theme=graphite] .stats-share-6{background:#80868a;color:#101214}
 [data-theme=graphite] .stats-share-7{background:#ebebec;color:#202224}
+
+/* Bird-inspired palettes */
+:root[data-theme=slate-olive],.swatch-slate-olive {
+  --dark:#283447;--panel-end:#485535;--feather:#8297b8;--highlight:#ecd277;
+  --ink:#252d2e;--muted:#4d5651;--action:#435a36;--action-hover:#34472a;
+  --paper:#fffef5;--page:#f2f2e5;--line:#d8dbc8;--wash:#e7ebdb;--sand-wash:#f8efce;
+  --plum-wash:#e9eef5;--teal-line:#c4ccb5;--accent:#8a6213;--plum:#405678;
+}
+:root[data-theme=woodland],.swatch-woodland {
+  --dark:#153c36;--panel-end:#235751;--feather:#93b4d7;--highlight:#d8e5ac;
+  --ink:#23302d;--muted:#485d56;--action:#165e52;--action-hover:#114a41;
+  --paper:#fdfdf7;--page:#edf4ed;--line:#d1ded3;--wash:#e0eee6;--sand-wash:#f1ecdf;
+  --plum-wash:#e7eef6;--teal-line:#bed5c9;--accent:#8e4c3c;--plum:#3f5d7e;
+}
+:root[data-theme=eagle],.swatch-eagle {
+  --dark:#212126;--panel-end:#494139;--feather:#eee7dc;--highlight:#f0c47d;
+  --ink:#241f1e;--muted:#5d534b;--action:#6b4b24;--action-hover:#523817;
+  --paper:#fffdf9;--page:#f3efe9;--line:#ded5c9;--wash:#eee7dc;--sand-wash:#f8ecd7;
+  --plum-wash:#ede9ec;--teal-line:#d5c8b7;--accent:#8a5b25;--plum:#554857;
+}
+:root[data-theme=blue-macaw],.swatch-blue-macaw {
+  --dark:#13364d;--panel-end:#1e5671;--feather:#70c5f0;--highlight:#ffda65;
+  --ink:#173146;--muted:#425b69;--action:#125d88;--action-hover:#104a6c;
+  --paper:#fbfdff;--page:#edf5fa;--line:#cddfe8;--wash:#dff0fa;--sand-wash:#fff1c2;
+  --plum-wash:#e8efdd;--teal-line:#b4d5e7;--accent:#875514;--plum:#426332;
+}
+:root[data-theme=scarlet-macaw],.swatch-scarlet-macaw {
+  --dark:#55222b;--panel-end:#284b6c;--feather:#56a4dd;--highlight:#ffd274;
+  --ink:#392730;--muted:#63504f;--action:#a02c34;--action-hover:#802129;
+  --paper:#fffdf8;--page:#f8f0e9;--line:#e8d7cf;--wash:#f9e6e0;--sand-wash:#fff1cb;
+  --plum-wash:#e7eff8;--teal-line:#e4c3ba;--accent:#8d5d18;--plum:#2d5275;
+}
+.theme-swatch:is(.swatch-slate-olive,.swatch-woodland,.swatch-eagle,.swatch-blue-macaw,.swatch-scarlet-macaw){
+  background:linear-gradient(125deg,var(--dark) 28%,var(--panel-end) 28% 50%,var(--feather) 50% 77%,var(--highlight) 77%);
+}
+:root[data-theme]:not([data-theme=finch],[data-theme=graphite]){
+  --panel-gradient:linear-gradient(130deg,var(--dark),var(--panel-end));
+  --lift:0 1px 2px color-mix(in srgb,var(--dark) 7%,transparent),0 8px 24px color-mix(in srgb,var(--dark) 9%,transparent);
+
+  body{background:radial-gradient(ellipse at 80% 0,var(--sand-wash) 0,transparent 680px),var(--page)}
+  :is(#sidebar,#mobile-menu){
+    --sidebar-text:#fff;--sidebar-muted:#eef1f2;--sidebar-accent:var(--highlight);--sidebar-rule:#ffffff45;
+    background:var(--panel-gradient);
+  }
+  :is(#sidebar nav a,#mobile-menu nav a)[aria-current=page],
+  #sidebar .money-subnav button[aria-pressed=true]{background:#ffffff17}
+  :is(.quote,.habit-hero,.copy-passage,.money-balance,.zikr-hero,.nakaiy-feature,.tides-gauge,.countdown-card){
+    background:var(--panel-gradient);
+  }
+  .countdown-previous{background:linear-gradient(115deg,var(--dark),var(--plum))}
+  .quote::before{background:linear-gradient(90deg,var(--feather),var(--highlight))}
+  :is(.quote .eyebrow,.habit-hero h2,.habit-hero-comparison,.copy-passage .eyebrow,.nakaiy-range,
+      .nakaiy-feature .eyebrow,.tides-status,.countdown-number strong,.countdown-heart[aria-pressed=true]){
+    color:var(--highlight);
+  }
+  .tides-gauge .tides-line{stroke:var(--highlight)}
+  .tides-gauge :is(.muted,small,.text-link){color:#f2f4f6}
+  .habit-hero progress{accent-color:var(--highlight)}
+  .zikr-module{--zikr-night:var(--dark);--zikr-mint:var(--feather);--zikr-gold:var(--highlight)}
+  :is(.zikr-picker select,.zikr-picker option,.zikr-hero .zikr-quiet,.nakaiy-feature button){
+    background:var(--dark);border-color:#ffffff65;color:#fff;
+  }
+  .zikr-tap{background:radial-gradient(circle at 50% 35%,var(--panel-end),var(--dark) 77%)}
+  .zikr-tap:active{background:var(--panel-end)}
+  .zikr-bar i{background:linear-gradient(var(--feather),var(--action))}
+  #main[data-page=locked]{
+    background:radial-gradient(ellipse at 16% 12%,var(--sand-wash),transparent 63%),linear-gradient(145deg,var(--paper),var(--plum-wash));
+  }
+  .pin-dots span{border-color:var(--action)}
+  .pin-keypad button:hover{background:var(--plum-wash)}
+  .pin-keypad button:active{background:var(--teal-line)}
+}

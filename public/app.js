@@ -18,7 +18,15 @@ const main = $('main'), dialog = $('dialog'), editor = $('editor');
 const sidebar = $('sidebar'), sidebarToggle = $('toggle-sidebar');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
 const themePreference = 'steady-days:theme';
-const themes = {finch:{label:'Finch',color:'#142d26'},graphite:{label:'Graphite',color:'#303437'}};
+const themes = {
+  finch:{label:'Finch',color:'#142d26'},
+  graphite:{label:'Graphite',color:'#303437'},
+  'slate-olive':{label:'Slate & Olive',color:'#283447'},
+  woodland:{label:'Woodland',color:'#153c36'},
+  eagle:{label:'Eagle',color:'#212126'},
+  'blue-macaw':{label:'Blue Macaw',color:'#13364d'},
+  'scarlet-macaw':{label:'Scarlet Macaw',color:'#55222b'}
+};
 let activeTheme='finch';
 function applyTheme(theme){
   if(!Object.hasOwn(themes,theme))return;
@@ -975,7 +983,7 @@ function render(){
       ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
     ${section('Appearance',null,`<div class="theme-options" role="group" aria-label="Colour theme">
       ${Object.entries(themes).map(([id,{label}])=>`<button type="button" class="theme-option" data-action="theme:${id}" aria-pressed="${id===activeTheme}">
-        <span class="theme-swatch swatch-${id}" aria-hidden="true"></span><span>${label}</span>
+        <span class="theme-swatch swatch-${id}" aria-hidden="true"></span><span>${esc(label)}</span>
       </button>`).join('')}
     </div>`)}
     ${section('Reports & backups',null,`
