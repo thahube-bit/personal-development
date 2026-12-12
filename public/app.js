@@ -1,5 +1,5 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=8a68c3704024';
-import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=c5d1cb412862';
+import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=0f0590f52b08';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
@@ -17,6 +17,16 @@ const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
 const sidebar = $('sidebar'), sidebarToggle = $('toggle-sidebar');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
+const themePreference = 'steady-days:theme';
+const themes = {finch:{label:'Finch',color:'#142d26'},graphite:{label:'Graphite',color:'#303437'}};
+let activeTheme='finch';
+function applyTheme(theme){
+  if(!Object.hasOwn(themes,theme))return;
+  activeTheme=theme;
+  document.documentElement.dataset.theme=theme;
+  document.querySelector('meta[name="theme-color"]').content=themes[theme].color;
+}
+try{applyTheme(localStorage.getItem(themePreference));}catch{}
 const sidebarPreference = 'steady-days:compact-sidebar';
 function setSidebarCompact(compact){
   sidebar.classList.toggle('compact',compact);
@@ -963,6 +973,11 @@ function render(){
       ${pinEnabled?row('Lock workspace','Require your PIN now.',button('Lock now','pin-lock')):''}
       ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
       ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
+    ${section('Appearance',null,`<div class="theme-options" role="group" aria-label="Colour theme">
+      ${Object.entries(themes).map(([id,{label}])=>`<button type="button" class="theme-option" data-action="theme:${id}" aria-pressed="${id===activeTheme}">
+        <span class="theme-swatch swatch-${id}" aria-hidden="true"></span><span>${label}</span>
+      </button>`).join('')}
+    </div>`)}
     ${section('Reports & backups',null,`
       ${row('Money report','Transactions, account balances, savings goals and budgets.',button('Download Excel','excel','primary'))}
       ${row('Workspace backup','Download all your workspace data as a JSON file.',button('Export JSON','json'))}`)}
@@ -1015,6 +1030,16 @@ const reportColors = [
   ['#9ec573','#24221c'],
   ['#67c6e8','#24221c'],
   ['#d8caef','#24221c'],
+];
+const graphiteReportColors = [
+  ['#303437','#ffffff'],
+  ['#d4d6d7','#202224'],
+  ['#595f63','#ffffff'],
+  ['#b2b5b7','#202224'],
+  ['#212427','#ffffff'],
+  ['#94999c','#202224'],
+  ['#80868a','#101214'],
+  ['#ebebec','#202224'],
 ];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
@@ -1243,13 +1268,14 @@ function drawReportPie(canvas,parts,total){
   const x=canvas.width/2, y=canvas.height/2, radius=y-10;
   let start=-Math.PI/2;
   const labels=[];
+  const colors=activeTheme==='graphite'?graphiteReportColors:reportColors;
   parts.forEach(([,amount],index)=>{
     const share=amount/total, end=start+share*Math.PI*2;
     ctx.beginPath();
     if(parts.length>1)ctx.moveTo(x,y);
     ctx.arc(x,y,radius,start,end);
     ctx.closePath();
-    const [fill,labelColor]=reportColors[index%reportColors.length];
+    const [fill,labelColor]=colors[index%colors.length];
     ctx.fillStyle=fill;
     ctx.fill();
     if(parts.length>1){
@@ -1873,6 +1899,12 @@ main.addEventListener('click',async e=>{
         }
       });
       main.querySelector(`[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
+    }
+    if(cmd==='theme'&&Object.hasOwn(themes,kind)){
+      applyTheme(kind);
+      try{localStorage.setItem(themePreference,kind);}catch{}
+      main.querySelectorAll('[data-action^="theme:"]').forEach(control=>
+        control.setAttribute('aria-pressed',String(control.dataset.action===action)));
     }
     if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
     if(cmd==='pin-lock')lockWorkspace();

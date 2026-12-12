@@ -943,3 +943,55 @@ dialog::backdrop{background:#142d2688}
 .countdown-heart[aria-pressed=true]{color:#ffd0ab}
 .countdown-actions .secondary{padding:5px 8px;font-size:.8rem}
 .countdown-actions button:focus-visible{outline-color:#ffe1bb}
+
+/* Appearance */
+.theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.theme-option{
+  display:grid;text-align:left;gap:8px;min-width:0;padding:8px 9px 10px;
+  border:1px solid var(--line);border-radius:13px;background:var(--paper);color:var(--ink);font-weight:650;
+}
+.theme-option[aria-pressed=true]{border-color:var(--action);box-shadow:inset 0 0 0 1px var(--action);background:var(--wash)}
+.theme-swatch{display:block;min-height:36px;border-radius:7px}
+.swatch-finch{background:linear-gradient(125deg,#142d26 27%,#503586 27% 56%,#67c6e8 56% 75%,#ffdc61 75%)}
+.swatch-graphite{background:linear-gradient(125deg,#f1f1f2 25%,#c6c8ca 25% 50%,#777d81 50% 75%,#303437 75%)}
+:root[data-theme=graphite]{
+  --ink:#202224;--muted:#53595d;--action:#373d41;--action-hover:#282c2f;
+  --paper:#fff;--page:#eef0f1;--line:#d1d4d6;--wash:#e5e8ea;--sand-wash:#f2f3f4;
+  --plum-wash:#eceef0;--teal-line:#c4c8cc;--accent:#636a6e;--plum:#52595e;--dark:#25282b;
+  --lift:0 1px 2px #20222412,0 8px 24px #20222410;
+}
+[data-theme=graphite] body{background:radial-gradient(ellipse at 82% 0,#fff 0,transparent 700px),var(--page)}
+[data-theme=graphite] :is(#sidebar,#mobile-menu){
+  --sidebar-bg:#292c2f;--sidebar-text:#fff;--sidebar-muted:#d3d6d8;--sidebar-rule:#d8dde145;--sidebar-accent:#fff;
+  background:linear-gradient(158deg,var(--sidebar-bg),#454a4d);
+}
+[data-theme=graphite] :is(#sidebar nav a,#mobile-menu nav a)[aria-current=page],
+[data-theme=graphite] #sidebar .money-subnav button[aria-pressed=true]{background:#ffffff20}
+[data-theme=graphite] :is(.brand img,.launch-mark,.login-brand,.pin-emblem,#mobile-menu header img){filter:grayscale(1)}
+[data-theme=graphite] .quote{background:linear-gradient(125deg,#25282b,#484e52);color:#fff}
+[data-theme=graphite] .quote::before{background:linear-gradient(90deg,#eaecee,#aeb4b8,#747a7e)}
+[data-theme=graphite] .quote :is(.eyebrow,.quote-reflection,blockquote,a){color:#fff}
+[data-theme=graphite] #main[data-page=locked]{
+  background:radial-gradient(ellipse at 15% 5%,#fff 0,transparent 63%),linear-gradient(145deg,#f0f1f2,#c5c9cc);
+}
+[data-theme=graphite] .pin-dots span{border-color:#656e73}
+[data-theme=graphite] .pin-keypad button:hover{background:#d8dcdf}
+[data-theme=graphite] .pin-keypad button:active{background:#cbd0d4}
+[data-theme=graphite] :is(.habit-hero,.copy-passage,.money-balance,.zikr-hero,.nakaiy-feature,.tides-gauge,.countdown-card){
+  background:linear-gradient(135deg,#25282b,#4b5054);
+}
+[data-theme=graphite] :is(.habit-hero h2,.habit-hero-comparison,.copy-passage .eyebrow,.nakaiy-range,.nakaiy-feature .eyebrow,.countdown-number strong,.countdown-heart[aria-pressed=true]){color:#edf0f1}
+[data-theme=graphite] .habit-hero progress{accent-color:#edf0f1}
+[data-theme=graphite] .zikr-module{--zikr-night:#25282b;--zikr-mint:#c6ccd0;--zikr-gold:#f0f1f2}
+[data-theme=graphite] :is(.zikr-picker select,.zikr-picker option,.zikr-hero .zikr-quiet,.nakaiy-feature button){background:#353a3d;color:white;border-color:#969ca0}
+[data-theme=graphite] .zikr-tap{background:radial-gradient(circle at 50% 35%,#51575b,#272a2d 77%)}
+[data-theme=graphite] .zikr-tap:active{background:#50565a}
+[data-theme=graphite] :is(.zikr-ring,.zikr-bar i,.zikr-calendar button[class*="level-"],.tides-status,.tides-gauge .tides-line){filter:grayscale(1)}
+[data-theme=graphite] .stats-share-0{background:#303437;color:#ffffff}
+[data-theme=graphite] .stats-share-1{background:#d4d6d7;color:#202224}
+[data-theme=graphite] .stats-share-2{background:#595f63;color:#ffffff}
+[data-theme=graphite] .stats-share-3{background:#b2b5b7;color:#202224}
+[data-theme=graphite] .stats-share-4{background:#212427;color:#ffffff}
+[data-theme=graphite] .stats-share-5{background:#94999c;color:#202224}
+[data-theme=graphite] .stats-share-6{background:#80868a;color:#101214}
+[data-theme=graphite] .stats-share-7{background:#ebebec;color:#202224}
