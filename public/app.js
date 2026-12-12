@@ -1,5 +1,5 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=8a68c3704024';
-import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=e979249212b4';
+import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=c5d1cb412862';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
@@ -911,7 +911,6 @@ function render(){
           <p class="quote-reflection">${esc(q.reflection)}</p>
           <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
         </div>
-        <div class="quote-image"><img class="quote-landscape" src="/lagoon-sunset.webp?v=daef702ba8a8" width="1024" height="1536" alt="Overwater timber pavilion beside a turquoise lagoon at sunset"></div>
       </section>
       <section class="tile today-progress">
         <h2>Today’s habits</h2>
@@ -1008,14 +1007,14 @@ function selectMoneyView(view){
 }
 const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
 const reportColors = [
-  ['#08635a','#ffffff'],
-  ['#efab73','#292720'],
-  ['#755041','#ffffff'],
-  ['#d88369','#292720'],
-  ['#173b36','#ffffff'],
-  ['#c69b72','#292720'],
-  ['#72b4a0','#292720'],
-  ['#d7c8b7','#292720'],
+  ['#1b633f','#ffffff'],
+  ['#ffdc61','#24221c'],
+  ['#503586','#ffffff'],
+  ['#fa9658','#24221c'],
+  ['#142d26','#ffffff'],
+  ['#9ec573','#24221c'],
+  ['#67c6e8','#24221c'],
+  ['#d8caef','#24221c'],
 ];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));

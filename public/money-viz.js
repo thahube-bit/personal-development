@@ -46,7 +46,7 @@ export function moneyChart(canvas,points,kind='line'){
   const y=value=>h-25-(value-lower)*(h-48)/(upper-lower);
   ctx.clearRect(0,0,w,h);
   ctx.lineWidth=1;
-  ctx.strokeStyle='#e2d1be';
+  ctx.strokeStyle='#d7dece';
   for(const i of [0,.33,.67,1]){
     const yy=y(lower+i*(upper-lower));
     ctx.beginPath();ctx.moveTo(20,yy);ctx.lineTo(w-20,yy);ctx.stroke();
@@ -54,7 +54,7 @@ export function moneyChart(canvas,points,kind='line'){
   if(kind==='bars'){
     const step=(w-52)/points.length;
     values.forEach((value,i)=>{
-      ctx.fillStyle=i===values.length-1?'#08635a':'#c8ae93';
+      ctx.fillStyle=i===values.length-1?'#503586':'#b8d4be';
       const top=Math.min(y(value),y(0));
       ctx.fillRect(28+i*step,top,Math.max(2,step*.55),Math.max(1,Math.abs(y(value)-y(0))));
     });
@@ -65,9 +65,9 @@ export function moneyChart(canvas,points,kind='line'){
   const fill=new Path2D(path);
   fill.lineTo(x(values.length-1),y(0));fill.lineTo(x(0),y(0));fill.closePath();
   const gradient=ctx.createLinearGradient(0,0,0,h);
-  gradient.addColorStop(0,'#248d7a59');gradient.addColorStop(1,'#248d7a0b');
+  gradient.addColorStop(0,'#7852bc59');gradient.addColorStop(1,'#7852bc0b');
   ctx.fillStyle=gradient;ctx.fill(fill);
-  ctx.strokeStyle='#08635a';ctx.lineWidth=4;ctx.lineJoin='round';ctx.stroke(path);
+  ctx.strokeStyle='#503586';ctx.lineWidth=4;ctx.lineJoin='round';ctx.stroke(path);
 }
 
 export async function receiptPhoto(file){
