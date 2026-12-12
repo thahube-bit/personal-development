@@ -295,19 +295,23 @@ function habitRow(h){
   const streak=habitStreak(h,currentDay), done=h.logs.includes(currentDay);
   return row(h.title,done?checkinLabel(h.checkins?.[currentDay]):`${h.time?h.time+' · ':''}${streak} in a row`,button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'));
 }
-function habitCard(h){
-  const today=scheduled(h,currentDay), done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
-  const summary=done?checkinLabel(h.checkins?.[currentDay]):streak?`${streak} day${streak===1?'':'s'} in a row`:'Ready for your next check-in';
-  return `<article class="tile habit-card">
-    <header class="section-head"><div><h2>${esc(h.title)}</h2><p class="muted habit-meta">${h.time?esc(h.time)+' · ':''}${h.days.length===7?'Every day':dayNames.filter((_,i)=>h.days.includes(i)).join(', ')}${h.reminder?' · Reminder on':''}</p></div>
-      ${edit('habits',h.id)}</header>
-    <footer class="habit-footer"><strong>${today?summary:'Rest day'}</strong>
-      ${today?button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'):''}</footer>
+function habitCard(h,due=true){
+  const done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
+  const schedule=h.days.length===7?'Daily':dayNames.filter((_,i)=>h.days.includes(i)).join(', ');
+  const status=due?(done?checkinLabel(h.checkins?.[currentDay]):schedule):'Rest day · '+schedule;
+  const action=done?'Undo check-in for '+h.title:'Complete '+h.title;
+  return `<article class="tile habit-checkin${done?' checked':''}">
+    <span class="habit-glyph" aria-hidden="true"><span class="nav-icon icon-habits"></span></span>
+    <div class="habit-checkin-copy">
+      <h3>${esc(h.title)}</h3>
+      <p class="habit-meta">${h.time?esc(h.time)+' · ':''}${esc(status)}${h.reminder?' · Reminder on':''}</p>
+      ${streak?`<small>${streak} in a row</small>`:''}
+    </div>
+    <button type="button" class="secondary habit-edit" data-action="edit:habits:${esc(h.id)}" aria-label="Edit ${esc(h.title)}">Edit</button>
+    ${due?`<button type="button" class="habit-check" data-action="habit:${esc(h.id)}" aria-label="${esc(action)}" title="${done?'Undo check-in':'Complete habit'}" aria-pressed="${done}">✓</button>`:''}
   </article>`;
 }
-function consistencyCard(h,count){
-  const period=habitPeriod(h,currentDay,count);
-  const prior=habitPeriod(h,currentDay,count,count);
+function consistencyCard(h,period,prior){
   const change=period.percent===null||prior.percent===null?null:period.percent-prior.percent;
   const trend=change===null?'':change===0?'Same as previous period':`${Math.abs(change)} percentage points ${change>0?'higher':'lower'} than previous period`;
   const timed=period.onTime+period.late;
@@ -393,25 +397,95 @@ async function saveCigaretteCount(day,count){
   await modify(next=>{next.cigarettes??={};next.cigarettes[day]=count;});
   toast('Daily count saved.');
 }
+function habitTotals(periods){
+  const total=periods.reduce((sum,period)=>sum+period.total,0);
+  const complete=periods.reduce((sum,period)=>sum+period.complete,0);
+  return {total,complete,percent:total?Math.round(100*complete/total):null};
+}
+function renderHabitProgress(habits){
+  const count=reviewPeriods[habitRange];
+  const records=habits.map(h=>({h,period:habitPeriod(h,currentDay,count),prior:habitPeriod(h,currentDay,count,count)}));
+  const current=habitTotals(records.map(r=>r.period)), prior=habitTotals(records.map(r=>r.prior));
+  const change=current.percent===null||prior.percent===null?null:current.percent-prior.percent;
+  const points=Array.from({length:habitRange==='monthly'?5:7},()=>({total:0,complete:0}));
+  for(const {period} of records){
+    for(const {day,status} of period.rows){
+      const offset=count-1+countdownDays(currentDay,day);
+      const point=points[Math.floor(offset*points.length/count)];
+      point.total++;
+      if(status!=='missed')point.complete++;
+    }
+  }
+  const since=offset=>shift(currentDay,offset-count+1);
+  const shortDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  const formatDate=day=>shortDate.format(new Date(day));
+  main.innerHTML+=`<div class="habit-workspace">
+    <section class="habit-hero tile" aria-labelledby="habit-progress-title">
+      <h2 id="habit-progress-title">Completion</h2>
+      <div class="habit-hero-number"><strong>${current.percent===null?'—':current.percent+'%'}</strong></div>
+      <p>${current.total?`${current.complete} of ${current.total} scheduled check-ins`:'No scheduled check-ins counted in this period.'}</p>
+      ${change===null?'':`<p class="habit-hero-comparison">${change===0?'Same as the previous period':`${Math.abs(change)} percentage points ${change>0?'higher':'lower'} than the previous period`}</p>`}
+    </section>
+    <section class="tile habit-review" aria-labelledby="habit-trend-title">
+      <div class="section-head"><h2 id="habit-trend-title">Completion trend</h2>
+        <div class="segmented" role="group" aria-label="Consistency period">
+          ${Object.keys(reviewPeriods).map(key=>`<button data-action="habit-range:${key}" aria-pressed="${key===habitRange}">${key[0].toUpperCase()+key.slice(1)}</button>`).join('')}
+        </div>
+      </div>
+      <ol class="habit-trend">
+        ${points.map(({total,complete},i)=>{
+          const start=since(Math.ceil(i*count/points.length));
+          const end=since(Math.ceil((i+1)*count/points.length)-1);
+          const label=start===end?formatDate(start):`${formatDate(start)} – ${formatDate(end)}`;
+          const percent=total?Math.round(100*complete/total):0;
+          const summary=total?`${percent}% · ${complete} of ${total}`:'No check-ins counted';
+          return `<li title="${label} · ${summary}">
+            <strong>${total?percent+'%':'—'}</strong>
+            <progress max="100" value="${percent}" aria-label="${label} · ${summary}"></progress>
+            <small>${habitRange==='weekly'?dayNames[new Date(start).getUTCDay()]:formatDate(start)}</small>
+          </li>`;
+        }).join('')}
+      </ol>
+      <p class="habit-footnote muted">Last ${count} days. Today counts after you check in. On time means checking in by the scheduled minute. Earlier check-ins without a recorded time count toward consistency.</p>
+    </section>
+    ${records.length?`<section><h2>By habit</h2><div class="habit-grid">${records.map(({h,period,prior})=>consistencyCard(h,period,prior)).join('')}</div></section>`:''}
+  </div>`;
+}
 function renderHabits(){
   const habits=[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
   main.innerHTML+=`<div class="segmented habit-tabs module-tabs" role="group" aria-label="Habit view">
     <button data-action="habit-view:today" aria-pressed="${habitView==='today'}">Today</button>
-    <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Consistency</button>
+    <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Trends</button>
     <button data-action="habit-view:cigarettes" aria-pressed="${habitView==='cigarettes'}">Cigarette log</button></div>`;
   if(habitView==='cigarettes'){renderCigarettes();return;}
-  if(habitView==='consistency'){
-    const count=reviewPeriods[habitRange];
-    main.innerHTML+=`<section class="tile habit-review"><div class="segmented" role="group" aria-label="Consistency period">
-      ${Object.keys(reviewPeriods).map(key=>`<button data-action="habit-range:${key}" aria-pressed="${key===habitRange}">${key[0].toUpperCase()+key.slice(1)}</button>`).join('')}
-      </div><p class="habit-footnote muted">Last ${count} days. Today counts after you check in. On time means checking in by the scheduled minute. Earlier check-ins without a recorded time count toward consistency.</p></section>
-      <div class="habit-grid">${habits.map(h=>consistencyCard(h,count)).join('')||section('My habits',null,blank('Add a habit to start tracking.'))}</div>`;
-    return;
-  }
-  const due=habits.filter(h=>scheduled(h,currentDay)), complete=due.filter(h=>h.logs.includes(currentDay)).length;
-  main.innerHTML+=`<section class="tile habit-overview"><div><h2>Today</h2><p>${complete} of ${due.length} habits completed</p>${due.length?meter(complete/due.length*100):''}</div>${button('Add habit','edit:habits','primary')}</section>
+  if(habitView==='consistency'){renderHabitProgress(habits);return;}
+  const due=habits.filter(h=>scheduled(h,currentDay));
+  const rest=habits.filter(h=>!scheduled(h,currentDay));
+  const complete=due.filter(h=>h.logs.includes(currentDay)).length;
+  const leader=habits.reduce((best,h)=>{
+    const count=habitStreak(h,currentDay);
+    return count>best.count?{count,title:h.title}:best;
+  },{count:0,title:''});
+  main.innerHTML+=`<div class="habit-workspace">
+    <section class="habit-hero tile" aria-labelledby="habit-streak-title">
+      <h2 id="habit-streak-title">Best current streak</h2>
+      <div class="habit-hero-number"><strong>${leader.count}</strong><span>check-ins in a row</span></div>
+      ${leader.title?`<p>${esc(leader.title)}</p>`:''}
+      <div class="habit-hero-today">
+        <p>${due.length?`${complete} of ${due.length} complete today`:'No habits scheduled today'}</p>
+        ${due.length?meter(complete/due.length*100):''}
+      </div>
+    </section>
+    <section aria-labelledby="habits-today-title">
+      <div class="section-head habit-list-heading"><h2 id="habits-today-title">Today’s habits</h2></div>
+      <div class="habit-checkin-list">${due.map(h=>habitCard(h)).join('')}
+        <button type="button" class="habit-add secondary" data-action="edit:habits"><span aria-hidden="true">+</span> Add habit</button>
+      </div>
+    </section>
+    ${rest.length?`<details class="tile habit-rest"><summary>Rest day · ${rest.length}</summary>
+      <div class="habit-checkin-list">${rest.map(h=>habitCard(h,false)).join('')}</div></details>`:''}
     <section class="tile habit-notifications"><h2>Habit notifications</h2><div id="habit-push" aria-live="polite">Checking device settings…</div><small>Reminder times use Maldives time.</small></section>
-    <div class="habit-grid">${habits.map(habitCard).join('')||section('My habits',null,blank('Add a habit and choose its schedule.'))}</div>`;
+  </div>`;
   refreshPushPanel();
 }
 function goalRow(g){
@@ -1329,7 +1403,16 @@ function open(kind,id,prefill={}){
   const due=input('Target date','due',old.due,'date');
   const html={
     goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
-    habits:()=>title+input('Time (Maldives)','time',old.time,'time')+check('Send a reminder','reminder',old.reminder)+`<fieldset><legend>Scheduled days</legend>${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}>${d}</label>`).join('')}</fieldset>`,
+    habits:()=>input('Habit name','title',old.title,'text','required maxlength="120" placeholder="e.g. Read 20 pages"')+
+      `<fieldset class="habit-schedule"><legend>Scheduled days</legend>
+        <div class="segmented habit-frequency" role="group" aria-label="Habit frequency">
+          <button type="button" data-frequency="daily">Daily</button>
+          <button type="button" data-frequency="weekdays">Weekdays</button>
+          <button type="button" data-frequency="custom">Custom</button>
+        </div>
+        <div class="habit-weekdays">${dayNames.map((short,i)=>`<label><input type="checkbox" name="days" value="${i}" ${!id||old.days.includes(i)?'checked':''}><span>${short}</span></label>`).join('')}</div>
+      </fieldset>
+      <div class="habit-reminder">${input('Time (Maldives)','time',old.time,'time')}${check('Send a reminder','reminder',old.reminder)}</div>`,
     nakaiy:()=>nakaiyEditorFields(old),
     byHeart:()=>input('Sentence','text',old.text,'text',`required maxlength="${byHeartMaxLength}"`)
       +(old.count?'<p class="muted">Changing the sentence resets its progress.</p>':''),
@@ -1374,6 +1457,7 @@ function open(kind,id,prefill={}){
     purge:()=>'<p>This permanently deletes all workspace records and signs out every session.</p>'+input(emailLogin?'Steady Days password':'Owner passphrase','password','','password','required autocomplete="current-password"')
   };
   dialog.classList.toggle('transaction-editor',kind==='transactions');
+  dialog.classList.toggle('habit-editor',kind==='habits');
   $('fields').innerHTML=html[kind]();
   if(kind==='transactions'){
     const type=editor.elements.type;
@@ -1424,9 +1508,23 @@ function open(kind,id,prefill={}){
     removePin.onchange=()=>{pin.disabled=removePin.checked;confirmPin.disabled=removePin.checked;};
   }
   if(kind==='habits'){
-    const time=editor.elements.time, reminder=editor.elements.reminder;
+    const {time,reminder}=editor.elements;
     const sync=()=>{time.required=reminder.checked;};
     reminder.onchange=sync;sync();
+    const days=[...editor.querySelectorAll('input[name="days"]')];
+    const presets={daily:()=>true,weekdays:day=>day>=1&&day<=5};
+    const buttons=[...editor.querySelectorAll('[data-frequency]')];
+    const weekdayChoices=editor.querySelector('.habit-weekdays');
+    const setFrequency=key=>{
+      weekdayChoices.hidden=key!=='custom';
+      for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.frequency===key));
+    };
+    setFrequency(Object.keys(presets).find(key=>days.every(day=>day.checked===presets[key](Number(day.value))))||'custom');
+    for(const button of buttons)button.onclick=()=>{
+      const key=button.dataset.frequency;
+      if(presets[key])for(const day of days)day.checked=presets[key](Number(day.value));
+      setFrequency(key);
+    };
   }
   dialog.showModal();
 }
@@ -1694,7 +1792,10 @@ main.addEventListener('click',async e=>{
       const day=cigaretteDay||currentDay;
       await saveCigaretteCount(day,(data.cigarettes?.[day]??0)+1);
     }
-    if(cmd==='habit-range'){habitRange=kind;render();}
+    if(cmd==='habit-range'){
+      habitRange=kind;render();
+      main.querySelector(`[data-action="habit-range:${kind}"]`)?.focus({preventScroll:true});
+    }
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
     if(cmd==='english-section'){
@@ -1769,6 +1870,7 @@ main.addEventListener('click',async e=>{
           h.checkins[day]={at:habitClock(now),due:h.time||''};
         }
       });
+      main.querySelector(`[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
     }
     if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
     if(cmd==='pin-lock')lockWorkspace();

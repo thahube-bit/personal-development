@@ -159,21 +159,15 @@ main:focus{outline:none}
   .overview-currency .stats .tile small{font-size:.72rem}
 }
 
-.habit-overview,.habit-footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.habit-overview>div{flex:1;max-width:440px}
-.habit-overview p{margin:5px 0;color:var(--muted)}
 .habit-notifications{margin-top:12px}
 .habit-notifications #habit-push{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin:8px 0}
 .habit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}
 .habit-meta{font-size:.84rem;margin-top:4px}
-.habit-card .section-head{flex-wrap:nowrap}
 .habit-card h2{overflow-wrap:anywhere}
 .habit-comparison{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .habit-comparison>div{display:flex;flex-direction:column;gap:5px;padding:9px;border-radius:9px;background:#efefef}
 .habit-comparison small{font-size:.73rem}
 .habit-comparison strong{font-size:1.45rem;line-height:1.05}
-.habit-footer{border-top:1px solid var(--line);margin-top:13px;padding-top:12px}
-.habit-footer small{display:block;margin-top:3px}
 .habit-footnote{margin:12px 2px;font-size:.82rem}
 @media(max-width:900px){.habit-grid{grid-template-columns:1fr}}
 
@@ -190,6 +184,68 @@ main:focus{outline:none}
 
 .habit-tabs{margin-bottom:12px}
 .habit-review .habit-footnote{margin-bottom:0}
+.habit-workspace{display:grid;gap:16px;max-width:900px}
+.habit-hero{
+  display:grid;gap:9px;position:relative;isolation:isolate;overflow:hidden;
+  padding:clamp(18px,4vw,29px);border:0;border-radius:22px;color:white;
+  background:linear-gradient(115deg,var(--dark),var(--action-hover));
+}
+.habit-hero::after{
+  content:"";position:absolute;z-index:-1;inset:-85px -60px auto auto;width:240px;height:240px;
+  border:1px solid #ffffff25;border-radius:50%;box-shadow:0 0 0 22px #ffffff13,0 0 0 46px #ffffff0e;
+}
+.habit-hero h2{font-size:.9rem;color:#ffd1a4}
+.habit-hero p{overflow-wrap:anywhere}
+.habit-hero-number{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap}
+.habit-hero-number strong{font-size:clamp(2.1rem,9vw,3.6rem);letter-spacing:-.055em;line-height:1}
+.habit-hero-number span,.habit-hero-comparison,.habit-hero-today p{font-size:.85rem}
+.habit-hero-comparison{color:#ffd1a4}
+.habit-hero-today{display:grid;gap:6px;max-width:440px}
+.habit-hero-today progress{accent-color:#ffd1a4;margin:0}
+.habit-list-heading{margin:0 0 9px}
+.habit-checkin-list{display:grid;gap:8px}
+.habit-checkin{display:flex;align-items:center;gap:10px;padding:9px 11px;min-height:68px;border-radius:16px}
+.habit-checkin-copy{flex:1;min-width:0;overflow-wrap:anywhere}
+.habit-checkin h3{font-size:.98rem}
+.habit-checkin .habit-meta{font-size:.77rem;margin-top:3px}
+.habit-checkin-copy small{display:block;color:var(--plum);font-weight:670;margin-top:3px}
+.habit-glyph{
+  width:38px;height:38px;flex:none;display:grid;place-items:center;
+  background:var(--plum-wash);color:var(--plum);border-radius:12px;
+}
+.habit-checkin.checked .habit-glyph{background:var(--wash);color:var(--action)}
+.habit-edit,.habit-check{min-width:44px;min-height:44px;flex:none}
+.habit-edit{font-size:.79rem;padding-inline:6px}
+.habit-check{border-radius:50%;border:1px solid var(--teal-line);color:var(--action);background:var(--paper);font-size:1.05rem}
+.habit-check[aria-pressed=true]{background:var(--action);color:white;border-color:var(--action)}
+.habit-add{min-height:49px;border:1px dashed var(--teal-line);background:var(--wash);border-radius:15px}
+.habit-add span{font-size:1.18rem;margin-inline-end:5px}
+.habit-rest summary{cursor:pointer;font-weight:650}
+.habit-rest .habit-checkin-list{margin-top:12px}
+.habit-workspace .habit-notifications{margin-top:0}
+.habit-trend{
+  display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:5px;
+  list-style:none;margin:6px 0 0;padding:0;text-align:center;
+}
+.habit-trend li{display:grid;justify-items:center;align-content:start;gap:6px;min-width:0}
+.habit-trend :is(strong,small){font-size:.72rem;line-height:1.1;overflow-wrap:anywhere}
+.habit-trend progress{
+  writing-mode:vertical-lr;direction:rtl;appearance:none;width:min(65%,34px);height:105px;
+  border:0;border-radius:99px;overflow:hidden;background:var(--wash);accent-color:var(--action);
+}
+.habit-trend progress::-webkit-progress-bar{background:var(--wash);border-radius:99px}
+.habit-trend progress::-webkit-progress-value{background:var(--action);border-radius:99px}
+.habit-trend progress::-moz-progress-bar{background:var(--action);border-radius:99px}
+.habit-editor .habit-schedule{display:grid;gap:10px;padding:10px;border-radius:14px}
+.habit-editor .habit-schedule legend{padding:0 5px;font-weight:650}
+.habit-frequency{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.habit-frequency button{min-height:48px;padding-inline:3px}
+.habit-weekdays:not([hidden]){display:flex;flex-wrap:wrap;gap:7px}
+.habit-weekdays label{min-height:37px;padding:5px 7px;border:1px solid var(--line);border-radius:9px;font-size:.83rem}
+.habit-weekdays label:has(:checked){background:var(--wash);border-color:var(--teal-line)}
+.habit-reminder{display:grid;gap:10px;padding:12px;border-radius:14px;background:var(--wash)}
+.habit-editor button[type=submit]{min-height:44px}
+@media(max-width:380px){.habit-checkin{gap:6px;padding-inline:7px}.habit-glyph{width:31px;height:31px}}
 .habit-results{margin-top:12px}
 .habit-history{margin-top:13px;border-top:1px solid var(--line);padding-top:10px}
 .habit-history summary{cursor:pointer;font-weight:650;color:var(--action)}
@@ -406,9 +462,7 @@ dialog::backdrop{background:#14133c88}
 .habit-tabs,.cash-ranges,.activity-types{gap:5px}
 .segmented button,.transaction-types span{background:var(--paper);border-color:var(--line);color:var(--ink);border-radius:10px}
 .segmented button[aria-pressed=true],.transaction-types input:checked+span{background:var(--wash);border-color:var(--teal-line);color:var(--action)}
-.habit-overview{background:var(--wash);border-color:var(--teal-line)}
 .habit-comparison>div,.ledger-filters,.savings-plan,.money-answer:not(:empty){background:var(--wash);border-color:var(--teal-line)}
-.habit-footer{padding-top:12px}
 .habit-meta,.habit-footnote{color:var(--muted)}
 .cigarette-days button[aria-current=date],.cigarette-days button:hover{background:var(--wash)}
 .settings-layout{gap:13px}
