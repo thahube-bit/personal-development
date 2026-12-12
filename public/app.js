@@ -1,5 +1,5 @@
 import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=8a68c3704024';
-import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=db9502314623';
+import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=e979249212b4';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
@@ -905,10 +905,13 @@ function render(){
     const metrics=currencies.filter(c=>c==='MVR'||data.accounts.some(a=>currencyOf(a)===c));
     main.innerHTML+=`<div class="dashboard-top">
       <section class="quote">
-        <p class="eyebrow">Daily Islamic reflection</p>
-        <blockquote>${esc(q.text)}</blockquote>
-        <p class="quote-reflection">${esc(q.reflection)}</p>
-        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
+        <div class="quote-copy">
+          <p class="eyebrow">Daily Islamic reflection</p>
+          <blockquote>${esc(q.text)}</blockquote>
+          <p class="quote-reflection">${esc(q.reflection)}</p>
+          <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="quote-image"><img class="quote-landscape" src="/lagoon-sunset.webp?v=daef702ba8a8" width="1024" height="1536" alt="Overwater timber pavilion beside a turquoise lagoon at sunset"></div>
       </section>
       <section class="tile today-progress">
         <h2>Today’s habits</h2>
@@ -1005,14 +1008,14 @@ function selectMoneyView(view){
 }
 const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
 const reportColors = [
-  ['#04676c','#ffffff'],
-  ['#fc791b','#14133c'],
-  ['#774f7c','#ffffff'],
-  ['#e76c69','#14133c'],
-  ['#14133c','#ffffff'],
-  ['#c99058','#14133c'],
-  ['#0d8f8b','#0c1026'],
-  ['#c3cbd4','#14133c'],
+  ['#08635a','#ffffff'],
+  ['#efab73','#292720'],
+  ['#755041','#ffffff'],
+  ['#d88369','#292720'],
+  ['#173b36','#ffffff'],
+  ['#c69b72','#292720'],
+  ['#72b4a0','#292720'],
+  ['#d7c8b7','#292720'],
 ];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
