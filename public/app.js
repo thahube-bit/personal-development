@@ -667,6 +667,7 @@ function renderByHeart(){
   const sentences=data.byHeart||[];
   const active=sentences.find(sentence=>sentence.id===byHeartId);
   if(!active){
+    const ordered=[...sentences].sort((a,b)=>Number(a.count===byHeartGoal)-Number(b.count===byHeartGoal));
     main.innerHTML+=`<section class="tile english-workspace" aria-labelledby="by-heart-title">
       <div class="section-head">
         <h2 id="by-heart-title" tabindex="-1">By Heart</h2>
@@ -674,13 +675,16 @@ function renderByHeart(){
       </div>
       ${sentences.length?'<p class="muted">Tap a sentence to hide it and practise from memory.</p>':
         '<p class="muted">Add a sentence you want to learn, then rewrite it correctly ten times from memory.</p>'}
-      ${sentences.length?`<ul class="by-heart-list">${sentences.map(sentence=>`<li>
-        <button type="button" class="by-heart-sentence" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}">
-          <span>${esc(sentence.text)}</span>
-          <small>${sentence.count===byHeartGoal?'Complete':sentence.count+' of '+byHeartGoal+' correct'}</small>
-        </button>
-        ${edit('byHeart',encodeURIComponent(sentence.id))}
-      </li>`).join('')}</ul>`:''}
+      ${ordered.length?`<ul class="by-heart-list">${ordered.map(sentence=>{
+        const done=sentence.count===byHeartGoal;
+        return `<li>
+          <button type="button" class="by-heart-sentence${done?' is-complete':''}" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}">
+            <span>${esc(sentence.text)}</span>
+            <small>${done?'Complete':sentence.count+' of '+byHeartGoal+' correct'}</small>
+          </button>
+          ${edit('byHeart',encodeURIComponent(sentence.id))}
+        </li>`;
+      }).join('')}</ul>`:''}
     </section>`;
     return;
   }

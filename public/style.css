@@ -693,6 +693,8 @@ dialog::backdrop{background:#142d2688}
   padding:10px 12px;background:var(--paper);border:1px solid var(--line);border-radius:10px;
 }
 .by-heart-sentence:hover{background:var(--wash)}
+.by-heart-sentence.is-complete{background:var(--wash);border-color:var(--teal-line)}
+.by-heart-sentence.is-complete:hover{border-color:var(--action)}
 #by-heart-feedback:empty{display:none}
 .copy-passage{display:grid;gap:10px;background:linear-gradient(130deg,var(--dark),#45346b);color:#fff}
 .copy-passage .eyebrow{color:#ffd2aa}
