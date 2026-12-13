@@ -101,6 +101,24 @@ let nakaiyDate='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
 
+const passkeyStorageKey='steady-days:passkey';
+let passkeyId='';
+try{passkeyId=localStorage.getItem(passkeyStorageKey)||'';}catch{}
+const supportsPasskeys = !!globalThis.PublicKeyCredential?.parseCreationOptionsFromJSON &&
+  !!PublicKeyCredential.parseRequestOptionsFromJSON && !!PublicKeyCredential.prototype.toJSON;
+function rememberPasskey(id=''){
+  passkeyId=id;
+  try{
+    if(id)localStorage.setItem(passkeyStorageKey,id);
+    else localStorage.removeItem(passkeyStorageKey);
+  }catch{}
+}
+function deviceVerificationError(error){
+  if(error.name==='NotAllowedError'||error.name==='AbortError')return 'Device verification was cancelled or timed out.';
+  if(error.name==='InvalidStateError')return 'This device already has that passkey. Select a new one in your device settings.';
+  return error.status?error.message:'Device verification is unavailable in this browser.';
+}
+
 function restoreUnlock(){
   try{
     // A new launch or restored history entry must start locked.
@@ -213,6 +231,7 @@ function lockWorkspace(recovery=false){
         </div>`}
       <p id="pin-error" role="alert"></p>
     </form>
+    ${!recovery&&supportsPasskeys&&passkeyId?'<button type="button" class="secondary" id="pin-passkey">Unlock with fingerprint</button>':''}
     <div class="pin-actions">
       <button type="button" id="pin-recovery">${recovery?'Back to PIN':'Forgot PIN?'}</button>
       <button type="button" id="pin-logout">Sign out</button>
@@ -220,7 +239,34 @@ function lockWorkspace(recovery=false){
   </section>`;
   const form=$('pin-lock'), keypad=$('pin-keypad'), errorMessage=$('pin-error');
   const generation=viewGeneration;
+  const fingerprint=$('pin-passkey');
   let digits='', submitting=false;
+  if(fingerprint)fingerprint.onclick=async()=>{
+    if(submitting)return;
+    submitting=true;
+    fingerprint.disabled=true;
+    errorMessage.textContent='';
+    updateDots();
+    try{
+      const options=await api('POST',{id:passkeyId},'passkey-unlock-options');
+      if(generation!==viewGeneration)return;
+      const credential=await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)});
+      if(generation!==viewGeneration)return;
+      const result=await api('POST',{response:credential.toJSON()},'passkey-unlock-verify');
+      if(generation!==viewGeneration)return;
+      setUnlock(result.unlock);
+      await load();
+    }catch(error){
+      if(generation!==viewGeneration)return;
+      if(error.status===401){await load();return;}
+      if(error.status===404){rememberPasskey();fingerprint.hidden=true;}
+      errorMessage.textContent=deviceVerificationError(error);
+    }finally{
+      submitting=false;
+      fingerprint.disabled=false;
+      if(generation===viewGeneration)updateDots();
+    }
+  };
   function updateDots(){
     if(!keypad)return;
     form.querySelectorAll('.pin-dots span').forEach((dot,i)=>dot.classList.toggle('entered',i<digits.length));
@@ -265,6 +311,7 @@ function lockWorkspace(recovery=false){
       const result=await api('POST',payload,recovery?'pin-reset':'pin-unlock');
       if(generation!==viewGeneration)return;
       setUnlock(result.unlock);
+      if(recovery)rememberPasskey();
       await load();
     }catch(error){
       if(generation!==viewGeneration)return;
@@ -978,7 +1025,11 @@ function render(){
   if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
       ${row('App PIN',pinEnabled?'Enabled · required when you open a new app session.':'Require a six-digit PIN when you open the app.',button(pinEnabled?'Change PIN':'Set up PIN','edit:pin'))}
-      ${pinEnabled?row('Lock workspace','Require your PIN now.',button('Lock now','pin-lock')):''}
+      ${pinEnabled?row('Fingerprint unlock',
+        passkeyId?'A passkey is saved for this browser. Your device may use a fingerprint, face recognition or screen lock.':
+        supportsPasskeys?'Set up a device passkey. Your app PIN stays available.':'Fingerprint unlock requires a browser with passkey support.',
+        passkeyId?button('Remove passkey','edit:passkeyRemove'):supportsPasskeys?button('Set up fingerprint','edit:passkey'):''):''}
+      ${pinEnabled?row('Lock workspace','Require your PIN or device verification now.',button('Lock now','pin-lock')):''}
       ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
       ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
     ${section('Appearance',null,`<div class="theme-options" role="group" aria-label="Colour theme">
@@ -1431,7 +1482,7 @@ function open(kind,id,prefill={}){
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
   if(kind==='budgets'&&!id&&!moneyCategories(data,'expense').length)throw new Error('Add an expense category in Money → Settings first.');
   editing={kind,old,goal,receipt:old.receipt||''};
-  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':(id?'Edit ':'Add ')+names[kind];
+  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':kind==='passkey'?'Set up fingerprint unlock':kind==='passkeyRemove'?'Remove this passkey':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
   $('remove').hidden=!id||kind==='deposit'||kind==='nakaiy';
   $('remove').textContent=kind==='accounts'?'Delete account':'Delete';
@@ -1479,6 +1530,9 @@ function open(kind,id,prefill={}){
         <label>Receipt photo<input id="receipt-photo" type="file" accept="image/*"></label>
         <div id="receipt-preview"></div>`;
     },
+    passkey:()=>'<p>Confirm your account password, then follow your device’s passkey prompt.</p>'+
+      input('Account password','password','','password','required autocomplete="current-password"'),
+    passkeyRemove:()=>'<p>Remove fingerprint unlock for the passkey saved in this browser? You can still unlock with your app PIN.</p>',
     pin:()=>input('Account password','password','','password','required autocomplete="current-password"')+
       input('New six-digit PIN','pin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')+
       input('Confirm PIN','confirmPin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')+
@@ -1495,6 +1549,7 @@ function open(kind,id,prefill={}){
   dialog.classList.toggle('transaction-editor',kind==='transactions');
   dialog.classList.toggle('habit-editor',kind==='habits');
   $('fields').innerHTML=html[kind]();
+  editor.querySelector('[type=submit]').textContent=kind==='passkey'?'Continue':kind==='passkeyRemove'?'Remove passkey':'Save';
   if(kind==='transactions'){
     const type=editor.elements.type;
     let categoryType;
@@ -1632,6 +1687,33 @@ editor.onsubmit=async e=>{
   const {kind,old,goal,receipt}=editing;
   const amount=k=>Math.round(Number(v[k])*100);
   try{
+    if(kind==='passkey'||kind==='passkeyRemove'){
+      const generation=viewGeneration;
+      if(kind==='passkey'){
+        if(!await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()){
+          throw new Error('Set up a screen lock or fingerprint in your device settings first.');
+        }
+        const options=await api('POST',{id:passkeyId,password:v.password},'passkey-setup-options');
+        if(generation!==viewGeneration||!dialog.open)return;
+        let credential;
+        try{
+          credential=await navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON(options)});
+        }catch(error){
+          throw new Error(deviceVerificationError(error));
+        }
+        if(generation!==viewGeneration||!dialog.open)return;
+        const result=await api('POST',{response:credential.toJSON()},'passkey-setup-verify');
+        if(generation!==viewGeneration)return;
+        rememberPasskey(result.id);
+      }else{
+        await api('POST',{id:passkeyId},'passkey-remove');
+        if(generation!==viewGeneration)return;
+        rememberPasskey();
+      }
+      editor.reset();dialog.close();render();
+      toast(kind==='passkey'?'Fingerprint unlock is ready.':'Passkey removed from Steady Days.');
+      return;
+    }
     if(kind==='pin'){
       const removePin=form.has('removePin');
       if(!removePin&&v.pin!==v.confirmPin)throw new Error('The PINs do not match.');
@@ -1640,6 +1722,7 @@ editor.onsubmit=async e=>{
       if(generation!==viewGeneration)return;
       setUnlock(result.unlock);
       pinEnabled=!removePin;
+      rememberPasskey();
       editor.reset();dialog.close();render();
       toast(removePin?'App PIN turned off.':'App PIN saved.');
       return;
@@ -1647,7 +1730,7 @@ editor.onsubmit=async e=>{
     if(kind==='credentials'){
       if(v.password!==v.confirmPassword)throw new Error('The new passwords do not match.');
       await api('POST',{email:v.email,currentPassword:v.currentPassword,password:v.password},'credentials');
-      editor.reset();dialog.close();emailLogin=true;login();toast('Sign in with your Gmail address and new password.');return;
+      rememberPasskey();editor.reset();dialog.close();emailLogin=true;login();toast('Sign in with your Gmail address and new password.');return;
     }
     if(kind==='purge'){
       await api('DELETE',{password:v.password});

@@ -37,6 +37,8 @@ On each device, open **Habits → Enable notifications**, allow browser notifica
 
 Apply `migrations/0004_workspace_pin.sql` before deploying the PIN feature. Enable a six-digit PIN from **Settings → Security**. Once enabled, the workspace asks for the PIN after reopening the app on any signed-in device. Use **Forgot PIN?** with the account password to turn it off if needed. The PIN does not extend the existing sign-in session.
 
+With the PIN enabled, use **Settings → Security → Set up fingerprint** to register a passkey for this browser. The device chooses the verification method and may offer fingerprint, face recognition, or its screen lock. The PIN stays available. Changing the app PIN or account password requires setting up the passkey again. Passkey setup provisions its own D1 tables on first use.
+
 Download the complete money workbook from **Settings → Reports & backups** or export the filtered transaction view from **Money → Transactions**.
 
 ### Maldives sea tides

@@ -1,5 +1,6 @@
 import { validate } from '../../public/ledger.js';
 import { pushSettings } from '../../push.js';
+import { workspacePasskeys } from './passkeys.js';
 
 const json = (body, status = 200, headers = {}) => Response.json(body, {
   status, headers: { 'Cache-Control': 'no-store', ...headers }
@@ -96,6 +97,28 @@ export async function onRequest({ request, env }) {
     ]);
     return json({unlock:await pinToken(OWNER_PASSPHRASE,key,salt,Date.now()+8*3600000)});
   }
+  const passkeyAction = ['passkey-setup-options','passkey-setup-verify','passkey-unlock-options','passkey-unlock-verify','passkey-remove'].includes(action);
+  const runPasskeys = async () => {
+    if(request.method !== 'POST')return json({error:'Unsupported method.'},405);
+    if(!pin)return json({error:'Set up an app PIN first.'},404);
+    const confirmPassword = async password => {
+      const bucket = Math.floor(Date.now()/600000);
+      const limit = await DB.prepare(`INSERT INTO login_limits VALUES ('passkey-setup', ?, 1)
+        ON CONFLICT(client) DO UPDATE SET attempts=CASE WHEN bucket=excluded.bucket THEN attempts+1 ELSE 1 END, bucket=excluded.bucket
+        RETURNING attempts`).bind(bucket).first();
+      if(limit.attempts>8)return json({error:'Too many attempts. Try again in ten minutes.'},429);
+      if(!await matchesPassword(password))return json({error:'Incorrect account password.'},403);
+    };
+    const issueUnlock = () => pinToken(OWNER_PASSPHRASE,key,pin.salt,Date.now()+8*3600000);
+    try{
+      return await workspacePasskeys({ action, url, DB, input:await readJSON(request,32768),
+        session:key, pinSalt:pin.salt, ownerSalt:owner?.salt || '', confirmPassword, issueUnlock, json });
+    }catch(error){
+      console.error('Passkey request could not complete:',action,error.name);
+      return json({error:'Device unlock is unavailable. You can use your app PIN.'},503);
+    }
+  };
+  if(passkeyAction&&action.startsWith('passkey-unlock-'))return runPasskeys();
   if(pin){
     const unlock=request.headers.get('X-Workspace-Unlock')||'';
     const expires=Number(unlock.match(/^(\d{13})\.[a-f0-9]{64}$/)?.[1]);
@@ -103,6 +126,7 @@ export async function onRequest({ request, env }) {
       return json({error:'Unlock Steady Days to continue.'},423);
     }
   }
+  if(passkeyAction)return runPasskeys();
   if(action?.startsWith('push-')){
     try{return await pushSettings(request,DB);}
     catch{console.error('Notification request failed:',action);return json({error:'The notification service could not complete the request. Try again shortly.'},502);}
