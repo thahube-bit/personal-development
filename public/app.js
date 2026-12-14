@@ -143,7 +143,6 @@ function setUnlock(token=''){
 }
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
-const visible = (n,currency) => data.hidden ? '••••' : money(n,currency);
 const zikr=createZikrView({getWorkspace:()=>data,saveWorkspace:saveZikrWorkspace,
   canSave:()=>!saving,getDay:()=>currentDay,getToday:dateKey,escape:esc});
 const todayLabel = () => new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeZone:'Indian/Maldives'}).format(new Date());
@@ -159,7 +158,7 @@ const titleFor = id => data.accounts.find(a=>a.id===id)?.title || '';
 const accountCurrency = id => currencyOf(data.accounts.find(a=>a.id===id));
 const byCurrency = currency => data.transactions.filter(t=>accountCurrency(t.account)===currency);
 const totals = (month,currency) => monthly(byCurrency(currency),month);
-const statsTiles = (m,currency,hide=false) => `<div class="grid stats">${[['Income',m.income,'income','↑'],['Expenses',m.expense,'expense','↓'],['Net cash flow',m.income-m.expense,'net','≈']].map(([label,amount,tone,symbol])=>`<article class="tile stat-card stat-${tone}"><div class="stat-label"><span aria-hidden="true">${symbol}</span><small>${label}</small></div><p class="amount">${hide?visible(amount,currency):money(amount,currency)}</p></article>`).join('')}</div>`;
+const statsTiles = (m,currency) => `<div class="grid stats">${[['Income',m.income,'income','↑'],['Expenses',m.expense,'expense','↓'],['Net cash flow',m.income-m.expense,'net','≈']].map(([label,amount,tone,symbol])=>`<article class="tile stat-card stat-${tone}"><div class="stat-label"><span aria-hidden="true">${symbol}</span><small>${label}</small></div><p class="amount">${money(amount,currency)}</p></article>`).join('')}</div>`;
 function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
 async function api(method='GET',payload,action=''){
   const headers={};
@@ -554,14 +553,11 @@ function renderHabits(){
   </div>`;
   refreshPushPanel();
 }
-function goalRow(g){
-  return row(g.title,`${g.progress}% · ${g.category}${g.due?' · '+g.due:''}${g.next?' · '+g.next:''}${g.archived?' · Archived':''}`,edit('goals',g.id));
-}
-function savingsRows(hide=false){
+function savingsRows(){
   return data.savings.map(s=>{
     const saved=savedFor(s.id,data.transactions), currency=currencyOf(s);
     const percent=Math.round(saved/s.amount*100);
-    const format = amount => hide?visible(amount,currency):money(amount,currency);
+    const format = amount => money(amount,currency);
     const plan=savingsPlan(s,saved,currentDay);
     let guidance;
     switch(plan.status){
@@ -571,12 +567,12 @@ function savingsRows(hide=false){
       case 'due': guidance=`Due this month · ${format(plan.remaining)} remaining`;break;
       case 'monthly': guidance=`<strong>${format(plan.amount)}</strong> per month <small>${plan.months} monthly deposits starting this month</small>`;break;
     }
-    const deposits=hide?[]:data.transactions.filter(t=>t.goal===s.id&&t.direction==='contribution'&&t.date<=currentDay);
+    const deposits=data.transactions.filter(t=>t.goal===s.id&&t.direction==='contribution'&&t.date<=currentDay);
     const latest=deposits.reduce((last,t)=>!last||t.date>=last.date?t:last,null);
-    const deposit=hide?'':button('Record deposit',`deposit:${s.id}`,'primary');
+    const deposit=button('Record deposit',`deposit:${s.id}`,'primary');
     return row(s.title,`${format(saved)} saved of ${format(s.amount)} · ${percent}%${s.due?' · '+s.due:''}`,edit('savings',s.id))+
       meter(percent)+`<p class="savings-plan">${guidance}</p>`+
-      (hide?'':`<div class="savings-deposit"><small>${latest?`Last deposit · ${format(latest.amount)} · ${esc(latest.date)}`:''}</small>${deposit}</div>`);
+      `<div class="savings-deposit"><small>${latest?`Last deposit · ${format(latest.amount)} · ${esc(latest.date)}`:''}</small>${deposit}</div>`;
   }).join('')||blank('No savings goals yet.');
 }
 function englishPlan(){
@@ -949,6 +945,34 @@ function renderCountdowns(){
   </div>`;
 }
 
+let dashboardAlertMinute='';
+function updateDashboardAlerts(time=habitClock()){
+  const trigger=$('dashboard-alerts');
+  if(!trigger)return;
+  const month=currentDay.slice(0,7);
+  const reports=new Map(currencies.map(c=>[c,totals(month,c)]));
+  const budgets=data.budgets.filter(b=>b.month===month).flatMap(b=>{
+    const currency=currencyOf(b);
+    const spent=reports.get(currency).categories.get(b.category)||0;
+    if(spent<b.amount*.8)return [];
+    const state=spent>b.amount?'Over budget':spent===b.amount?'Budget limit reached':'Near budget limit';
+    return [row(b.category+' · '+currency,state,button('View budget','dashboard-budget:'+currency))];
+  });
+  const reminders=data.habits.filter(h=>h.reminder===true&&h.time&&h.time<=time&&scheduled(h,currentDay)&&!h.logs.includes(currentDay))
+    .sort((a,b)=>a.time.localeCompare(b.time))
+    .map(h=>row(h.title,`Scheduled for ${h.time} · Maldives time`,button('Open habits','dashboard-habits')));
+  const count=budgets.length+reminders.length;
+  trigger.setAttribute('aria-label',count?`Notifications, ${count} active`:'Notifications');
+  const badge=$('dashboard-alert-count');
+  badge.hidden=!count;
+  badge.textContent=count;
+  $('dashboard-alert-list').innerHTML=count
+    ? (budgets.length?`<section><h3>Budget alerts</h3>${budgets.join('')}</section>`:'')+
+      (reminders.length?`<section><h3>Habit reminders</h3>${reminders.join('')}</section>`:'')
+    : '<p class="muted">No active alerts or reminders.</p>';
+  dashboardAlertMinute=time;
+}
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -958,7 +982,10 @@ function render(){
   menuButton.hidden=false;
   main.dataset.page=page;
   const headerActions={
-    dashboard:button('+ Add transaction','edit:transactions','primary'),
+    dashboard:`<button id="dashboard-alerts" class="secondary dashboard-alerts" type="button" data-action="dashboard-alerts"
+      aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
+      <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span>
+    </button>`,
     goals:button('+ Add goal','edit:goals','primary'),
     countdowns:button('+ Add event','edit:countdowns','primary'),
     journal:button('+ Add entry','edit:journal','primary'),
@@ -969,15 +996,10 @@ function render(){
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
   main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
   if(page==='dashboard'){
-    const q=dailyQuote(currentDay), month=currentDay.slice(0,7);
+    const q=dailyQuote(currentDay);
     const english=englishPlan();
-    const reports=new Map(currencies.map(c=>[c,totals(month,c)]));
     const due=data.habits.filter(h=>scheduled(h,currentDay));
     const completed=due.filter(h=>h.logs.includes(currentDay)).length;
-    const activeGoals=data.goals.filter(g=>!g.archived&&g.progress<100);
-    const spending=b=>reports.get(currencyOf(b)).categories.get(b.category)||0;
-    const alerts=data.budgets.filter(b=>b.month===month&&spending(b)>=b.amount*.8);
-    const metrics=currencies.filter(c=>c==='MVR'||data.accounts.some(a=>currencyOf(a)===c));
     main.innerHTML+=`<div class="dashboard-top">
       <section class="quote">
         <div class="quote-copy">
@@ -997,19 +1019,17 @@ function render(){
     </div>
     <section class="tile english-dashboard" aria-labelledby="english-dashboard-title">
       <span class="english-mark" aria-hidden="true">Aa</span>
-      <div><h2 id="english-dashboard-title">English Practice</h2><p class="muted">${english.finished===lessonDays?'90-day course complete':'10-minute daily challenge'}</p></div>
+      <div><h2 id="english-dashboard-title">English Practice</h2><p class="muted">${english.finished} of ${lessonDays} daily lessons complete</p></div>
       <a class="primary english-link" href="#english">${english.ready?'Practise':'Open practice'} <span aria-hidden="true">→</span></a>
+      <progress value="${english.finished}" max="${lessonDays}" aria-label="English lessons completed"></progress>
     </section>
-    <section class="overview-money" aria-labelledby="overview-money-title">
-      <div class="section-head"><h2 id="overview-money-title">Money this month</h2><a class="text-link" href="#money">View money <span aria-hidden="true">→</span></a></div>
-      ${metrics.map(c=>`<div class="overview-currency">${metrics.length>1?`<h3>${c}</h3>`:''}${statsTiles(reports.get(c),c,true)}</div>`).join('')}
-    </section>
-    <div class="grid overview-grid">
-      ${section('Habit check-ins',add('habits'),due.map(h=>habitRow(h)).join('')||blank('No habits scheduled today.'))}
-      ${section('Goals in progress','<a class="text-link" href="#goals">View goals →</a>',activeGoals.slice(0,3).map(goalRow).join('')||blank('No active goals yet.'))}
-      ${section('Savings goals',add('savings'),savingsRows(true))}
-      ${section('Budget alerts',null,alerts.map(b=>row(b.category+' · '+currencyOf(b),(spending(b)>b.amount?'Over budget':'At or near limit'))).join('')||blank('No budget alerts this month.'))}
-    </div>`;
+    <dialog id="dashboard-alert-dialog" aria-labelledby="dashboard-alert-title">
+      <header><h2 id="dashboard-alert-title">Notifications</h2>
+        <button class="secondary" type="button" data-action="dashboard-alert-close" aria-label="Close notifications" autofocus>×</button>
+      </header>
+      <div id="dashboard-alert-list"></div>
+    </dialog>`;
+    updateDashboardAlerts();
   }
   if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
     <header class="section-head"><div><small>${esc(g.category)}${g.archived?' · Archived':''}</small><h2>${esc(g.title)}</h2></div>${edit('goals',g.id)}</header>
@@ -1050,7 +1070,6 @@ function render(){
     ${section('Reports & backups',null,`
       ${row('Money report','Transactions, account balances, savings goals and budgets.',button('Download Excel','excel','primary'))}
       ${row('Workspace backup','Download all your workspace data as a JSON file.',button('Export JSON','json'))}`)}
-    ${section('Preferences',null,row('Dashboard amounts',data.hidden?'Hidden':'Visible',button(data.hidden?'Show amounts':'Hide amounts','privacy')))}
     ${section('Delete data',null,row('Delete all records','Requires your account password.',button('Delete records','purge','danger')))}
   </div>`;
 }
@@ -2003,6 +2022,23 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='dashboard-alerts'){
+      updateDashboardAlerts();
+      $('dashboard-alert-dialog').showModal();
+    }
+    if(cmd==='dashboard-alert-close')$('dashboard-alert-dialog').close();
+    if(cmd==='dashboard-budget'&&currencies.includes(kind)){
+      $('dashboard-alert-dialog').close();
+      filter.currency=kind;
+      filter.month=currentDay.slice(0,7);
+      filter.account='';
+      selectMoneyView('planning');
+    }
+    if(cmd==='dashboard-habits'){
+      $('dashboard-alert-dialog').close();
+      habitView='today';
+      location.hash='habits';
+    }
     if(cmd==='account-history'){
       const previous=accountHistoryId;
       accountHistoryId=kind?decodeURIComponent(kind):'';
@@ -2092,7 +2128,6 @@ main.addEventListener('click',async e=>{
       main.querySelectorAll('[data-action^="theme:"]').forEach(control=>
         control.setAttribute('aria-pressed',String(control.dataset.action===action)));
     }
-    if(cmd==='privacy')await modify(next=>{next.hidden=!next.hidden;});
     if(cmd==='pin-lock')lockWorkspace();
     if(cmd==='excel')download('steady-days-money-report-'+currentDay+'.xlsx',financeReport(data));
     if(cmd==='transaction-excel'){
@@ -2117,6 +2152,9 @@ function refreshDay(){
   if(day!==currentDay){
     if(filter.month===currentDay.slice(0,7))filter.month=day.slice(0,7);
     currentDay=day;render();
+  }else if(data&&route()==='dashboard'){
+    const time=habitClock();
+    if(time!==dashboardAlertMinute)updateDashboardAlerts(time);
   }
 }
 window.addEventListener('hashchange',()=>{
