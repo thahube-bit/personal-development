@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=8a68c3704024';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=42f4228fcb8e';
 import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=0f0590f52b08';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -204,6 +204,7 @@ function hidePrivateWorkspace(){
   englishTurn=null;
   englishReview=null;
   byHeartId='';
+  accountHistoryId='';
   delete main.dataset.page;
   $('status').textContent='';
 }
@@ -1080,6 +1081,7 @@ const moneySectionButtons = (mobile=false) => Object.entries(moneyViews).map(([k
 function selectMoneyView(view){
   if(!data||!Object.hasOwn(moneyViews,view))return;
   moneyView=view;
+  accountHistoryId='';
   if(route()!=='money'){
     location.hash='money';
     return;
@@ -1113,7 +1115,7 @@ const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'n
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
 const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
 let moneyView='overview', reportType='expense', flowRange='month', moneyQuestion='';
-let activityRange=null;
+let activityRange=null, accountHistoryId='';
 let reportPeriod='month', reportAnchor='', customReportRange=null;
 const dateRangeLabel = ({from,to}) => activityDateFormat.formatRange(new Date(from),new Date(to));
 const datesInRange = ({from,to},date) => date>=from&&date<=to;
@@ -1159,17 +1161,23 @@ function activityDatePicker(){
   </details>`;
 }
 
-function transactionGroups(){
-  const grouped=Map.groupBy(activityTransactions(),t=>t.date);
+function transactionGroups(transactions=activityTransactions(),account){
+  const grouped=Map.groupBy(transactions,t=>t.date);
+  const c=account?currencyOf(account):filter.currency;
   return [...grouped].map(([day,items])=>{
-    const m=monthly(items,day), c=filter.currency;
-    return `<section class="ledger-day"><div class="ledger-day-head"><h3>${activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
-      <span class="credit">+${money(m.income,c)}</span><span class="debit">−${money(m.expense,c)}</span></div>
-      ${items.map(t=>`<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
-        <span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
-        <span class="${t.type==='income'?'credit':t.type==='expense'?'debit':'muted'}">${t.type==='income'?'+':t.type==='expense'?'−':''}${money(t.amount,c)}</span>
-      </button>`).join('')}</section>`;
-  }).join('')||blank('No transactions for this selection.');
+    const m=account?null:monthly(items,day);
+    return `<section class="ledger-day"><div class="ledger-day-head"><h3>${account||activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
+      ${m?`<span class="credit">+${money(m.income,c)}</span><span class="debit">−${money(m.expense,c)}</span>`:''}</div>
+      ${items.map(t=>{
+        const movement=account?accountMovement(account.id,t):t.type==='income'?t.amount:t.type==='expense'?-t.amount:0;
+        const sign=movement>0?'+':movement<0?'−':'';
+        const tone=movement>0?'credit':movement<0?'debit':'muted';
+        return `<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
+          <span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
+          <span class="${tone}">${sign}${money(t.amount,c)}</span>
+        </button>`;
+      }).join('')}</section>`;
+  }).join('')||blank(account?'No transactions recorded for this account.':'No transactions for this selection.');
 }
 function moneyOverview(body,c){
   const list=byCurrency(c);
@@ -1265,8 +1273,61 @@ function renderMoneySettings(){
   }
 }
 
+function renderAccounts(){
+  const account=data.accounts.find(a=>a.id===accountHistoryId);
+  if(account){
+    const transactions=data.transactions.filter(t=>accountMovement(account.id,t)!==0)
+      .sort((a,b)=>b.date.localeCompare(a.date));
+    main.innerHTML+=`<section class="tile">
+      <div class="section-head"><div>
+        <h2 id="account-history-title" tabindex="-1">${esc(account.title)}</h2>
+        <small>All-time transactions · ${currencyOf(account)}</small>
+      </div>${button('Back to accounts','account-history')}</div>
+      ${transactionGroups(transactions,account)}
+    </section>`;
+    return;
+  }
+
+  main.innerHTML+=`<div class="section-head">
+    <h2 id="accounts-title" tabindex="-1">Accounts</h2>${add('accounts')}
+  </div>
+  <div class="grid accounts-currencies">
+    ${currencies.map(c=>{
+      const accounts=data.accounts.filter(a=>currencyOf(a)===c).map(a=>{
+        let moneyIn=0, moneyOut=0;
+        for(const t of data.transactions){
+          const movement=accountMovement(a.id,t);
+          moneyIn+=Math.max(0,movement);
+          moneyOut+=Math.max(0,-movement);
+        }
+        return {account:a,moneyIn,moneyOut,balance:a.opening+moneyIn-moneyOut};
+      });
+      const total=accounts.reduce((sum,{balance})=>sum+balance,0);
+      return `<section class="tile accounts-currency" aria-labelledby="accounts-${c}">
+        <div class="money-balance">
+          <small>Total account balance</small>
+          <h2 id="accounts-${c}">${money(total,c)}</h2>
+        </div>
+        ${accounts.length?`<h3 class="accounts-period">All-time activity</h3>
+          <ul class="accounts-list">${accounts.map(({account:a,balance,moneyIn,moneyOut})=>`<li class="account-row">
+            <button class="account-details" type="button" data-action="account-history:${esc(encodeURIComponent(a.id))}">
+              <strong>${esc(a.title)} <span class="account-arrow" aria-hidden="true">›</span></strong>
+              <small>${money(balance,c)} · ${esc(a.kind)}${a.archived?' · Archived':''}</small>
+              <span class="account-flows">
+                <span><small>Money in</small><b>${money(moneyIn,c)}</b></span>
+                <span><small>Money out</small><b>${money(moneyOut,c)}</b></span>
+              </span>
+            </button>
+            ${edit('accounts',a.id)}
+          </li>`).join('')}</ul>`:blank('No accounts in '+c+'.')}
+      </section>`;
+    }).join('')}
+  </div>`;
+}
+
 function renderMoney(){
   if(moneyView==='settings'){renderMoneySettings();return;}
+  if(moneyView==='accounts'){renderAccounts();return;}
   const c=filter.currency, m=totals(filter.month,c);
   const currencyPicker=`<label class="currency-control"><span>Currency</span><select id="report-currency">${options(currencies,c)}</select></label>`;
   main.innerHTML+=`<div class="money-workspace">
@@ -1314,12 +1375,6 @@ function renderMoney(){
     const update=()=>{$('transactions').innerHTML=transactionGroups();};
     for(const [id,key] of [['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
     update();
-  }
-  if(moneyView==='accounts'){
-    const accounts=data.accounts.filter(a=>currencyOf(a)===c);
-    const balances=accounts.map(a=>[a,accountsBalance(a,data.transactions)]);
-    body.innerHTML=`<div class="money-balance"><small>Total account balance · ${c}</small><h2>${money(balances.reduce((sum,[,amount])=>sum+amount,0),c)}</h2></div>`+
-      section('Accounts',add('accounts'),balances.map(([a,n])=>row(a.title,`${money(n,c)} · ${a.kind}${a.archived?' · Archived':''}`,edit('accounts',a.id))).join('')||blank('No accounts in this currency.'));
   }
   if(moneyView==='planning'){
     const budgets=data.budgets.filter(b=>b.month===filter.month&&currencyOf(b)===c);
@@ -1926,6 +1981,15 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='account-history'){
+      const previous=accountHistoryId;
+      accountHistoryId=kind?decodeURIComponent(kind):'';
+      render();
+      const target=accountHistoryId?$('account-history-title'):
+        main.querySelector(`[data-action="account-history:${CSS.escape(encodeURIComponent(previous))}"]`);
+      (target||$('accounts-title'))?.focus();
+      if(accountHistoryId)window.scrollTo(0,0);
+    }
     if(cmd==='english-section'){
       englishSection=kind;
       byHeartId='';
@@ -2037,6 +2101,7 @@ window.addEventListener('hashchange',()=>{
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
   if(route()!=='english')byHeartId='';
+  if(route()!=='money')accountHistoryId='';
   render();
   if(data && mobileLayout.matches){
     window.scrollTo(0,0);

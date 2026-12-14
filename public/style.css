@@ -282,6 +282,23 @@ main:focus{outline:none}
 #money-content{display:grid;gap:12px}
 #money-content>.grid{margin-top:0}
 #money-content .ledger-panel{margin-top:0}
+.accounts-currencies{align-items:start;margin-top:0}
+.accounts-currency .money-balance{margin:0 0 12px}
+.accounts-currency .money-balance h2{font-size:clamp(1.25rem,5.5vw,2rem);overflow-wrap:anywhere}
+.accounts-period{font-size:.83rem;color:var(--muted);margin-bottom:8px}
+.accounts-list{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.account-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+.account-row>.secondary{min-height:44px}
+.account-details{
+  display:grid;gap:5px;text-align:left;padding:10px 12px;min-width:0;overflow-wrap:anywhere;
+  border:1px solid var(--line);border-radius:10px;background:var(--paper);
+}
+.account-details:hover{background:var(--wash)}
+.account-details>strong{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.account-arrow{color:var(--action)}
+.account-flows{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px}
+.account-flows>span{display:grid;gap:2px;min-width:0;font-size:.82rem}
+
 .money-feature{border:1px solid #dadada;background:linear-gradient(155deg,#fdfdfd,#f1f1f1);border-radius:18px;padding:clamp(14px,3vw,25px)}
 .money-feature .eyebrow{color:#5d5d5d}
 .money-feature h2{font-size:clamp(1.6rem,5vw,2.7rem);font-variant-numeric:tabular-nums;letter-spacing:-.055em;margin-top:4px}

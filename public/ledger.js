@@ -7,7 +7,12 @@ export const habitClock = date => maldivesClock.format(date);
 export const empty = () => ({goals:[], habits:[], journal:[], accounts:[], transactions:[], budgets:[], savings:[], hidden:false});
 export const currencies = ['MVR', 'USD'];
 export const currencyOf = record => record?.currency ?? 'MVR';
-export const accountsBalance = (account, transactions) => transactions.reduce((sum, t) => sum + (t.account === account.id ? (t.type === 'income' ? t.amount : -t.amount) : 0) + (t.type === 'transfer' && t.destination === account.id ? t.amount : 0), account.opening);
+export function accountMovement(id, transaction){
+  const source = transaction.account === id ? (transaction.type === 'income' ? transaction.amount : -transaction.amount) : 0;
+  const incomingTransfer = transaction.type === 'transfer' && transaction.destination === id ? transaction.amount : 0;
+  return source + incomingTransfer;
+}
+export const accountsBalance = (account, transactions) => transactions.reduce((sum, t) => sum + accountMovement(account.id,t), account.opening);
 export const accountKinds=['Cash','Bank','Savings','Investment'];
 export const transactionParts = t => t.split?.length?t.split:[{category:t.category,amount:t.amount}];
 const defaultMoneyCategories = {
