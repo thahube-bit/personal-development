@@ -1203,6 +1203,14 @@ function renderOverview(){
   const bar=(value,max,tone)=>`<progress class="tone-${tone}" value="${Math.min(value,max||1)}" max="${max||1}" aria-hidden="true"></progress>`;
   main.innerHTML=`<div class="dashboard-content overview">
     ${canvasHeader('dashboard','Overview',alertsButton())}
+    <section class="quote ov-quote">
+      <div class="quote-copy">
+        <p class="eyebrow">Daily Islamic reflection</p>
+        <blockquote>${esc(q.text)}</blockquote>
+        <p class="quote-reflection">${esc(q.reflection)}</p>
+        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
     <section class="ov-hero" aria-label="Today">
       <div class="ov-hero-copy"><p>${todayLabel()}</p><h2>Good ${period}, Ibrahim</h2>
         <p>${due.length?(left?`${left} habit${left===1?'':'s'} left for a perfect day.`:'All habits done. A perfect day!'):'No habits scheduled today.'}</p></div>
@@ -1215,14 +1223,6 @@ function renderOverview(){
       <a class="ov-stat" href="#money"><small>Spent today</small><strong>${money(spent,'MVR').replace('MVR','').trim()}<span> MVR</span></strong><em class="tone-${budget&&monthSpent>budget?'pink':'mint'}">${esc(budgetNote)}</em></a>
     </div>
     <section class="up-next" aria-labelledby="up-next-title"><h2 id="up-next-title">Up next</h2>${overviewUpNext(due)}</section>
-    <section class="quote ov-quote">
-      <div class="quote-copy">
-        <p class="eyebrow">Daily Islamic reflection</p>
-        <blockquote>${esc(q.text)}</blockquote>
-        <p class="quote-reflection">${esc(q.reflection)}</p>
-        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
-      </div>
-    </section>
     <button type="button" class="ov-cta" data-action="edit:journal">Write tonight’s journal <span aria-hidden="true">→</span></button>
   </div>
   ${workspaceAlerts()}`;
