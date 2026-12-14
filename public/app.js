@@ -1,5 +1,5 @@
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=42f4228fcb8e';
-import { monthOffset, cashTimeline, investmentHistory, moneyChart, receiptPhoto } from './money-viz.js?v=0f0590f52b08';
+import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
@@ -160,7 +160,7 @@ const titleFor = id => data.accounts.find(a=>a.id===id)?.title || '';
 const accountCurrency = id => currencyOf(data.accounts.find(a=>a.id===id));
 const byCurrency = currency => data.transactions.filter(t=>accountCurrency(t.account)===currency);
 const totals = (month,currency) => monthly(byCurrency(currency),month);
-const statsTiles = (m,currency) => `<div class="grid stats">${[['Income',m.income,'income','↑'],['Expenses',m.expense,'expense','↓'],['Net cash flow',m.income-m.expense,'net','≈']].map(([label,amount,tone,symbol])=>`<article class="tile stat-card stat-${tone}"><div class="stat-label"><span aria-hidden="true">${symbol}</span><small>${label}</small></div><p class="amount">${money(amount,currency)}</p></article>`).join('')}</div>`;
+const statsTiles = (m,currency) => `<div class="grid stats money-metrics-pair">${[['Income',m.income,'income','↑'],['Expenses',m.expense,'expense','↓']].map(([label,amount,tone,symbol])=>`<article class="tile stat-card stat-${tone}"><div class="stat-label"><span aria-hidden="true">${symbol}</span><small>${label}</small></div><p class="amount">${money(amount,currency)}</p></article>`).join('')}</div>`;
 function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
 async function api(method='GET',payload,action=''){
   const headers={};
@@ -206,6 +206,8 @@ function hidePrivateWorkspace(){
   englishReview=null;
   byHeartId='';
   accountHistoryId='';
+  activitySearch='';
+  activityFiltersOpen=false;
   delete main.dataset.page;
   $('status').textContent='';
 }
@@ -988,6 +990,25 @@ function dashboardProgress({id,icon,title,description,href,action,label,complete
   </section>`;
 }
 
+const workspaceBar = () => `<header class="dashboard-bar">
+        <button id="dashboard-menu" class="secondary dashboard-menu" type="button" data-action="dashboard-menu"
+          aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">
+          <span class="nav-icon icon-menu" aria-hidden="true"></span>
+        </button>
+        <div class="dashboard-brand"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="42" height="42"><span>Steady Days</span></div>
+        <button id="dashboard-alerts" class="secondary dashboard-alerts" type="button" data-action="dashboard-alerts"
+          aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
+          <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span>
+        </button>
+      </header>`;
+
+const workspaceAlerts = () => `<dialog id="dashboard-alert-dialog" aria-labelledby="dashboard-alert-title">
+      <header><h2 id="dashboard-alert-title">Notifications</h2>
+        <button class="secondary" type="button" data-action="dashboard-alert-close" aria-label="Close notifications" autofocus>×</button>
+      </header>
+      <div id="dashboard-alert-list"></div>
+    </dialog>`;
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -1014,17 +1035,7 @@ function render(){
     const hour=Number(habitClock().slice(0,2));
     const period=hour<12?'morning':hour<18?'afternoon':'evening';
     main.innerHTML=`<div class="dashboard-content">
-      <header class="dashboard-bar">
-        <button id="dashboard-menu" class="secondary dashboard-menu" type="button" data-action="dashboard-menu"
-          aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">
-          <span class="nav-icon icon-menu" aria-hidden="true"></span>
-        </button>
-        <div class="dashboard-brand"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="42" height="42"><span>Steady Days</span></div>
-        <button id="dashboard-alerts" class="secondary dashboard-alerts" type="button" data-action="dashboard-alerts"
-          aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
-          <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span>
-        </button>
-      </header>
+      ${workspaceBar()}
       <div class="dashboard-greeting">
         <p class="eyebrow">${todayLabel()}</p>
         <h1>Good ${period}, Ibrahim <span class="dashboard-greeting-icon is-${period}" aria-hidden="true"></span></h1>
@@ -1047,12 +1058,7 @@ function render(){
           label:english.ready?`Continue lesson ${english.finished+1}`:'Open practice',complete:english.finished,total:lessonDays})}
       </div>
     </div>
-    <dialog id="dashboard-alert-dialog" aria-labelledby="dashboard-alert-title">
-      <header><h2 id="dashboard-alert-title">Notifications</h2>
-        <button class="secondary" type="button" data-action="dashboard-alert-close" aria-label="Close notifications" autofocus>×</button>
-      </header>
-      <div id="dashboard-alert-list"></div>
-    </dialog>`;
+    ${workspaceAlerts()}`;
     updateDashboardAlerts();
   }
   if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
@@ -1073,8 +1079,18 @@ function render(){
     `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
   ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
   if(page==='money'){
-    main.insertAdjacentHTML('beforeend',`<div class="segmented module-tabs money-tabs" role="group" aria-label="Money sections">${moneySectionButtons(true)}</div>`);
+    main.insertAdjacentHTML('afterbegin',workspaceBar());
+    main.insertAdjacentHTML('beforeend',`
+      <div class="segmented module-tabs money-tabs" role="group" aria-label="Money sections">${moneySectionButtons(true)}</div>
+      <dialog id="money-more-dialog" aria-labelledby="money-more-title">
+        <header><h2 id="money-more-title">More money tools</h2>
+          <button type="button" class="secondary" data-action="money-more-close" aria-label="Close money tools">×</button>
+        </header>
+        <div class="money-more-links">${extraMoneyViews.map(key=>moneySectionButton(key,moneyViews[key],true)).join('')}</div>
+      </dialog>
+      ${workspaceAlerts()}`);
     renderMoney();
+    updateDashboardAlerts();
   }
   if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
@@ -1103,10 +1119,13 @@ function activityPeriod(){
     : date.startsWith(filter.month));
 }
 function activityTransactions(){
+  const query=activitySearch.trim().toLocaleLowerCase();
   return activityPeriod().filter(t=>
     (!filter.type||(filter.type==='recurring'?t.recurring:t.type===filter.type))
     &&(!filter.account||[t.account,t.destination].includes(filter.account))
     &&(!filter.category||transactionParts(t).some(p=>p.category===filter.category))
+    &&(!query||[t.merchant,t.note,t.tags,t.date,t.type,titleFor(t.account),titleFor(t.destination),
+      ...transactionParts(t).map(part=>part.category)].filter(Boolean).join(' ').toLocaleLowerCase().includes(query))
   ).sort((a,b)=>b.date.localeCompare(a.date));
 }
 const options = (items, selected) => items.map(item=>{
@@ -1118,8 +1137,16 @@ const moneyIcons = {
   overview:'dashboard', transactions:'journal', stats:'money-insights', accounts:'money',
   planning:'goals', investments:'money-investments', ask:'money-ask', settings:'settings'
 };
-const moneySectionButtons = (mobile=false) => Object.entries(moneyViews).map(([key,label])=>
-  `<button type="button" ${mobile?`data-action="money:${key}"`:`data-money-view="${key}"`} aria-pressed="${route()==='money'&&key===moneyView}"><span class="nav-icon icon-${moneyIcons[key]}" aria-hidden="true"></span><span>${mobile&&key==='planning'?'Planning':label}</span></button>`).join('');
+const extraMoneyViews=['planning','investments','ask','settings'];
+const moneySectionButton=(key,label,mobile,extra=false)=>
+  `<button type="button" ${mobile?`data-action="money:${key}"`:`data-money-view="${key}"`}
+    ${extra?'class="money-extra-tab"':''} aria-pressed="${route()==='money'&&key===moneyView}">
+    <span class="nav-icon icon-${moneyIcons[key]}" aria-hidden="true"></span><span>${label}</span>
+  </button>`;
+const moneySectionButtons = (mobile=false) =>
+  Object.entries(moneyViews).map(([key,label])=>moneySectionButton(key,mobile&&key==='planning'?'Planning':label,mobile,mobile&&extraMoneyViews.includes(key))).join('')+
+  (mobile?`<button type="button" class="money-more-tab" data-action="money-more" aria-haspopup="dialog" aria-controls="money-more-dialog"
+    aria-pressed="${extraMoneyViews.includes(moneyView)}"><span class="nav-icon icon-more" aria-hidden="true"></span><span>More</span></button>`:'');
 
 function selectMoneyView(view){
   if(!data||!Object.hasOwn(moneyViews,view))return;
@@ -1134,31 +1161,13 @@ function selectMoneyView(view){
   main.focus({preventScroll:true});
 }
 const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
-const reportColors = [
-  ['#1b633f','#ffffff'],
-  ['#ffdc61','#24221c'],
-  ['#503586','#ffffff'],
-  ['#fa9658','#24221c'],
-  ['#142d26','#ffffff'],
-  ['#9ec573','#24221c'],
-  ['#67c6e8','#24221c'],
-  ['#d8caef','#24221c'],
-];
-const graphiteReportColors = [
-  ['#303437','#ffffff'],
-  ['#d4d6d7','#202224'],
-  ['#595f63','#ffffff'],
-  ['#b2b5b7','#202224'],
-  ['#212427','#ffffff'],
-  ['#94999c','#202224'],
-  ['#80868a','#101214'],
-  ['#ebebec','#202224'],
-];
+const investmentRateLabel='Fixed rate · USD 1 = MVR 15.42';
+const reportPalette=['--action','--plum','--accent','--panel-end','--dark','--muted'];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
 const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
 let moneyView='overview', reportType='expense', flowRange='month', moneyQuestion='';
-let activityRange=null, accountHistoryId='';
+let activityRange=null, accountHistoryId='', activitySearch='', activityFiltersOpen=false;
 let reportPeriod='month', reportAnchor='', customReportRange=null;
 const dateRangeLabel = ({from,to}) => activityDateFormat.formatRange(new Date(from),new Date(to));
 const datesInRange = ({from,to},date) => date>=from&&date<=to;
@@ -1204,19 +1213,23 @@ function activityDatePicker(){
   </details>`;
 }
 
+const moneyGlyph=(icon,tone='')=>`<span class="money-glyph ${tone}" aria-hidden="true"><span class="nav-icon icon-${icon}"></span></span>`;
+function transactionGlyph(transaction){
+  return transaction.type==='transfer'?moneyGlyph('money'):
+    transaction.type==='income'?moneyGlyph('money-investments','income'):moneyGlyph('money','expense');
+}
 function transactionGroups(transactions=activityTransactions(),account){
   const grouped=Map.groupBy(transactions,t=>t.date);
   const c=account?currencyOf(account):filter.currency;
   return [...grouped].map(([day,items])=>{
-    const m=account?null:monthly(items,day);
     return `<section class="ledger-day"><div class="ledger-day-head"><h3>${account||activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
-      ${m?`<span class="credit">+${money(m.income,c)}</span><span class="debit">−${money(m.expense,c)}</span>`:''}</div>
+      </div>
       ${items.map(t=>{
         const movement=account?accountMovement(account.id,t):t.type==='income'?t.amount:t.type==='expense'?-t.amount:0;
         const sign=movement>0?'+':movement<0?'−':'';
         const tone=movement>0?'credit':movement<0?'debit':'muted';
         return `<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
-          <span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
+          ${transactionGlyph(t)}<span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
           <span class="${tone}">${sign}${money(t.amount,c)}</span>
         </button>`;
       }).join('')}</section>`;
@@ -1237,24 +1250,50 @@ function moneyOverview(body,c){
       ${[['week','Week'],['month','Month'],['year','Year']].map(([key,label])=>`<button data-action="money-range:${key}" aria-pressed="${flowRange===key}">${label}</button>`).join('')}
     </div></section>
     ${statsTiles(totals,c)}
-    <div class="grid">
-      ${section('Largest expenses',button('View insights','money:stats'),[...totals.categories].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([name,amount])=>row(name,money(amount,c))).join('')||blank('No expenses in this period.'))}
-      ${section('Recent activity',button('View activity','money:transactions'),[...range].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4).map(t=>row(t.merchant||t.note||t.category||'Transfer',`${dayName(t.date)} · ${money(t.amount,c)}`,edit('transactions',t.id))).join('')||blank('No transactions in this period.'))}
+    <div class="grid money-overview-cards">
+      ${section('Largest expenses',button('View insights','money:stats'),[...totals.categories].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([name,amount])=>
+        `<div class="money-list-row">${moneyGlyph('money','expense')}<span>${esc(name)}</span><strong>${money(amount,c)}</strong></div>`).join('')||blank('No expenses in this period.'))}
+      ${section('Recent activity',button('View activity','money:transactions'),[...range].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4).map(t=>
+        `<button type="button" class="money-list-row" data-action="edit:transactions:${esc(t.id)}">${transactionGlyph(t)}
+          <span><strong>${esc(t.merchant||t.note||t.category||'Transfer')}</strong><small>${dayName(t.date)} · ${money(t.amount,c)}</small></span>
+          <span class="account-arrow" aria-hidden="true">›</span>
+        </button>`).join('')||blank('No transactions in this period.'))}
     </div>`;
   moneyChart(body.querySelector('canvas'),points,flowRange==='year'?'bars':'line');
 }
-function renderInvestments(body,c){
-  const accounts=data.accounts.filter(a=>a.kind==='Investment'&&currencyOf(a)===c);
-  const history=investmentHistory(accounts,data.transactions,filter.month);
-  const selected=data.transactions.filter(t=>t.date<monthOffset(filter.month,1)+'-01');
-  const balances=accounts.map(a=>[a,a.opened&&a.opened>=monthOffset(filter.month,1)+'-01'?0:accountsBalance(a,selected)]);
-  body.innerHTML=`<section class="money-feature"><div class="section-head"><div><p class="eyebrow">Recorded portfolio balance</p>
-    <h2>${money(history.at(-1).value,c)}</h2></div>${button('Add investment account','investment:add','primary')}</div>
-    ${accounts.length?'<canvas width="760" height="204" role="img" aria-label="Recorded investment balance over 12 months"></canvas>':blank('Add an investment account to track its recorded balance.')}
-    ${accounts.length?`<div class="money-chart-label"><span>${monthName(history[0].label)}</span><span>${monthName(filter.month)}</span></div>`:''}
-    </section>
-    ${section('Investment accounts',null,balances.map(([a,balance])=>row(a.title,`${money(balance,c)}${a.archived?' · Archived':''}`,edit('accounts',a.id))).join('')||'')}`;
-  if(accounts.length)moneyChart(body.querySelector('canvas'),history);
+function renderInvestments(body){
+  const accounts=data.accounts.filter(a=>a.kind==='Investment');
+  const histories=currencies.map(c=>investmentHistory(accounts.filter(a=>currencyOf(a)===c),data.transactions,filter.month));
+  const [mvr,usd]=histories.map(series=>series.at(-1).value);
+  const converted=usdToMvr(usd), total=mvr+converted;
+  const combined=histories[0].map(({label,value},index)=>({label,value:value+usdToMvr(histories[1][index].value)}));
+  const share=total>0&&mvr>=0&&usd>=0?Math.round(100*converted/total):null;
+  const end=monthOffset(filter.month,1)+'-01';
+  const transactions=data.transactions.filter(t=>t.date<end);
+  body.innerHTML=`<section class="money-feature portfolio-card">
+    <p class="eyebrow">Combined portfolio</p><h2>${money(total,'MVR')}</h2>
+    <p>${investmentRateLabel}</p>
+    ${share!==null?`<div class="portfolio-allocation">
+      <p class="eyebrow">Allocation</p>
+      <div class="portfolio-bar" style="--usd-share:${share}%" aria-hidden="true"></div>
+      <div class="portfolio-legend"><span>${share}% USD</span><span>${100-share}% MVR</span></div>
+    </div>`:''}
+  </section>
+  ${section('Investment accounts',null,accounts.map(a=>{
+    const amount=a.opened&&a.opened>=end?0:accountsBalance(a,transactions);
+    return `<div class="account-row">
+      <button class="money-list-row" type="button" data-action="account-history:${esc(encodeURIComponent(a.id))}">
+        ${moneyGlyph('money-investments')}<span><strong>${esc(a.title)}</strong><small>${money(amount,currencyOf(a))}${a.archived?' · Archived':''}</small></span>
+        <span class="account-arrow" aria-hidden="true">›</span>
+      </button>${edit('accounts',a.id)}
+    </div>`;
+  }).join('')+button('+ Add investment account','investment:add','primary'))}
+  ${accounts.length?`<details class="tile ledger-filters portfolio-history">
+    <summary>Portfolio history</summary>
+    <div class="money-feature"><canvas width="760" height="204" role="img" aria-label="Recorded combined investment balance over 12 months in MVR"></canvas>
+      <div class="money-chart-label"><span>${monthName(combined[0].label)}</span><span>${monthName(filter.month)}</span></div></div>
+  </details>`:''}`;
+  if(accounts.length)moneyChart(body.querySelector('canvas'),combined);
 }
 function renderMoneyQuestions(body,m,c){
   const questions={
@@ -1276,23 +1315,49 @@ function renderMoneyQuestions(body,m,c){
     recurring:`Expenses marked recurring totaled ${money(recurring,c)} this month.`,
     savings:goals.length?goals.map(g=>`${g.title}: ${money(savedFor(g.id,data.transactions),c)} of ${money(g.amount,c)} saved.`).join(' '):'There are no savings goals in this currency.'
   };
-  body.innerHTML=section('Ask about your money',null,`<p class="muted">Answers use your recorded transactions and goals.</p>
-    <div class="money-questions">${Object.entries(questions).map(([key,q])=>button(q,`money-question:${key}`)).join('')}</div>
-    <p class="money-answer" role="status">${moneyQuestion?esc(answers[moneyQuestion]):''}</p>`);
+  const selected=Object.hasOwn(questions,moneyQuestion)?moneyQuestion:'spending';
+  body.innerHTML=`<section class="money-feature money-ask-card">
+      <p class="eyebrow">Your money insights</p><h2>${questions[selected]}</h2>
+      ${selected==='spending'&&biggest?`<div class="money-answer" role="status"><span>${esc(biggest[0])}</span>
+        <strong>${money(biggest[1],c)}</strong><small>${reportShare(biggest[1]/m.expense)} of expenses</small></div>`:
+        `<p class="money-answer" role="status">${esc(answers[selected])}</p>`}
+    </section>`+
+    section('Try asking about…',null,`<div class="money-questions">${Object.entries(questions).map(([key,q],i)=>
+      `<button type="button" class="money-list-row" data-action="money-question:${key}">
+        ${moneyGlyph(['money','money-insights','money-investments','journal','goals'][i])}<span>${q}</span><span aria-hidden="true">›</span>
+      </button>`).join('')}</div>
+      <form id="money-ask-form" class="activity-search-bar">
+        <label><span class="visually-hidden">Ask about your money</span><input name="question" placeholder="Ask about your money…" required></label>
+        <button type="submit" class="primary">Ask</button>
+      </form>
+      <p id="money-ask-feedback" role="status"></p>`);
+  $('money-ask-form').onsubmit=e=>{
+    e.preventDefault();
+    const question=e.currentTarget.elements.question.value.trim().toLocaleLowerCase();
+    const key=Object.keys(questions).find(key=>questions[key].toLocaleLowerCase().replace(/[?]/g,'')===question.replace(/[?]/g,''))||
+      (/recurring|subscriptions/.test(question)?'recurring':/sav(e|ed|ings)|goals/.test(question)?'savings':
+        /change|previous|last month/.test(question)?'change':/most|largest|biggest/.test(question)?'spending':
+          /left|cash flow|income/.test(question)?'cash':'');
+    if(key){moneyQuestion=key;render();main.querySelector('.money-ask-card')?.scrollIntoView({block:'nearest'});}
+    else $('money-ask-feedback').textContent='Try one of the suggested questions above.';
+  };
 }
 
 function renderMoneySettings(){
   const period=activityRange?dateRangeLabel(activityRange):monthName(filter.month);
   const count=activityTransactions().length;
-  main.innerHTML+=section('Activity exports',null,`<p class="muted">${esc(period)} · ${filter.currency} · ${count} ${count===1?'transaction':'transactions'} matching your Activity filters</p>
-    <div class="stack"><div class="actions">${button('Export Excel','transaction-excel')}${button('Export CSV','csv')}</div></div>`)+
+  main.innerHTML+=`<section class="money-feature money-exports">
+    <h2 class="eyebrow">Activity exports</h2><p>${esc(period)} · ${filter.currency} · ${count} ${count===1?'transaction':'transactions'} matching your Activity filters</p>
+    <div class="actions">${button('Export Excel','transaction-excel','primary')}${button('Export CSV','csv','primary')}</div>
+  </section>`+
     `<div class="stack"><p class="muted">Deleting a category hides it from new transactions. Past transactions keep their categories.</p>
     <div class="grid">${Object.entries(moneyCategoryTypes).map(([type,label])=>{
       const names=moneyCategories(data,type).sort((a,b)=>a.localeCompare(b));
       return section(label+' categories',null,`<form class="formstack" id="money-categories-${type}">
         ${input(label+' category name','category','','text','required maxlength="120"')}
         <div class="actions"><button type="submit" class="primary">Add category</button></div>
-      </form><div class="stack">${names.map(name=>row(name,'',button('Delete',`delete-category:${type}:${encodeURIComponent(name)}`,'danger'))).join('')||blank('No categories yet.')}</div>`);
+      </form><div class="stack">${names.map(name=>`<div class="money-list-row">${moneyGlyph(type==='income'?'money-investments':'money',type)}
+        <strong>${esc(name)}</strong>${button('Delete',`delete-category:${type}:${encodeURIComponent(name)}`,'danger')}</div>`).join('')||blank('No categories yet.')}</div>`);
     }).join('')}</div></div>`;
   for(const type of Object.keys(moneyCategoryTypes)){
     const form=$('money-categories-'+type);
@@ -1316,7 +1381,7 @@ function renderMoneySettings(){
   }
 }
 
-function renderAccounts(){
+function renderAccountHistory(){
   const account=data.accounts.find(a=>a.id===accountHistoryId);
   if(account){
     const transactions=data.transactions.filter(t=>accountMovement(account.id,t)!==0)
@@ -1325,12 +1390,15 @@ function renderAccounts(){
       <div class="section-head"><div>
         <h2 id="account-history-title" tabindex="-1">${esc(account.title)}</h2>
         <small>All-time transactions · ${currencyOf(account)}</small>
-      </div>${button('Back to accounts','account-history')}</div>
+      </div>${button(moneyView==='investments'?'Back to investments':'Back to accounts','account-history')}</div>
       ${transactionGroups(transactions,account)}
     </section>`;
-    return;
+    return true;
   }
+  return false;
+}
 
+function renderAccounts(){
   const accounts=data.accounts.map(account=>{
     let moneyIn=0, moneyOut=0;
     for(const t of data.transactions){
@@ -1360,30 +1428,25 @@ function renderAccounts(){
 
   const regular=accounts.filter(({account})=>account.kind!=='Investment');
   const investments=accounts.filter(({account})=>account.kind==='Investment');
-  const mvrCentsPerUsd=1542;
-  const investmentUsd=totalFor(investments,'USD');
-  const convertedUsd=Math.sign(investmentUsd)*Math.round(Math.abs(investmentUsd)*mvrCentsPerUsd/100);
-  const investmentTotal=totalFor(investments,'MVR')+convertedUsd;
+  const investmentTotal=totalFor(investments,'MVR')+usdToMvr(totalFor(investments,'USD'));
 
   main.innerHTML+=`<div class="section-head">
-    <h2 id="accounts-title" tabindex="-1">Accounts</h2>${add('accounts')}
+    <h2 id="accounts-title" tabindex="-1">Accounts</h2>${button('+ Add account','edit:accounts','primary')}
   </div>
-  <div class="grid accounts-currencies">
-    ${currencies.map(c=>{
-      const items=regular.filter(({account})=>currencyOf(account)===c);
-      return `<section class="tile accounts-currency" aria-labelledby="accounts-${c}">
-        <div class="money-balance">
-          <small>Total account balance</small>
-          <h2 id="accounts-${c}">${money(totalFor(items,c),c)}</h2>
-        </div>
-        ${items.length?accountList(items):blank('No regular accounts in '+c+'.')}
-      </section>`;
-    }).join('')}
+  <div class="accounts-currencies money-account-layout">
+    <div class="money-account-summaries">
+      ${currencies.map(c=>`<section class="money-balance">
+        <small>${c} balance</small><h2>${money(totalFor(regular,c),c)}</h2>
+      </section>`).join('')}
+    </div>
+    <section class="tile accounts-currency">
+      ${regular.length?accountList(regular):blank('No regular accounts yet.')}
+    </section>
     ${investments.length?`<section class="tile accounts-currency wide" aria-labelledby="investment-accounts">
       <div class="money-balance">
         <small id="investment-accounts">Total investment balance</small>
         <h2>${money(investmentTotal,'MVR')}</h2>
-        <p><small>Fixed rate · USD 1 = MVR ${(mvrCentsPerUsd/100).toFixed(2)}</small></p>
+        <p><small>${investmentRateLabel}</small></p>
       </div>
       ${accountList(investments)}
     </section>`:''}
@@ -1392,38 +1455,49 @@ function renderAccounts(){
 
 function renderMoney(){
   if(moneyView==='settings'){renderMoneySettings();return;}
+  if((moneyView==='accounts'||moneyView==='investments')&&renderAccountHistory())return;
   if(moneyView==='accounts'){renderAccounts();return;}
   const c=filter.currency, m=totals(filter.month,c);
   const currencyPicker=`<label class="currency-control"><span>Currency</span><select id="report-currency">${options(currencies,c)}</select></label>`;
-  main.innerHTML+=`<div class="money-workspace">
+  main.innerHTML+=`<div class="money-workspace money-view-${moneyView}">
     ${moneyView==='stats'?'':`<div class="money-toolbar">
       <div class="period-control">
         <button type="button" data-action="month:prev" aria-label="Previous month">‹</button>
         <input id="month" type="month" aria-label="Report month" value="${esc(filter.month)}">
         <button type="button" data-action="month:next" aria-label="Next month">›</button>
       </div>
-      ${currencyPicker}
+      ${moneyView==='investments'?'':currencyPicker}
     </div>`}
     <div id="money-content"></div>
   </div>`;
   const body=$('money-content');
   if(moneyView==='stats')renderStatistics(body,c,currencyPicker);
-  $('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';render();};
+  if($('report-currency'))$('report-currency').onchange=e=>{filter.currency=e.target.value;filter.account='';render();};
   if(moneyView!=='stats')$('month').onchange=e=>{if(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value))selectReportMonth(e.target.value);};
   if(moneyView==='overview')moneyOverview(body,c);
-  if(moneyView==='investments')renderInvestments(body,c);
+  if(moneyView==='investments')renderInvestments(body);
   if(moneyView==='ask')renderMoneyQuestions(body,m,c);
   if(moneyView==='transactions'){
     const cats=[...new Set([...moneyCategories(data,'expense'),...moneyCategories(data,'income'),
       ...data.transactions.flatMap(transactionParts).map(p=>p.category).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
-    body.innerHTML=activityDatePicker()+statsTiles(activityRange?monthly(activityPeriod(),''):m,c)+`<section class="tile ledger-panel">
+    body.innerHTML=`<div class="activity-search-bar">
+      <label><span class="visually-hidden">Search transactions</span><input id="activity-search" type="search" placeholder="Search transactions" value="${esc(activitySearch)}"></label>
+      <button class="secondary" type="button" data-action="activity-filters" aria-controls="activity-filter-panel" aria-expanded="${activityFiltersOpen}">Filter</button>
+    </div>
+    <div id="activity-filter-panel" ${activityFiltersOpen?'':'hidden'}>
+      ${activityDatePicker()}
+      <details class="tile ledger-filters" ${filter.account||filter.category?'open':''}>
+        <summary>Account and category filters</summary>
+        <div class="filters">
+          <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
+          <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label>
+        </div>
+      </details>
+    </div>
+    <section class="ledger-panel">
       <div class="segmented activity-types" aria-label="Activity filters">
         ${[['','All'],['expense','Expenses'],['income','Income'],['recurring','Recurring'],['transfer','Transfers']].map(([type,label])=>`<button data-action="activity-type:${type}" aria-pressed="${filter.type===type}">${label}</button>`).join('')}
       </div>
-      <details class="ledger-filters" ${filter.account||filter.category?'open':''}><summary>Account and category filters</summary>
-      <div class="filters">
-      <label>Account<select id="account-filter">${options([['','All accounts'],...data.accounts.filter(a=>currencyOf(a)===c).map(a=>[a.id,a.title])],filter.account)}</select></label>
-      <label>Category<select id="category-filter">${options([['','All categories'],...cats],filter.category)}</select></label></div></details>
       <div id="transactions"></div></section>`;
     $('activity-date-form').onsubmit=e=>{
       e.preventDefault();
@@ -1438,51 +1512,41 @@ function renderMoney(){
       $('activity-date-summary').focus();
     };
     const update=()=>{$('transactions').innerHTML=transactionGroups();};
+    $('activity-search').oninput=e=>{activitySearch=e.target.value;update();};
     for(const [id,key] of [['account-filter','account'],['category-filter','category']]) $(id).oninput=e=>{filter[key]=e.target.value;update();};
     update();
   }
   if(moneyView==='planning'){
     const budgets=data.budgets.filter(b=>b.month===filter.month&&currencyOf(b)===c);
-    body.innerHTML=`<div class="grid">${section('Monthly budgets',add('budgets')+' '+button('Copy prior month','copy'),budgets.map(b=>{
+    body.innerHTML=`<div class="grid">${section('Monthly budgets',null,budgets.map(b=>{
       const spent=m.categories.get(b.category)||0, balance=b.amount-spent;
       return row(b.category,`${money(spent,c)} of ${money(b.amount,c)} · ${balance>=0?money(balance,c)+' remaining':money(-balance,c)+' over'}${spent>=b.amount*.8&&balance>=0?' · At or near limit':''}`,edit('budgets',b.id))+meter(spent/b.amount*100);
-    }).join('')||blank('Add a monthly spending limit.'))}
+    }).join('')+(budgets.length?'':blank('Add a budget to track your spending.'))+
+      `<div class="actions money-planning-actions">${button('Add budget','edit:budgets','primary')}${button('Copy last month','copy')}</div>`)}
     ${section('Savings goals',add('savings'),savingsRows())}</div>`;
   }
 }
 function drawReportPie(canvas,parts,total){
   const ctx=canvas?.getContext('2d');
   if(!ctx)return;
-  const x=canvas.width/2, y=canvas.height/2, radius=y-10;
+  const size=Math.min(canvas.width,canvas.height), x=canvas.width/2, y=canvas.height/2;
+  const radius=size/2-4, inner=radius*.57;
+  const style=getComputedStyle(canvas);
   let start=-Math.PI/2;
-  const labels=[];
-  const colors=activeTheme==='graphite'?graphiteReportColors:reportColors;
-  parts.forEach(([,amount],index)=>{
-    const share=amount/total, end=start+share*Math.PI*2;
+  for(const [index,[,amount]] of parts.entries()){
+    const end=start+amount/total*Math.PI*2;
     ctx.beginPath();
-    if(parts.length>1)ctx.moveTo(x,y);
     ctx.arc(x,y,radius,start,end);
+    ctx.arc(x,y,inner,end,start,true);
     ctx.closePath();
-    const [fill,labelColor]=colors[index%colors.length];
-    ctx.fillStyle=fill;
+    ctx.fillStyle=style.getPropertyValue(reportPalette[index%reportPalette.length]).trim()||style.getPropertyValue('--action').trim();
     ctx.fill();
     if(parts.length>1){
       ctx.lineWidth=2;
-      ctx.strokeStyle='#fff';
+      ctx.strokeStyle=style.getPropertyValue('--paper').trim();
       ctx.stroke();
     }
-    if(share>=.09){
-      const angle=(start+end)/2, distance=parts.length===1?0:radius*.69;
-      labels.push([x+Math.cos(angle)*distance,y+Math.sin(angle)*distance,reportShare(share),labelColor]);
-    }
     start=end;
-  });
-  ctx.font='600 20px system-ui';
-  ctx.textAlign='center';
-  ctx.textBaseline='middle';
-  for(const [x,y,label,color] of labels){
-    ctx.fillStyle=color;
-    ctx.fillText(label,x,y);
   }
 }
 const reportShare = new Intl.NumberFormat('en-MV',{style:'percent',maximumFractionDigits:1}).format;
@@ -1528,13 +1592,14 @@ function renderStatistics(body,c,currencyPicker){
       </button>`).join('')}
     </div>
     ${parts.length?`<figure class="stats-pie">
-      <canvas width="520" height="272" aria-hidden="true"></canvas>
+      <div class="stats-donut"><canvas width="280" height="280" aria-hidden="true"></canvas>
+        <strong>${money(total,c)}</strong></div>
       <figcaption>${label} by category</figcaption>
     </figure>
     <ul class="stats-categories" aria-label="${label} by category">
       ${parts.map(([name,amount],index)=>`<li>
         <button type="button" class="stats-category" data-action="category:${esc(encodeURIComponent(name))}">
-          <span class="stats-share stats-share-${index%reportColors.length}">${reportShare(amount/total)}</span>
+          <span class="stats-share" style="--share-color:var(${reportPalette[index%reportPalette.length]},var(--action))">${reportShare(amount/total)}</span>
           <span class="stats-category-name">${esc(name)}</span><strong>${money(amount,c)}</strong>
         </button>
       </li>`).join('')}
@@ -1568,12 +1633,15 @@ function openReportActivity(category=''){
   const month=from.slice(0,7);
   filter.month=month;
   filter.category=category;
+  activitySearch='';
   filter.type=category?reportType:'';
   filter.account='';
   activityRange=reportPeriod==='month'?null:{from,to};
+  activityFiltersOpen=!!(activityRange||category);
   moneyView='transactions';
   render();
-  $('activity-date-summary').focus();
+  if(activityFiltersOpen)$('activity-date-summary').focus();
+  else $('activity-search').focus();
 }
 
 const input=(label,name,value='',type='text',extra='')=>`<label>${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
@@ -2045,7 +2113,13 @@ main.addEventListener('click',async e=>{
       main.querySelector(`[data-action="habit-range:${kind}"]`)?.focus({preventScroll:true});
     }
     if(cmd==='notify')await manageNotifications(kind);
-    if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='money'){
+      const more=$('money-more-dialog');
+      if(more?.open)more.close();
+      selectMoneyView(kind);
+    }
+    if(cmd==='money-more')$('money-more-dialog').showModal();
+    if(cmd==='money-more-close')$('money-more-dialog').close();
     if(cmd==='dashboard-menu')openWorkspaceMenu($('dashboard-menu'));
     if(cmd==='dashboard-open-habits')habitView='today';
     if(cmd==='dashboard-open-english'){
@@ -2076,7 +2150,7 @@ main.addEventListener('click',async e=>{
       render();
       const target=accountHistoryId?$('account-history-title'):
         main.querySelector(`[data-action="account-history:${CSS.escape(encodeURIComponent(previous))}"]`);
-      (target||$('accounts-title'))?.focus();
+      (target||$('accounts-title')||main)?.focus();
       if(accountHistoryId)window.scrollTo(0,0);
     }
     if(cmd==='english-section'){
@@ -2115,7 +2189,16 @@ main.addEventListener('click',async e=>{
     if(cmd==='report-activity')openReportActivity();
     if(cmd==='money-range'){flowRange=kind;render();}
     if(cmd==='money-question'){moneyQuestion=kind;render();}
-    if(cmd==='activity-type'){filter.type=kind;render();}
+    if(cmd==='activity-type'){
+      filter.type=kind;
+      render();
+      main.querySelector('[data-action="activity-type:'+CSS.escape(kind)+'"]')?.focus({preventScroll:true});
+    }
+    if(cmd==='activity-filters'){
+      activityFiltersOpen=!activityFiltersOpen;
+      $('activity-filter-panel').hidden=!activityFiltersOpen;
+      main.querySelector('[data-action="activity-filters"]').setAttribute('aria-expanded',String(activityFiltersOpen));
+    }
     if(cmd==='investment')open('accounts',undefined,{kind:'Investment'});
     if(cmd==='month'){
       selectReportMonth(monthOffset(filter.month,kind==='prev'?-1:1));
@@ -2183,7 +2266,7 @@ function refreshDay(){
   if(day!==currentDay){
     if(filter.month===currentDay.slice(0,7))filter.month=day.slice(0,7);
     currentDay=day;render();
-  }else if(data&&route()==='dashboard'){
+  }else if(data&&$('dashboard-alerts')){
     const time=habitClock();
     if(time!==dashboardAlertMinute)updateDashboardAlerts(time);
   }

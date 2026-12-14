@@ -27,6 +27,10 @@ export function cashTimeline(transactions,month,range,today){
   });
 }
 
+export function usdToMvr(cents){
+  return Math.sign(cents)*Math.round(Math.abs(cents)*1542/100);
+}
+
 export function investmentHistory(accounts,transactions,month){
   return Array.from({length:12},(_,i)=>{
     const label=monthOffset(month,i-11), end=monthOffset(label,1)+'-01';
@@ -40,15 +44,15 @@ export function moneyChart(canvas,points,kind='line'){
   if(!canvas||!points.length)return;
   const ctx=canvas.getContext('2d'), {width:w,height:h}=canvas;
   if(!ctx)return;
-  const graphite=document.documentElement.dataset.theme==='graphite';
-  const primary=graphite?'#40464a':'#503586';
+  const style=getComputedStyle(canvas);
+  const primary=style.getPropertyValue('--chart-line').trim()||'#503586';
   const values=points.map(p=>p.value);
   const lower=Math.min(0,...values), upper=Math.max(1,...values);
   const x=i=>24+i*(w-48)/Math.max(1,points.length-1);
   const y=value=>h-25-(value-lower)*(h-48)/(upper-lower);
   ctx.clearRect(0,0,w,h);
   ctx.lineWidth=1;
-  ctx.strokeStyle=graphite?'#d0d2d3':'#d7dece';
+  ctx.strokeStyle=style.getPropertyValue('--chart-grid').trim()||'#d7dece';
   for(const i of [0,.33,.67,1]){
     const yy=y(lower+i*(upper-lower));
     ctx.beginPath();ctx.moveTo(20,yy);ctx.lineTo(w-20,yy);ctx.stroke();
@@ -56,10 +60,12 @@ export function moneyChart(canvas,points,kind='line'){
   if(kind==='bars'){
     const step=(w-52)/points.length;
     values.forEach((value,i)=>{
-      ctx.fillStyle=i===values.length-1?primary:graphite?'#b2b5b7':'#b8d4be';
+      ctx.fillStyle=primary;
+      ctx.globalAlpha=i===values.length-1?1:.5;
       const top=Math.min(y(value),y(0));
       ctx.fillRect(28+i*step,top,Math.max(2,step*.55),Math.max(1,Math.abs(y(value)-y(0))));
     });
+    ctx.globalAlpha=1;
     return;
   }
   const path=new Path2D();
@@ -67,8 +73,8 @@ export function moneyChart(canvas,points,kind='line'){
   const fill=new Path2D(path);
   fill.lineTo(x(values.length-1),y(0));fill.lineTo(x(0),y(0));fill.closePath();
   const gradient=ctx.createLinearGradient(0,0,0,h);
-  gradient.addColorStop(0,graphite?'#686e7259':'#7852bc59');gradient.addColorStop(1,graphite?'#686e720b':'#7852bc0b');
-  ctx.fillStyle=gradient;ctx.fill(fill);
+  gradient.addColorStop(0,primary);gradient.addColorStop(1,'transparent');
+  ctx.globalAlpha=.45;ctx.fillStyle=gradient;ctx.fill(fill);ctx.globalAlpha=1;
   ctx.strokeStyle=primary;ctx.lineWidth=4;ctx.lineJoin='round';ctx.stroke(path);
 }
 
