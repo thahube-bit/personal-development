@@ -49,14 +49,16 @@ sidebarToggle.onclick=()=>{
   try{localStorage.setItem(sidebarPreference,String(compact));}catch{}
 };
 const mobileLayout = matchMedia('(max-width: 850px)');
-menuButton.onclick = () => {
+function openWorkspaceMenu(trigger){
   $('mobile-nav').innerHTML=workspaceNavigation(route());
   mobileMenu.showModal();
-  menuButton.setAttribute('aria-expanded','true');
-};
+  trigger.setAttribute('aria-expanded','true');
+}
+menuButton.onclick=()=>openWorkspaceMenu(menuButton);
 $('close-menu').onclick = () => mobileMenu.close();
 mobileMenu.addEventListener('close',()=>{
   menuButton.setAttribute('aria-expanded','false');
+  $('dashboard-menu')?.setAttribute('aria-expanded','false');
 });
 mobileMenu.addEventListener('click',e=>{
   if(e.target===mobileMenu){
@@ -973,6 +975,19 @@ function updateDashboardAlerts(time=habitClock()){
   dashboardAlertMinute=time;
 }
 
+function dashboardProgress({id,icon,title,description,href,action,label,complete,total}){
+  const percent=total?Math.round(100*complete/total):0;
+  return `<section class="tile dashboard-progress dashboard-${id}" aria-labelledby="dashboard-${id}-title">
+    <div class="dashboard-glyph" aria-hidden="true"><span class="nav-icon icon-${icon}"></span></div>
+    <div class="dashboard-progress-copy">
+      <h2 id="dashboard-${id}-title">${title}</h2>
+      <p class="muted">${description}</p>
+      <a class="dashboard-pill" href="#${href}" data-action="${action}">${label}</a>
+    </div>
+    <div class="dashboard-ring" style="--progress:${percent}%" aria-hidden="true"><span>${percent}%</span></div>
+  </section>`;
+}
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -982,10 +997,6 @@ function render(){
   menuButton.hidden=false;
   main.dataset.page=page;
   const headerActions={
-    dashboard:`<button id="dashboard-alerts" class="secondary dashboard-alerts" type="button" data-action="dashboard-alerts"
-      aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
-      <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span>
-    </button>`,
     goals:button('+ Add goal','edit:goals','primary'),
     countdowns:button('+ Add event','edit:countdowns','primary'),
     journal:button('+ Add entry','edit:journal','primary'),
@@ -994,14 +1005,32 @@ function render(){
     tides:'<a class="secondary tides-link" href="#nakaiy">Nakaiy calendar</a>'
   };
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
-  main.innerHTML=`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${page==='dashboard'?'Your overview':title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
+  main.innerHTML=page==='dashboard'?'':`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay);
     const english=englishPlan();
     const due=data.habits.filter(h=>scheduled(h,currentDay));
     const completed=due.filter(h=>h.logs.includes(currentDay)).length;
-    main.innerHTML+=`<div class="dashboard-top">
+    const hour=Number(habitClock().slice(0,2));
+    const period=hour<12?'morning':hour<18?'afternoon':'evening';
+    main.innerHTML=`<div class="dashboard-content">
+      <header class="dashboard-bar">
+        <button id="dashboard-menu" class="secondary dashboard-menu" type="button" data-action="dashboard-menu"
+          aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">
+          <span class="nav-icon icon-menu" aria-hidden="true"></span>
+        </button>
+        <div class="dashboard-brand"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="42" height="42"><span>Steady Days</span></div>
+        <button id="dashboard-alerts" class="secondary dashboard-alerts" type="button" data-action="dashboard-alerts"
+          aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
+          <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span>
+        </button>
+      </header>
+      <div class="dashboard-greeting">
+        <p class="eyebrow">${todayLabel()}</p>
+        <h1>Good ${period}, Ibrahim <span class="dashboard-greeting-icon is-${period}" aria-hidden="true"></span></h1>
+      </div>
       <section class="quote">
+        <span class="dashboard-reflection-sky" aria-hidden="true"></span>
         <div class="quote-copy">
           <p class="eyebrow">Daily Islamic reflection</p>
           <blockquote>${esc(q.text)}</blockquote>
@@ -1009,20 +1038,15 @@ function render(){
           <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
         </div>
       </section>
-      <section class="tile today-progress">
-        <h2>Today’s habits</h2>
-        <p class="today-count"><strong>${completed}</strong><span> / ${due.length}</span></p>
-        <p class="muted">${due.length?'Check-ins completed':'No habits scheduled today'}</p>
-        ${due.length?meter(completed/due.length*100):''}
-        <a class="text-link" href="#habits">Open habits <span aria-hidden="true">→</span></a>
-      </section>
+      <div class="dashboard-progress-list">
+        ${dashboardProgress({id:'habits',icon:'habits',title:'Today’s habits',href:'habits',action:'dashboard-open-habits',label:'Open habits',
+          description:due.length?`${completed} of ${due.length} habits completed`:'No habits scheduled today',
+          complete:completed,total:due.length})}
+        ${dashboardProgress({id:'english',icon:'book',title:'English practice',href:'english',action:'dashboard-open-english',
+          description:`${english.finished} of ${lessonDays} lessons completed`,
+          label:english.ready?`Continue lesson ${english.finished+1}`:'Open practice',complete:english.finished,total:lessonDays})}
+      </div>
     </div>
-    <section class="tile english-dashboard" aria-labelledby="english-dashboard-title">
-      <span class="english-mark" aria-hidden="true">Aa</span>
-      <div><h2 id="english-dashboard-title">English Practice</h2><p class="muted">${english.finished} of ${lessonDays} daily lessons complete</p></div>
-      <a class="primary english-link" href="#english">${english.ready?'Practise':'Open practice'} <span aria-hidden="true">→</span></a>
-      <progress value="${english.finished}" max="${lessonDays}" aria-label="English lessons completed"></progress>
-    </section>
     <dialog id="dashboard-alert-dialog" aria-labelledby="dashboard-alert-title">
       <header><h2 id="dashboard-alert-title">Notifications</h2>
         <button class="secondary" type="button" data-action="dashboard-alert-close" aria-label="Close notifications" autofocus>×</button>
@@ -2022,6 +2046,13 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='notify')await manageNotifications(kind);
     if(cmd==='money')selectMoneyView(kind);
+    if(cmd==='dashboard-menu')openWorkspaceMenu($('dashboard-menu'));
+    if(cmd==='dashboard-open-habits')habitView='today';
+    if(cmd==='dashboard-open-english'){
+      englishSection='blanks';
+      englishReview=null;
+      englishTurn=null;
+    }
     if(cmd==='dashboard-alerts'){
       updateDashboardAlerts();
       $('dashboard-alert-dialog').showModal();
