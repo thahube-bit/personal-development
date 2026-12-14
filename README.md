@@ -46,3 +46,14 @@ Download the complete money workbook from **Settings → Reports & backups** or 
 The Sea Tides page polls the public IOC Sea Level Station Monitoring Facility feed for radar observations at Malé / Hulhulé, Hanimaadhoo, and Gan. Measurements are provisional and use each gauge’s own reference level.
 
 For in-app predictions, obtain an approved [MSRO GeoHub API key](https://geohub.msro.mv/api) and store it as the Cloudflare Worker secret `MSRO_TIDES_API_KEY`. Set the optional Worker variable `MSRO_TIDE_ISLAND` to an exact island identifier from GeoHub to replace the default `.Hulhumaale`. In local development, pass the same names as environment variables. The page attributes forecasts to MSRO and links to the official Maldives Meteorological Service chart.
+
+## Forgot password
+
+The sign-in screen has **Forgot password?** once Gmail sign-in is set up. It emails a reset link to the owner's Gmail through [Resend](https://resend.com). The link works for 30 minutes and only once. Using it signs out every device; your records are not changed.
+
+1. Create a free Resend account **with the same Gmail address** you use to sign in to Steady Days. Resend's test sender (`onboarding@resend.dev`) can only deliver to the email address of the Resend account.
+2. In Resend, create an API key with sending access.
+3. In the Worker's **Settings → Variables and Secrets**, add the secret `RESEND_API_KEY` with that key.
+4. Optional: after verifying your own domain in Resend, add the variable `RESET_EMAIL_FROM`, for example `Steady Days <noreply@yourdomain.com>`.
+
+The reset table is created automatically on first use.
