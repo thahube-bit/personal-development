@@ -19,6 +19,7 @@ const sidebar = $('sidebar'), sidebarToggle = $('toggle-sidebar');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
 const themePreference = 'steady-days:theme';
 const themes = {
+  macaw:{label:'Blue & Gold',color:'#0f1f33',base:'night'},
   night:{label:'Steady Night',color:'#241d30'},
   finch:{label:'Finch',color:'#142d26'},
   graphite:{label:'Graphite',color:'#303437'},
@@ -32,12 +33,15 @@ let activeTheme='finch';
 function applyTheme(theme){
   if(!Object.hasOwn(themes,theme))return;
   activeTheme=theme;
-  document.documentElement.dataset.theme=theme;
+  document.documentElement.dataset.theme=themes[theme].base||theme;
+  document.documentElement.dataset.palette=theme;
   document.querySelector('meta[name="theme-color"]').content=themes[theme].color;
 }
 try{
   // One-time switch to the new Steady Night look; any theme chosen later in Settings is kept.
   if(!localStorage.getItem('steady-days:night-intro')){localStorage.setItem('steady-days:night-intro','1');localStorage.setItem(themePreference,'night');}
+  // One-time switch to the Blue & Gold macaw palette.
+  if(!localStorage.getItem('steady-days:macaw-intro')){localStorage.setItem('steady-days:macaw-intro','1');localStorage.setItem(themePreference,'macaw');}
   applyTheme(localStorage.getItem(themePreference));
 }catch{}
 const sidebarPreference = 'steady-days:compact-sidebar';
