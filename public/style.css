@@ -1142,12 +1142,21 @@ dialog::backdrop{background:#142d2688}
 }
 #main[data-page=money] :is(.money-feature,.money-balance) :is(.eyebrow,small){color:var(--chart-line)}
 #main[data-page=money] .money-feature .money-chart-label{color:#ffffffe0}
-#main[data-page=money] .money-feature h2{font-family:Georgia,serif;overflow-wrap:anywhere}
+#main[data-page=money] .money-feature h2{
+  font:700 clamp(1.58rem,5.2vw,2.8rem)/1.05 Georgia,serif;letter-spacing:-.04em;overflow-wrap:anywhere;
+}
 #main[data-page=money] .money-feature>.section-head .primary{background:var(--paper);border-color:var(--paper);color:var(--action)}
 .money-feature .cash-ranges button{background:#ffffff10;color:#fff;border-color:#ffffff40}
 .money-feature .cash-ranges button[aria-pressed=true]{background:var(--paper);color:var(--ink);border-color:var(--paper)}
 #money-content>.money-metrics-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
-#main[data-page=money] .money-metrics-pair .stat-card{background:var(--paper);border-color:var(--line);box-shadow:var(--lift)}
+#main[data-page=money] .money-metrics-pair .stat-card{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:8px;
+  background:var(--paper);border-color:var(--line);box-shadow:var(--lift);
+}
+.money-metrics-pair .stat-label{display:contents}
+.money-metrics-pair .stat-label>span{grid-area:1/1/span 2;min-width:27px;min-height:34px}
+.money-metrics-pair .stat-label small{grid-column:2}
+.money-metrics-pair .amount{grid-column:2;margin-top:2px;overflow-wrap:anywhere}
 #main[data-page=money] .stat-income .stat-label>span{background:var(--wash);color:var(--action)}
 #main[data-page=money] .stat-expense .stat-label>span{background:var(--plum-wash);color:var(--plum)}
 #main[data-page=money] .credit{color:var(--action)}
