@@ -1288,40 +1288,62 @@ function renderAccounts(){
     return;
   }
 
+  const accounts=data.accounts.map(account=>{
+    let moneyIn=0, moneyOut=0;
+    for(const t of data.transactions){
+      const movement=accountMovement(account.id,t);
+      moneyIn+=Math.max(0,movement);
+      moneyOut+=Math.max(0,-movement);
+    }
+    return {account,moneyIn,moneyOut,balance:account.opening+moneyIn-moneyOut};
+  });
+  const totalFor = (items,currency) => items.reduce((sum,{account,balance})=>
+    sum+(currencyOf(account)===currency?balance:0),0);
+  const accountList = items => `<h3 class="accounts-period">All-time activity</h3>
+    <ul class="accounts-list">${items.map(({account:a,balance,moneyIn,moneyOut})=>{
+      const c=currencyOf(a);
+      return `<li class="account-row">
+        <button class="account-details" type="button" data-action="account-history:${esc(encodeURIComponent(a.id))}">
+          <strong>${esc(a.title)} <span class="account-arrow" aria-hidden="true">›</span></strong>
+          <small>${money(balance,c)} · ${esc(a.kind)}${a.archived?' · Archived':''}</small>
+          <span class="account-flows">
+            <span><small>Money in</small><b>${money(moneyIn,c)}</b></span>
+            <span><small>Money out</small><b>${money(moneyOut,c)}</b></span>
+          </span>
+        </button>
+        ${edit('accounts',a.id)}
+      </li>`;
+    }).join('')}</ul>`;
+
+  const regular=accounts.filter(({account})=>account.kind!=='Investment');
+  const investments=accounts.filter(({account})=>account.kind==='Investment');
+  const mvrCentsPerUsd=1542;
+  const investmentUsd=totalFor(investments,'USD');
+  const convertedUsd=Math.sign(investmentUsd)*Math.round(Math.abs(investmentUsd)*mvrCentsPerUsd/100);
+  const investmentTotal=totalFor(investments,'MVR')+convertedUsd;
+
   main.innerHTML+=`<div class="section-head">
     <h2 id="accounts-title" tabindex="-1">Accounts</h2>${add('accounts')}
   </div>
   <div class="grid accounts-currencies">
     ${currencies.map(c=>{
-      const accounts=data.accounts.filter(a=>currencyOf(a)===c).map(a=>{
-        let moneyIn=0, moneyOut=0;
-        for(const t of data.transactions){
-          const movement=accountMovement(a.id,t);
-          moneyIn+=Math.max(0,movement);
-          moneyOut+=Math.max(0,-movement);
-        }
-        return {account:a,moneyIn,moneyOut,balance:a.opening+moneyIn-moneyOut};
-      });
-      const total=accounts.reduce((sum,{balance})=>sum+balance,0);
+      const items=regular.filter(({account})=>currencyOf(account)===c);
       return `<section class="tile accounts-currency" aria-labelledby="accounts-${c}">
         <div class="money-balance">
           <small>Total account balance</small>
-          <h2 id="accounts-${c}">${money(total,c)}</h2>
+          <h2 id="accounts-${c}">${money(totalFor(items,c),c)}</h2>
         </div>
-        ${accounts.length?`<h3 class="accounts-period">All-time activity</h3>
-          <ul class="accounts-list">${accounts.map(({account:a,balance,moneyIn,moneyOut})=>`<li class="account-row">
-            <button class="account-details" type="button" data-action="account-history:${esc(encodeURIComponent(a.id))}">
-              <strong>${esc(a.title)} <span class="account-arrow" aria-hidden="true">›</span></strong>
-              <small>${money(balance,c)} · ${esc(a.kind)}${a.archived?' · Archived':''}</small>
-              <span class="account-flows">
-                <span><small>Money in</small><b>${money(moneyIn,c)}</b></span>
-                <span><small>Money out</small><b>${money(moneyOut,c)}</b></span>
-              </span>
-            </button>
-            ${edit('accounts',a.id)}
-          </li>`).join('')}</ul>`:blank('No accounts in '+c+'.')}
+        ${items.length?accountList(items):blank('No regular accounts in '+c+'.')}
       </section>`;
     }).join('')}
+    ${investments.length?`<section class="tile accounts-currency wide" aria-labelledby="investment-accounts">
+      <div class="money-balance">
+        <small id="investment-accounts">Total investment balance</small>
+        <h2>${money(investmentTotal,'MVR')}</h2>
+        <p><small>Fixed rate · USD 1 = MVR ${(mvrCentsPerUsd/100).toFixed(2)}</small></p>
+      </div>
+      ${accountList(investments)}
+    </section>`:''}
   </div>`;
 }
 
