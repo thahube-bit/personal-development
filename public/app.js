@@ -19,6 +19,7 @@ const sidebar = $('sidebar'), sidebarToggle = $('toggle-sidebar');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
 const themePreference = 'steady-days:theme';
 const themes = {
+  night:{label:'Steady Night',color:'#241d30'},
   finch:{label:'Finch',color:'#142d26'},
   graphite:{label:'Graphite',color:'#303437'},
   'slate-olive':{label:'Slate & Olive',color:'#283447'},
@@ -34,7 +35,11 @@ function applyTheme(theme){
   document.documentElement.dataset.theme=theme;
   document.querySelector('meta[name="theme-color"]').content=themes[theme].color;
 }
-try{applyTheme(localStorage.getItem(themePreference));}catch{}
+try{
+  // One-time switch to the new Steady Night look; any theme chosen later in Settings is kept.
+  if(!localStorage.getItem('steady-days:night-intro')){localStorage.setItem('steady-days:night-intro','1');localStorage.setItem(themePreference,'night');}
+  applyTheme(localStorage.getItem(themePreference));
+}catch{}
 const sidebarPreference = 'steady-days:compact-sidebar';
 function setSidebarCompact(compact){
   sidebar.classList.toggle('compact',compact);
