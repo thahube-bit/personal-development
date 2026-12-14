@@ -667,25 +667,30 @@ function renderByHeart(){
   const sentences=data.byHeart||[];
   const active=sentences.find(sentence=>sentence.id===byHeartId);
   if(!active){
-    const ordered=[...sentences].sort((a,b)=>Number(a.count===byHeartGoal)-Number(b.count===byHeartGoal));
-    main.innerHTML+=`<section class="tile english-workspace" aria-labelledby="by-heart-title">
-      <div class="section-head">
-        <h2 id="by-heart-title" tabindex="-1">By Heart</h2>
-        ${button('+ Add sentence','edit:byHeart','primary')}
-      </div>
-      ${sentences.length?'<p class="muted">Tap a sentence to hide it and practise from memory.</p>':
-        '<p class="muted">Add a sentence you want to learn, then rewrite it correctly ten times from memory.</p>'}
-      ${ordered.length?`<ul class="by-heart-list">${ordered.map(sentence=>{
-        const done=sentence.count===byHeartGoal;
-        return `<li>
-          <button type="button" class="by-heart-sentence${done?' is-complete':''}" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}">
-            <span>${esc(sentence.text)}</span>
-            <small>${done?'Complete':sentence.count+' of '+byHeartGoal+' correct'}</small>
-          </button>
-          ${edit('byHeart',encodeURIComponent(sentence.id))}
-        </li>`;
-      }).join('')}</ul>`:''}
-    </section>`;
+    const inProgress=sentences.filter(sentence=>sentence.count<byHeartGoal);
+    const completed=sentences.filter(sentence=>sentence.count===byHeartGoal);
+    const sentenceList=(entries,done=false)=>`<ul class="by-heart-list">${entries.map(sentence=>`<li>
+      <button type="button" class="by-heart-sentence${done?' is-complete':''}" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}">
+        <span>${esc(sentence.text)}</span>
+        <small>${done?'Complete':sentence.count+' of '+byHeartGoal+' correct'}</small>
+      </button>
+      ${edit('byHeart',encodeURIComponent(sentence.id))}
+    </li>`).join('')}</ul>`;
+    main.innerHTML+=`<div class="stack">
+      <section class="tile english-workspace" aria-labelledby="by-heart-title">
+        <div class="section-head">
+          <h2 id="by-heart-title" tabindex="-1">By Heart</h2>
+          ${button('+ Add sentence','edit:byHeart','primary')}
+        </div>
+        ${inProgress.length?`<p class="muted">Tap a sentence to hide it and practise from memory.</p>${sentenceList(inProgress)}`:
+          `<p class="muted">${completed.length?'All your sentences are complete. Add a new sentence to keep practising.':
+            'Add a sentence you want to learn, then rewrite it correctly ten times from memory.'}</p>`}
+      </section>
+      ${completed.length?`<section class="tile english-workspace" aria-labelledby="by-heart-completed">
+        <h2 id="by-heart-completed">Completed sentences</h2>
+        ${sentenceList(completed,true)}
+      </section>`:''}
+    </div>`;
     return;
   }
   const done=active.count===byHeartGoal;
