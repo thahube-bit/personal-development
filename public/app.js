@@ -5,7 +5,7 @@ import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
-import { applyZikrBatch } from './zikr.js?v=15a2ef9c70f8';
+import { applyZikrBatch, initialZikr, zikrEntry } from './zikr.js?v=15a2ef9c70f8';
 import { createZikrView } from './zikr-view.js?v=4ed59b5dbee2';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
@@ -423,18 +423,20 @@ function habitRow(h){
 }
 function habitCard(h,due=true){
   const done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
+  const week=[6,5,4,3,2,1,0].map(n=>{const day=shift(currentDay,-n);
+    const state=h.logs.includes(day)?'done':scheduled(h,day)&&day<currentDay?'missed':'rest';
+    return `<i class="${state}"></i>`;}).join('');
   const schedule=h.days.length===7?'Daily':dayNames.filter((_,i)=>h.days.includes(i)).join(', ');
   const status=due?(done?checkinLabel(h.checkins?.[currentDay]):schedule):'Rest day · '+schedule;
   const action=done?'Undo check-in for '+h.title:'Complete '+h.title;
-  return `<article class="tile habit-checkin${done?' checked':''}">
-    <span class="habit-glyph" aria-hidden="true"><span class="nav-icon icon-habits"></span></span>
+  return `<article class="habit-checkin habit-row${done?' checked':''}${due?'':' resting'}">
+    ${due?`<button type="button" class="habit-check" data-action="habit:${esc(h.id)}" aria-label="${esc(action)}" title="${done?'Undo check-in':'Complete habit'}" aria-pressed="${done}">✓</button>`:'<span class="habit-check habit-rest-mark" aria-hidden="true"></span>'}
     <div class="habit-checkin-copy">
-      <h3>${esc(h.title)}</h3>
+      <div class="habit-row-top"><h3>${esc(h.title)}</h3><span class="habit-row-streak">${streak} ${streak===1?'day':'days'}</span></div>
       <p class="habit-meta">${h.time?esc(h.time)+' · ':''}${esc(status)}${h.reminder?' · Reminder on':''}</p>
-      ${streak?`<small>${streak} in a row</small>`:''}
+      <div class="habit-week" aria-hidden="true">${week}</div>
     </div>
-    <button type="button" class="secondary habit-edit" data-action="edit:habits:${esc(h.id)}" aria-label="Edit ${esc(h.title)}">Edit</button>
-    ${due?`<button type="button" class="habit-check" data-action="habit:${esc(h.id)}" aria-label="${esc(action)}" title="${done?'Undo check-in':'Complete habit'}" aria-pressed="${done}">✓</button>`:''}
+    <button type="button" class="habit-edit" data-action="edit:habits:${esc(h.id)}" aria-label="Edit ${esc(h.title)}" title="Edit"><span aria-hidden="true">✎</span></button>
   </article>`;
 }
 function consistencyCard(h,period,prior){
@@ -592,15 +594,17 @@ function renderHabits(){
     const count=habitStreak(h,currentDay);
     return count>best.count?{count,title:h.title}:best;
   },{count:0,title:''});
+  const monday=shift(currentDay,-((new Date(currentDay).getUTCDay()+6)%7));
+  const strip=[0,1,2,3,4,5,6].map(n=>{const day=shift(monday,n);
+    const scheduledHabits=habits.filter(h=>scheduled(h,day));
+    const full=day<=currentDay&&scheduledHabits.length&&scheduledHabits.every(h=>h.logs.includes(day));
+    return `<div class="week-day${day===currentDay?' today':''}${full?' full':''}"><small>${'MTWTFSS'[n]}</small><strong>${Number(day.slice(8))}</strong></div>`;}).join('');
   main.innerHTML+=`<div class="habit-workspace">
-    <section class="habit-hero tile" aria-labelledby="habit-streak-title">
-      <h2 id="habit-streak-title">Best current streak</h2>
-      <div class="habit-hero-number"><strong>${leader.count}</strong><span>check-ins in a row</span></div>
-      ${leader.title?`<p>${esc(leader.title)}</p>`:''}
-      <div class="habit-hero-today">
-        <p>${due.length?`${complete} of ${due.length} complete today`:'No habits scheduled today'}</p>
-        ${due.length?meter(complete/due.length*100):''}
-      </div>
+    <div class="week-strip" aria-hidden="true">${strip}</div>
+    <section class="streak-card" aria-labelledby="habit-streak-title">
+      <span class="streak-flame" aria-hidden="true"></span>
+      <div><h2 id="habit-streak-title">${leader.count}-day best streak</h2>
+      <p>${due.length?`${complete} of ${due.length} done today${complete<due.length?' · keep going':' · all done'}`:'No habits scheduled today'}${leader.title?' · '+esc(leader.title):''}</p></div>
     </section>
     <section aria-labelledby="habits-today-title">
       <div class="section-head habit-list-heading"><h2 id="habits-today-title">Today’s habits</h2></div>
@@ -816,7 +820,17 @@ function renderEnglish(){
       <span class="${finished>=60?'current':''}">61–90 · Confident writing</span>
     </div>
   </section>`;
-  main.innerHTML+=`<div class="english-workspace"><p class="muted">Fill in the blanks with 10 questions a day. Set aside about 10 minutes.</p>${progress}<div id="english-game"></div></div>`;
+  const word=dailyVocabulary(currentDay)[0];
+  const wordCard=word?`<section class="word-card" aria-labelledby="word-title">
+    <div class="word-card-head"><p class="eyebrow">Word of the day</p>
+      <button type="button" class="word-speak" id="word-speak" aria-label="Hear ${esc(word.word)}" title="Hear it"><span aria-hidden="true">🔊</span></button></div>
+    <h2 id="word-title">${esc(word.word)}</h2><p>${esc(word.meaning)}</p><blockquote>“${esc(word.example)}”</blockquote></section>`:'';
+  main.innerHTML+=`<div class="english-workspace">${wordCard}${progress}<p class="muted">Fill in the blanks with 10 questions a day. Set aside about 10 minutes.</p><div id="english-game"></div></div>`;
+  const speak=$('word-speak');
+  if(speak){
+    if(!('speechSynthesis' in window))speak.hidden=true;
+    else speak.onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(word.word+'. '+word.example);u.lang='en-GB';speechSynthesis.speak(u);};
+  }
   if(englishReview||ready){renderEnglishQuestion();return;}
   const result=last?.marks||'';
   $('english-game').innerHTML=`<section class="tile english-finish">
@@ -941,6 +955,23 @@ function renderNakaiy(){
   const current=catalog.find(entry=>inNakaiy(entry,day));
   const upcoming=current?null:nextNakaiy(catalog,day);
   const averages=current?nakaiyAverages.filter(([key])=>current[key]!=null):[];
+  let tracker=null, around='';
+  if(current){
+    const start=nakaiyStart(current,day);
+    const end=(Number(start.slice(0,4))+Number(current.start>current.end))+'-'+current.end;
+    const length=Math.round((Date.parse(end)-Date.parse(start))/86400000)+1;
+    const index=Math.round((Date.parse(day)-Date.parse(start))/86400000)+1;
+    if(length>0&&length<=40&&index>=1&&index<=length)tracker={length,index};
+    const at=catalog.indexOf(current);
+    const pick=n=>catalog[(at+n+catalog.length)%catalog.length];
+    const startOf=entry=>{let year=Number(day.slice(0,4));let s=year+'-'+entry.start;if(s<=day)s=(year+1)+'-'+entry.start;return s;};
+    around=`<section class="nakaiy-around" aria-labelledby="nakaiy-around-title"><h2 id="nakaiy-around-title">Around ${day===currentDay?'now':'this date'}</h2>
+      ${[-1,0,1,2].map(n=>{const entry=pick(n);const number=catalog.indexOf(entry)+1;
+        const status=n<0?'Ended':n===0?(day===currentDay?'Now':'Selected'):(()=>{const d=countdownDays(day,startOf(entry));return d===1?'In 1 day':`In ${d} days`;})();
+        return `<button type="button" class="nakaiy-around-row${n===0?' current':''}" data-action="nakaiy-select:${esc(entry.id)}">
+          <span class="nakaiy-number">${number}</span><span class="nakaiy-around-copy"><strong>${esc(entry.title)}</strong><small>${esc(nakaiyRangeLabel(entry))}</small></span>
+          <span class="nakaiy-status">${status}</span></button>`;}).join('')}</section>`;
+  }
   main.innerHTML+=`<div class="nakaiy-layout">
     <div class="nakaiy-content">
       <div class="tile nakaiy-date-bar">
@@ -948,14 +979,16 @@ function renderNakaiy(){
         ${button('Today','nakaiy-today')}
       </div>
       <section class="nakaiy-feature" aria-labelledby="nakaiy-name">
-        <div class="nakaiy-feature-top"><p class="eyebrow">${current?esc(current.season):(day===currentDay?'Today in Maldives':esc(nakaiyDayLabel(day)))}</p>
+        <div class="nakaiy-feature-top"><p class="eyebrow">${current?`${day===currentDay?'Current':'Selected'} Nakaiy · ${catalog.indexOf(current)+1} of ${catalog.length} · ${esc(current.season)}`:(day===currentDay?'Today in Maldives':esc(nakaiyDayLabel(day)))}</p>
           ${current?edit('nakaiy',current.id):''}</div>
         <h2 id="nakaiy-name">${current?esc(current.title):'No entry for this date yet'}</h2>
-        ${current?`<p class="nakaiy-range">${esc(nakaiyOccurrence(current,day))}</p>
+        ${current?`<p class="nakaiy-range">${esc(nakaiyOccurrence(current,day))}${tracker?` · day ${tracker.index} of ${tracker.length}`:''}</p>
+          ${tracker?`<div class="nakaiy-days" aria-hidden="true">${Array.from({length:tracker.length},(_,i)=>`<i class="${i+1<tracker.index?'past':i+1===tracker.index?'now':''}"></i>`).join('')}</div>`:''}
           ${current.summary?`<p class="nakaiy-summary">${esc(current.summary)}</p>`:''}`:
           `<p class="nakaiy-summary">Next recorded Nakaiy is ${esc(upcoming.entry.title)} on ${esc(nakaiyDayLabel(upcoming.start))}.</p>
           ${button('View '+upcoming.entry.title,'nakaiy-date:'+upcoming.start)}`}
       </section>
+      ${around}
       ${averages.length?`<section class="tile nakaiy-averages"><h2>Reference averages</h2>
         <dl>${averages.map(([key,label,unit])=>`<div><dt>${label}</dt><dd>${esc(current[key])} <small>${unit}</small></dd></div>`).join('')}</dl>
       </section>`:''}
@@ -977,33 +1010,92 @@ function renderNakaiy(){
   };
 }
 
+const journalPrompts=['What small moment today are you thankful for?','What went well today?','What would you do differently tomorrow?',
+  'Who made your day a little better?','What did you learn today?','What is one thing you are proud of today?','What is on your mind tonight?'];
+const weekdayShort=new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'});
+const monthYear=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+function renderJournal(){
+  const entries=[...data.journal].sort((a,b)=>b.date.localeCompare(a.date));
+  const prompt=journalPrompts[Math.floor(Date.parse(currentDay)/86400000)%journalPrompts.length];
+  const thisMonth=entries.filter(j=>j.date.slice(0,7)===currentDay.slice(0,7)).length;
+  main.innerHTML+=`<div class="journal-workspace">
+    <section class="journal-compose" aria-labelledby="journal-prompt">
+      <p class="eyebrow">Tonight’s prompt</p>
+      <p class="journal-prompt" id="journal-prompt">${prompt}</p>
+      <form id="journal-quick">
+        <label class="visually-hidden" for="journal-note">Journal entry for today</label>
+        <textarea id="journal-note" name="note" maxlength="10000" required placeholder="Start writing…"></textarea>
+        <button class="primary">Save entry</button><p id="journal-error" role="alert"></p>
+      </form>
+    </section>
+    <section aria-labelledby="journal-recent">
+      <div class="section-head"><h2 id="journal-recent">Recent entries</h2><small class="muted">${thisMonth} this month</small></div>
+      <div class="journal-list">${entries.map(j=>`<details class="journal-row">
+        <summary><span class="journal-date"><strong>${Number(j.date.slice(8))}</strong><small>${weekdayShort.format(new Date(j.date))}</small></span>
+          <span class="journal-preview"><strong>${monthYear.format(new Date(j.date))}</strong><span>${esc(j.note)}</span></span></summary>
+        <div class="journal-full"><p class="journal">${esc(j.note)}</p>${edit('journal',j.id)}</div>
+      </details>`).join('')||blank('No entries yet. Write your first one above.')}</div>
+    </section>
+  </div>`;
+  $('journal-quick').onsubmit=async e=>{
+    e.preventDefault();
+    const note=$('journal-note').value.trim(), submit=e.currentTarget.querySelector('.primary');
+    if(!note)return;
+    submit.disabled=true;
+    try{await modify(next=>next.journal.push({id:crypto.randomUUID(),date:currentDay,note}));toast('Journal entry saved.');}
+    catch(err){$('journal-error').textContent=err.message;submit.disabled=false;}
+  };
+}
+
+let countdownTimer=null;
 function renderCountdowns(){
+  clearInterval(countdownTimer);
   const events=[...(data.countdowns||[])].sort((a,b)=>a.date.localeCompare(b.date)||a.title.localeCompare(b.title));
   if(!events.length){
     main.innerHTML+=section('Your countdowns',null,blank('Add an event to see how many days are left or how many days have passed.'));
     return;
   }
+  const upcoming=events.filter(event=>event.date>=currentDay);
+  const pinned=upcoming.find(event=>event.favorite)||upcoming[0];
+  const actions=event=>`<div class="countdown-actions">
+          <button type="button" class="countdown-heart" data-action="countdown-favorite:${esc(event.id)}"
+            aria-label="Favourite ${esc(event.title)}" aria-pressed="${event.favorite}">${event.favorite?'♥':'♡'}</button>
+          <button type="button" class="countdown-edit" data-action="edit:countdowns:${esc(event.id)}" aria-label="Edit ${esc(event.title)}" title="Edit"><span aria-hidden="true">✎</span></button>
+        </div>`;
   const cards=(title,id,list)=>list.length?`<section class="countdown-group" aria-labelledby="countdown-${id}">
     <h2 id="countdown-${id}">${title}</h2><div class="countdown-list">${list.map(event=>{
       const days=countdownDays(currentDay,event.date);
       const number=Math.abs(days);
-      const unit=number===1?'day':'days';
       return `<article class="countdown-card countdown-${id}">
         <div class="countdown-number">${days===0?'<strong>Today</strong>':`<strong>${number.toLocaleString('en-GB')}</strong>
-          <span>${unit} ${days>0?'to go':'since'}</span>`}</div>
+          <span>${number===1?'day':'days'}${days>0?'':' ago'}</span>`}</div>
         <div class="countdown-detail"><h3>${esc(event.title)}</h3><time datetime="${esc(event.date)}">${historyDate.format(new Date(event.date))}</time></div>
-        <div class="countdown-actions">
-          <button type="button" class="countdown-heart" data-action="countdown-favorite:${esc(event.id)}"
-            aria-label="Favourite ${esc(event.title)}" aria-pressed="${event.favorite}">${event.favorite?'♥':'♡'}</button>
-          ${edit('countdowns',event.id)}
-        </div>
+        ${actions(event)}
       </article>`;
     }).join('')}</div>
   </section>`:'';
   main.innerHTML+=`<div class="countdown-workspace">
-    ${cards('Upcoming','upcoming',events.filter(event=>event.date>=currentDay))}
+    ${pinned?`<section class="countdown-hero" aria-labelledby="countdown-pinned">
+      <div class="countdown-hero-head"><div><p class="eyebrow">${pinned.favorite?'Pinned':'Next up'}</p>
+        <h2 id="countdown-pinned">${esc(pinned.title)}</h2><p class="muted">${historyDate.format(new Date(pinned.date))}</p></div>${actions(pinned)}</div>
+      <div class="countdown-clock" id="countdown-clock" data-target="${esc(pinned.date)}">
+        ${['days','hours','min','sec'].map(unit=>`<div><strong data-unit="${unit}">0</strong><small>${unit}</small></div>`).join('')}
+      </div>
+    </section>`:''}
+    ${cards(pinned?'Coming up':'Upcoming','upcoming',upcoming.filter(event=>event!==pinned))}
     ${cards('Previous','previous',events.filter(event=>event.date<currentDay).reverse())}
   </div>`;
+  const clock=$('countdown-clock');
+  if(!clock)return;
+  const target=Date.parse(clock.dataset.target+'T00:00:00+05:00');
+  const tick=()=>{
+    if(!clock.isConnected){clearInterval(countdownTimer);return;}
+    const left=Math.max(0,target-Date.now());
+    const parts={days:Math.floor(left/86400000),hours:Math.floor(left/3600000)%24,min:Math.floor(left/60000)%60,sec:Math.floor(left/1000)%60};
+    clock.querySelectorAll('[data-unit]').forEach(el=>{el.textContent=String(parts[el.dataset.unit]).padStart(el.dataset.unit==='days'?1:2,'0');});
+  };
+  tick();
+  countdownTimer=setInterval(tick,1000);
 }
 
 let dashboardAlertMinute='';
@@ -1065,6 +1157,80 @@ function dashboardGlance(){
   </section>`;
 }
 
+const pageGroup = page => navGroups.find(([,ids])=>ids.includes(page))?.[0]||'Workspace';
+const canvasHeader = (page,title,actions='') => `<header class="top canvas-top">
+  <button id="dashboard-menu" type="button" class="top-menu" data-action="dashboard-menu" aria-label="Open navigation menu"
+    aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false"><span class="nav-icon icon-menu" aria-hidden="true"></span></button>
+  <div class="top-title"><p class="eyebrow">${pageGroup(page)}</p><h1>${title}</h1></div>${actions}</header>`;
+const alertsButton = () => `<button id="dashboard-alerts" class="secondary dashboard-alerts" type="button" data-action="dashboard-alerts"
+    aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
+    <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span></button>`;
+
+function zikrToday(){
+  const state=data.zikr||initialZikr();
+  const active=state.counters.filter(c=>!c.archived);
+  return {count:active.reduce((sum,c)=>sum+zikrEntry(state,c,currentDay).count,0),goal:active.reduce((sum,c)=>sum+c.goal,0)};
+}
+function overviewUpNext(due){
+  const items=[];
+  const event=[...(data.countdowns||[])].filter(e=>e.date>=currentDay).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  if(event){const days=countdownDays(currentDay,event.date);
+    items.push({href:'countdowns',tone:'pink',icon:'countdowns',title:event.title,sub:'Countdown',value:days===0?'Today':days+(days===1?' day':' days')});}
+  const habit=due.filter(h=>!h.logs.includes(currentDay)).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'))[0];
+  if(habit)items.push({href:'habits',tone:'mint',icon:'habits',title:habit.title,sub:'Habit · not done yet',value:habit.time||'Today'});
+  const goal=data.goals.filter(g=>!g.archived&&g.progress<100).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))[0];
+  if(goal)items.push({href:'goals',tone:'gold',icon:'goals',title:goal.title,sub:goal.due?'Goal · due '+historyDate.format(new Date(goal.due)):'Goal',value:goal.progress+'%'});
+  return items.map(i=>`<a class="up-next-row tone-${i.tone}" href="#${i.href}">
+      <span class="up-next-icon" aria-hidden="true"><span class="nav-icon icon-${i.icon}"></span></span>
+      <span class="up-next-copy"><strong>${esc(i.title)}</strong><small>${esc(i.sub)}</small></span>
+      <span class="up-next-value">${esc(i.value)}</span></a>`).join('')||'<p class="empty">Nothing coming up. Add a goal, habit or countdown.</p>';
+}
+function renderOverview(){
+  const q=dailyQuote(currentDay);
+  const english=englishPlan();
+  const due=data.habits.filter(h=>scheduled(h,currentDay));
+  const completed=due.filter(h=>h.logs.includes(currentDay)).length;
+  const percent=due.length?Math.round(100*completed/due.length):0;
+  const left=due.length-completed;
+  const hour=Number(habitClock().slice(0,2));
+  const period=hour<12?'morning':hour<18?'afternoon':'evening';
+  const zk=zikrToday();
+  const spent=data.transactions.filter(t=>t.type==='expense'&&t.date===currentDay&&accountCurrency(t.account)==='MVR').reduce((sum,t)=>sum+t.amount,0);
+  const month=currentDay.slice(0,7);
+  const budget=data.budgets.filter(b=>b.month===month&&currencyOf(b)==='MVR').reduce((sum,b)=>sum+b.amount,0);
+  const monthSpent=totals(month,'MVR').expense;
+  const budgetNote=budget?(monthSpent<=budget?'Under budget':'Over budget'):'This month '+money(monthSpent,'MVR');
+  const bar=(value,max,tone)=>`<progress class="tone-${tone}" value="${Math.min(value,max||1)}" max="${max||1}" aria-hidden="true"></progress>`;
+  main.innerHTML=`<div class="dashboard-content overview">
+    ${canvasHeader('dashboard','Overview',alertsButton())}
+    <section class="ov-hero" aria-label="Today">
+      <div class="ov-hero-copy"><p>${todayLabel()}</p><h2>Good ${period}, Ibrahim</h2>
+        <p>${due.length?(left?`${left} habit${left===1?'':'s'} left for a perfect day.`:'All habits done. A perfect day!'):'No habits scheduled today.'}</p></div>
+      <div class="ov-ring" data-progress="${percent}" role="img" aria-label="${percent} percent of today’s habits done"><span><strong>${percent}%</strong><small>today</small></span></div>
+    </section>
+    <div class="ov-stats">
+      <a class="ov-stat" href="#habits"><small>Habits</small><strong>${completed}<span> / ${due.length}</span></strong>${bar(completed,due.length,'mint')}</a>
+      <a class="ov-stat" href="#zikr"><small>Zikr</small><strong>${zk.count.toLocaleString('en-GB')}<span> / ${zk.goal.toLocaleString('en-GB')}</span></strong>${bar(zk.count,zk.goal,'gold')}</a>
+      <a class="ov-stat" href="#english"><small>English lessons</small><strong>${english.finished}<span> / ${lessonDays}</span></strong><em class="tone-blue">${english.streak?english.streak+'-day streak':english.ready?'Lesson ready':'Done for today'}</em></a>
+      <a class="ov-stat" href="#money"><small>Spent today</small><strong>${money(spent,'MVR').replace('MVR','').trim()}<span> MVR</span></strong><em class="tone-${budget&&monthSpent>budget?'pink':'mint'}">${esc(budgetNote)}</em></a>
+    </div>
+    <section class="up-next" aria-labelledby="up-next-title"><h2 id="up-next-title">Up next</h2>${overviewUpNext(due)}</section>
+    <section class="quote ov-quote">
+      <div class="quote-copy">
+        <p class="eyebrow">Daily Islamic reflection</p>
+        <blockquote>${esc(q.text)}</blockquote>
+        <p class="quote-reflection">${esc(q.reflection)}</p>
+        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
+      </div>
+    </section>
+    <button type="button" class="ov-cta" data-action="edit:journal">Write tonight’s journal <span aria-hidden="true">→</span></button>
+  </div>
+  ${workspaceAlerts()}`;
+  const ring=main.querySelector('.ov-ring');
+  ring.style.setProperty('--progress',percent+'%');
+  updateDashboardAlerts();
+}
+
 const workspaceBar = () => `<header class="dashboard-bar">
         <button id="dashboard-menu" class="secondary dashboard-menu" type="button" data-action="dashboard-menu"
           aria-label="Open navigation menu" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false">
@@ -1092,52 +1258,18 @@ function render(){
   sidebar.hidden=false;
   menuButton.hidden=false;
   main.dataset.page=page;
+  const addButton=(kind,label)=>`<button type="button" class="primary add-button" data-action="edit:${kind}" aria-label="${label}" title="${label}"><span aria-hidden="true">+</span></button>`;
   const headerActions={
-    goals:button('+ Add goal','edit:goals','primary'),
-    countdowns:button('+ Add event','edit:countdowns','primary'),
-    journal:button('+ Add entry','edit:journal','primary'),
+    goals:addButton('goals','Add goal'),
+    countdowns:addButton('countdowns','Add event'),
+    journal:addButton('journal','Add entry'),
     nakaiy:'<a class="secondary tides-link" href="#tides">Sea Tides</a>'+
       (nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''),
     tides:'<a class="secondary tides-link" href="#nakaiy">Nakaiy calendar</a>'
   };
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
-  main.innerHTML=page==='dashboard'?'':`<header class="top"><div class="top-title"><span class="page-chip" aria-hidden="true"><span class="nav-icon icon-${page}"></span></span><div><p class="eyebrow muted">${todayLabel()}</p><h1>${title}</h1></div></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
-  if(page==='dashboard'){
-    const q=dailyQuote(currentDay);
-    const english=englishPlan();
-    const due=data.habits.filter(h=>scheduled(h,currentDay));
-    const completed=due.filter(h=>h.logs.includes(currentDay)).length;
-    const hour=Number(habitClock().slice(0,2));
-    const period=hour<12?'morning':hour<18?'afternoon':'evening';
-    main.innerHTML=`<div class="dashboard-content">
-      ${workspaceBar()}
-      <div class="dashboard-greeting">
-        <p class="eyebrow">${todayLabel()}</p>
-        <h1>Good ${period}, Ibrahim <span class="dashboard-greeting-icon is-${period}" aria-hidden="true"></span></h1>
-      </div>
-      <section class="quote">
-        <span class="dashboard-reflection-sky" aria-hidden="true"></span>
-        <div class="quote-copy">
-          <p class="eyebrow">Daily Islamic reflection</p>
-          <blockquote>${esc(q.text)}</blockquote>
-          <p class="quote-reflection">${esc(q.reflection)}</p>
-          <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
-        </div>
-      </section>
-      ${dashboardGlance()}
-      <div class="dashboard-progress-list">
-        ${dashboardProgress({id:'habits',icon:'habits',title:'Today’s habits',href:'habits',action:'dashboard-open-habits',label:'Open habits',
-          description:due.length?`${completed} of ${due.length} habits completed`:'No habits scheduled today',
-          complete:completed,total:due.length})}
-        ${dashboardProgress({id:'english',icon:'book',title:'English practice',href:'english',action:'dashboard-open-english',
-          description:`${english.finished} of ${lessonDays} lessons completed`,
-          label:english.ready?`Continue lesson ${english.finished+1}`:'Open practice',complete:english.finished,total:lessonDays})}
-      </div>
-    </div>
-    ${workspaceAlerts()}`;
-    main.querySelectorAll('[data-progress]').forEach(el=>el.style.setProperty('--progress',el.dataset.progress+'%'));
-    updateDashboardAlerts();
-  }
+  main.innerHTML=page==='dashboard'?'':canvasHeader(page,title,headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:'');
+  if(page==='dashboard')renderOverview();
   if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
     <header class="section-head"><div><small>${esc(g.category)}${g.archived?' · Archived':''}</small><h2>${esc(g.title)}</h2></div>${edit('goals',g.id)}</header>
     ${g.next?`<p class="goal-next">${esc(g.next)}</p>`:''}
@@ -1152,11 +1284,8 @@ function render(){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
     zikr.mount($('zikr-root'));
   }
-  if(page==='journal')main.innerHTML+=`<div class="module-cards journal-cards">${[...data.journal].sort((a,b)=>b.date.localeCompare(a.date)).map(j=>
-    `<article class="tile"><header class="section-head"><h2>${historyDate.format(new Date(j.date))}</h2>${edit('journal',j.id)}</header><p class="journal">${esc(j.note)}</p></article>`
-  ).join('')||section('Private entries',null,blank('What went well today? What would you like to do differently?'))}</div>`;
+  if(page==='journal')renderJournal();
   if(page==='money'){
-    main.insertAdjacentHTML('afterbegin',workspaceBar());
     main.insertAdjacentHTML('beforeend',`
       <div class="segmented module-tabs money-tabs" role="group" aria-label="Money sections">${moneySectionButtons(true)}</div>
       <dialog id="money-more-dialog" aria-labelledby="money-more-title">
