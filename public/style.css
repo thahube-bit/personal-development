@@ -1752,3 +1752,84 @@ button.money-list-row:hover{background:var(--wash)}
   #main[data-page=locked]{background:radial-gradient(ellipse at 20% 10%,#1f4a75,transparent 60%),linear-gradient(150deg,#0f1f33,#123a2c)}
   .login-brand{filter:drop-shadow(0 10px 24px color-mix(in srgb,var(--gold) 25%,transparent))}
 }
+
+/* Accounts cash flow */
+.cash-view{display:grid;gap:16px}
+.cash-view-heading{margin:0}
+.cash-view-heading h2{font-size:clamp(1.28rem,4.7vw,1.75rem)}
+#main[data-page=money] .cash-view-summary{
+  display:grid;gap:5px;padding:clamp(12px,3.3vw,22px);min-width:0;
+  border:1px solid color-mix(in srgb,var(--chart-line) 17%,transparent);
+}
+.cash-view-currency{
+  justify-self:start;padding:3px 7px;border-radius:7px;font-size:.73rem;font-weight:800;
+  background:var(--teal,var(--wash));color:var(--on-action,var(--ink));
+}
+.cash-view-currency.usd{background:var(--blue,var(--plum-wash))}
+.cash-view-summary h3{font-size:clamp(.96rem,4.4vw,1.55rem);overflow-wrap:anywhere}
+#main[data-page=money] .cash-view-summary h3.is-negative{color:var(--pink,#ffc0c4)}
+.cash-view-activity h3{margin-bottom:9px;font-size:1rem}
+.cash-view-account{
+  position:relative;min-width:0;border:1px solid var(--line);border-radius:15px;background:var(--paper);
+}
+.cash-view-detail{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px 10px;width:100%;
+  min-width:0;padding:10px 12px;border:0;border-radius:inherit;background:transparent;text-align:left;
+}
+.cash-view-detail:hover{background:var(--wash)}
+.cash-view-glyph{
+  display:grid;place-items:center;width:clamp(32px,8vw,42px);aspect-ratio:1;border-radius:12px;
+  background:var(--sand-wash);color:var(--action);
+}
+.cash-view-bank{background:var(--wash);color:var(--teal,var(--action))}
+.cash-view-glyph.cash-view-savings{background:var(--plum-wash);color:var(--plum)}
+.icon-money-bank::before{
+  inset:1px 0 auto;height:9px;background:currentColor;
+  clip-path:polygon(50% 0,100% 75%,100% 97%,0 97%,0 75%,50% 0,50% 23%,16% 76%,84% 76%,50% 23%);
+}
+.icon-money-bank::after{
+  inset:9px 2px 2px;border-bottom:2px solid;
+  background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 5px);
+}
+.cash-view-account-name{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}
+.cash-view-account-balance{
+  padding-right:34px;min-width:0;max-width:40vw;text-align:right;
+  font-size:clamp(.84rem,3.3vw,1.1rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.cash-view-account-balance.is-negative{color:var(--warning)}
+.cash-view-flows{
+  display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;
+  padding-top:8px;border-top:1px solid var(--line);font-size:clamp(.77rem,2.8vw,.98rem);
+}
+.cash-view-flows>span{display:flex;gap:7px;min-width:0;align-items:flex-start}
+.cash-view-flows>span+span{padding-left:8px;border-left:1px solid var(--line)}
+.cash-view-flows>span>span:last-child{display:grid;min-width:0;gap:2px;overflow-wrap:anywhere}
+.cash-view-arrow{font-size:1.05rem;font-weight:800;line-height:1.15}
+.cash-view-arrow.in{color:var(--teal,var(--action))}
+.cash-view-arrow.out{color:var(--pink,var(--warning))}
+.cash-view-edit{
+  position:absolute;inset:3px 3px auto auto;display:grid;place-items:center;width:44px;height:44px;
+  border:0;border-radius:12px;background:transparent;color:var(--muted);
+}
+.cash-view-edit:hover{background:var(--wash);color:var(--ink)}
+#main[data-page=money] .cash-view-investments{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;
+  margin:0;padding:clamp(15px,4vw,25px);text-align:left;
+  background:radial-gradient(ellipse at 100% 105%,color-mix(in srgb,var(--teal,var(--action)) 27%,transparent),transparent 67%),
+    linear-gradient(128deg,var(--dark),var(--panel-end,var(--dark)));
+}
+.cash-view-investment-copy{display:grid;gap:6px;min-width:0}
+.cash-view-investment-copy>span{color:var(--teal,var(--chart-line));font-weight:750}
+.cash-view-investment-copy>strong{font-size:clamp(1.07rem,5.2vw,2.1rem);line-height:1.05;overflow-wrap:anywhere}
+.cash-view-coins{position:relative;width:clamp(53px,17vw,96px);aspect-ratio:1}
+.cash-view-coins i{
+  position:absolute;width:34%;height:63%;right:5%;bottom:11%;border-radius:36% / 11%;
+  border:1px solid var(--highlight,var(--sand-wash));
+  background:repeating-linear-gradient(to top,#0002 0 1px,transparent 1px 19%),
+    linear-gradient(110deg,var(--highlight,var(--sand-wash)),var(--accent) 76%);
+}
+.cash-view-coins i:nth-child(2){height:44%;right:43%}
+.cash-view-coins i:nth-child(3){
+  width:36%;height:auto;aspect-ratio:1;right:24%;bottom:3%;border:2px solid var(--highlight,var(--sand-wash));
+  border-radius:50%;background:var(--accent);box-shadow:inset 0 0 0 2px #0003;transform:rotate(-14deg);
+}

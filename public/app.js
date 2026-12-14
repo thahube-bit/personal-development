@@ -169,7 +169,7 @@ const button = (title, action, kind='secondary') => `<button class="${kind}" dat
 const section = (title,action,body) => `<section class="tile"><div class="section-head"><h2>${title}</h2>${action||''}</div>${body}</section>`;
 const blank = text => `<p class="empty">${text}</p>`;
 const row = (title,sub,actions='') => `<div class="row"><div><strong>${esc(title)}</strong><small>${esc(sub)}</small></div><div class="actions">${actions}</div></div>`;
-const edit = (kind,id) => button('Edit',`edit:${kind}:${id}`);
+const edit = (kind,id) => button('Edit',`edit:${kind}:${kind==='accounts'?encodeURIComponent(id):id}`);
 const add = (kind,title='Add '+names[kind]) => button(title,`edit:${kind}`);
 const meter = value => `<progress value="${Math.max(0,Math.min(100,value))}" max="100" aria-label="Progress"></progress>`;
 const titleFor = id => data.accounts.find(a=>a.id===id)?.title || '';
@@ -1620,46 +1620,56 @@ function renderAccounts(){
   });
   const totalFor = (items,currency) => items.reduce((sum,{account,balance})=>
     sum+(currencyOf(account)===currency?balance:0),0);
-  const accountList = items => `<h3 class="accounts-period">All-time activity</h3>
-    <ul class="accounts-list">${items.map(({account:a,balance,moneyIn,moneyOut})=>{
-      const c=currencyOf(a);
-      return `<li class="account-row">
-        <button class="account-details" type="button" data-action="account-history:${esc(encodeURIComponent(a.id))}">
-          <strong>${esc(a.title)} <span class="account-arrow" aria-hidden="true">›</span></strong>
-          <small>${money(balance,c)} · ${esc(a.kind)}${a.archived?' · Archived':''}</small>
-          <span class="account-flows">
-            <span><small>Money in</small><b>${money(moneyIn,c)}</b></span>
-            <span><small>Money out</small><b>${money(moneyOut,c)}</b></span>
-          </span>
-        </button>
-        ${edit('accounts',a.id)}
-      </li>`;
-    }).join('')}</ul>`;
+  const accountList = items => `<ul class="accounts-list cash-view-list">${items.map(({account:a,balance,moneyIn,moneyOut})=>{
+    const c=currencyOf(a), id=esc(encodeURIComponent(a.id));
+    const icon={Bank:'money-bank',Cash:'money',Savings:'goals'}[a.kind]||'money';
+    return `<li class="cash-view-account">
+      <button class="cash-view-detail" type="button" data-action="account-history:${id}">
+        <span class="cash-view-glyph cash-view-${a.kind.toLowerCase()}" aria-hidden="true">
+          <span class="nav-icon icon-${icon}"></span>
+        </span>
+        <span class="cash-view-account-name">
+          <strong>${esc(a.title)}</strong><small>${esc(a.kind)}${a.archived?' · Archived':''}</small>
+        </span>
+        <strong class="cash-view-account-balance${balance<0?' is-negative':''}">${money(balance,c)}</strong>
+        <span class="cash-view-flows">
+          <span><span class="cash-view-arrow in" aria-hidden="true">↓</span><span><small>Money in</small><b>${money(moneyIn,c)}</b></span></span>
+          <span><span class="cash-view-arrow out" aria-hidden="true">↑</span><span><small>Money out</small><b>${money(moneyOut,c)}</b></span></span>
+        </span>
+      </button>
+      <button type="button" class="cash-view-edit" data-action="edit:accounts:${id}" aria-label="Edit ${esc(a.title)}">
+        <span class="nav-icon icon-more" aria-hidden="true"></span>
+      </button>
+    </li>`;
+  }).join('')}</ul>`;
 
   const regular=accounts.filter(({account})=>account.kind!=='Investment');
   const investments=accounts.filter(({account})=>account.kind==='Investment');
   const investmentTotal=totalFor(investments,'MVR')+usdToMvr(totalFor(investments,'USD'));
 
-  main.innerHTML+=`<div class="section-head">
-    <h2 id="accounts-title" tabindex="-1">Accounts</h2>${button('+ Add account','edit:accounts','primary')}
-  </div>
-  <div class="accounts-currencies money-account-layout">
-    <div class="money-account-summaries">
-      ${currencies.map(c=>`<section class="money-balance">
-        <small>${c} balance</small><h2>${money(totalFor(regular,c),c)}</h2>
-      </section>`).join('')}
+  main.innerHTML+=`<div class="cash-view">
+    <div class="section-head cash-view-heading">
+      <h2 id="accounts-title" tabindex="-1">Accounts</h2>${button('+ Add account','edit:accounts','primary')}
     </div>
-    <section class="tile accounts-currency">
+    <div class="money-account-summaries">
+      ${currencies.map(c=>{
+        const balance=totalFor(regular,c);
+        return `<section class="money-balance cash-view-summary" aria-label="${c} balance">
+          <span class="cash-view-currency ${c.toLowerCase()}" aria-hidden="true">${c}</span>
+          <small>${c} balance</small><h3 class="${balance<0?'is-negative':''}">${money(balance,c)}</h3>
+        </section>`;
+      }).join('')}
+    </div>
+    <section class="cash-view-activity" aria-labelledby="cash-view-activity-title">
+      <h3 id="cash-view-activity-title">All-time activity</h3>
       ${regular.length?accountList(regular):blank('No regular accounts yet.')}
     </section>
-    ${investments.length?`<section class="tile accounts-currency wide" aria-labelledby="investment-accounts">
-      <div class="money-balance">
-        <small id="investment-accounts">Total investment balance</small>
-        <h2>${money(investmentTotal,'MVR')}</h2>
-        <p><small>${investmentRateLabel}</small></p>
-      </div>
-      ${accountList(investments)}
-    </section>`:''}
+    ${investments.length?`<button class="money-balance cash-view-investments" type="button" data-action="money:investments">
+      <span class="cash-view-investment-copy"><span>Investments</span><strong>${money(investmentTotal,'MVR')}</strong>
+        <small>${investmentRateLabel}</small>
+      </span>
+      <span class="cash-view-coins" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>`:''}
   </div>`;
 }
 
@@ -2427,7 +2437,7 @@ main.addEventListener('click',async e=>{
       main.querySelector(`[data-action="stats-step:${kind}"]`).focus();
     }
     if(cmd==='category')openReportActivity(decodeURIComponent(kind));
-    if(cmd==='edit')open(kind,kind==='byHeart'&&id?decodeURIComponent(id):id);
+    if(cmd==='edit')open(kind,id&&['accounts','byHeart'].includes(kind)?decodeURIComponent(id):id);
     if(cmd==='deposit')open('deposit',kind);
     if(cmd==='habit'){
       const now=new Date(), day=dateKey(now);
