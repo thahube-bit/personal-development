@@ -1707,15 +1707,16 @@ button.money-list-row:hover{background:var(--wash)}
 .habit-row .habit-check[aria-pressed=false]{color:transparent}
 
 /* Blue & Gold: macaw palette on the Steady Night layout */
-.theme-swatch.swatch-macaw{background:linear-gradient(125deg,#0f1f33 26%,#1f5f9e 26% 50%,#5bb8f0 50% 70%,#f7c531 70% 88%,#8cc63f 88%)}
+[data-palette=macaw],.theme-swatch.swatch-macaw{--macaw-gold:#f6d56b;--macaw-green:#a5cf70}
+.theme-swatch.swatch-macaw{background:linear-gradient(125deg,#0f1f33 26%,#1f5f9e 26% 50%,#5bb8f0 50% 70%,var(--macaw-gold) 70% 88%,var(--macaw-green) 88%)}
 :root[data-theme=night][data-palette=macaw]:not([data-theme=finch],[data-theme=graphite]){
   --page:#0f1f33;--paper:#17304d;--wash:#1c3a5d;--line:#2a4d73;--dark:#0b1726;--panel-end:#1b4a7a;
-  --ink:#f3f8ff;--muted:#a9c3dd;--action:#f7c531;--action-hover:#ffd95e;--accent:#f7c531;--highlight:#f7c531;
-  --gold:#f7c531;--blue:#5bb8f0;--mint:#8cc63f;--pink:#ff9a7a;--teal:#4fd1c5;--lilac:#9fc7ff;--feather:#5bb8f0;
+  --ink:#f3f8ff;--muted:#a9c3dd;--action:var(--gold);--action-hover:#fbe195;--accent:var(--gold);--highlight:var(--gold);
+  --gold:var(--macaw-gold);--blue:#5bb8f0;--mint:var(--macaw-green);--pink:#ff9a7a;--teal:#4fd1c5;--lilac:#9fc7ff;--feather:#5bb8f0;
   --plum:#9fc7ff;--warning:#ff9a7a;--sand-wash:#3a3418;--plum-wash:#1f3f66;--teal-line:#2f5a85;--on-action:#0f1f33;
   --panel-gradient:linear-gradient(140deg,#1c3a5d,#1b4a7a);
   :is(#sidebar,#mobile-menu){
-    --sidebar-text:#f3f8ff;--sidebar-muted:#a9c3dd;--sidebar-accent:#f7c531;--sidebar-rule:#ffffff1f;
+    --sidebar-text:#f3f8ff;--sidebar-muted:#a9c3dd;--sidebar-accent:var(--gold);--sidebar-rule:#ffffff1f;
     background:linear-gradient(170deg,#1a3f68,#12304f 55%,#0f2a3d);
   }
   input,select,textarea{background:#12273f;border-color:#2f5a85}
@@ -1736,8 +1737,8 @@ button.money-list-row:hover{background:var(--wash)}
   .segmented.module-tabs{background:#12273ff5;border-color:#2a4d73}
   .zikr-tap{background:radial-gradient(circle at 50% 30%,#1f4a75,#0f2440 75%)}
   .zikr-tap:active{background:#1c3a5d}
-  .zikr-picker select,.zikr-hero .zikr-quiet{background:#12273f;border-color:#f7c53144}
-  .zikr-ring{background:conic-gradient(var(--gold) var(--zikr-progress),#2a4d73 0);box-shadow:0 0 0 8px #f7c53112,0 0 48px #f7c5312e}
+  .zikr-picker select,.zikr-hero .zikr-quiet{background:#12273f;border-color:color-mix(in srgb,var(--gold) 27%,transparent)}
+  .zikr-ring{background:conic-gradient(var(--gold) var(--zikr-progress),#2a4d73 0);box-shadow:0 0 0 8px color-mix(in srgb,var(--gold) 7%,transparent),0 0 48px color-mix(in srgb,var(--gold) 18%,transparent)}
   progress:not(.habit-trend progress){background:#2a4d73}
   progress:not(.habit-trend progress)::-webkit-progress-bar{background:#2a4d73}
   .habit-comparison>div,.zikr-metrics>div,.nakaiy-averages dl>div,.tides-events div,.account-details,.money-more-links>button,.stats-metrics,.by-heart-sentence{background:#12273f}
@@ -1745,9 +1746,9 @@ button.money-list-row:hover{background:var(--wash)}
   .money-glyph.income,#main[data-page=money] .stat-income .stat-label>span{background:#24402a;color:var(--mint)}
   .money-glyph.expense,#main[data-page=money] .stat-expense .stat-label>span{background:#40302a;color:var(--pink)}
   .countdown-hero .countdown-actions button{background:#ffffff0a}
-  .nakaiy-catalog button[aria-pressed=true]{background:#3a3418;border-color:#f7c53155;color:var(--gold)}
-  .theme-option[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 8px 20px #f7c53122}
-  .primary{box-shadow:0 6px 18px #f7c5312e}
+  .nakaiy-catalog button[aria-pressed=true]{background:#3a3418;border-color:color-mix(in srgb,var(--gold) 33%,transparent);color:var(--gold)}
+  .theme-option[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 8px 20px color-mix(in srgb,var(--gold) 13%,transparent)}
+  .primary{box-shadow:0 6px 18px color-mix(in srgb,var(--gold) 18%,transparent)}
   #main[data-page=locked]{background:radial-gradient(ellipse at 20% 10%,#1f4a75,transparent 60%),linear-gradient(150deg,#0f1f33,#123a2c)}
-  .login-brand{filter:drop-shadow(0 10px 24px #f7c53140)}
+  .login-brand{filter:drop-shadow(0 10px 24px color-mix(in srgb,var(--gold) 25%,transparent))}
 }
