@@ -71,6 +71,7 @@ mobileMenu.addEventListener('click',e=>{
     if(e.clientY<bounds.top || e.clientY>=bounds.bottom || e.clientX<bounds.left || e.clientX>=bounds.right)mobileMenu.close();
     return;
   }
+  if(e.target.closest('[data-signout]')){mobileMenu.close();signOut();return;}
   const link=e.target.closest('a');
   if(!link)return;
   mobileMenu.close();
@@ -92,9 +93,15 @@ function workspaceNavigation(page,desktop=false){
     <p class="sidebar-group-title" aria-hidden="true">${label}</p>
     ${ids.map(id=>navLink(id,page)+(desktop&&id==='money'&&page===id
       ?`<div class="money-subnav" role="group" aria-label="Money sections">${moneySectionButtons()}</div>`:'')).join('')}
-  </div>`).join('')+`<div class="sidebar-footer">${navLink('settings',page)}</div>`;
+  </div>`).join('')+`<div class="sidebar-footer">${navLink('settings',page)}<button type="button" class="nav-signout" data-signout aria-label="Sign out" title="Sign out">
+    <span class="nav-icon icon-signout" aria-hidden="true"></span><span class="sidebar-label">Sign out</span></button></div>`;
+}
+async function signOut(){
+  try{await api('POST',null,'logout');}catch{}
+  login();
 }
 $('nav').addEventListener('click',e=>{
+  if(e.target.closest('[data-signout]')){signOut();return;}
   const section=e.target.closest('[data-money-view]');
   if(section)selectMoneyView(section.dataset.moneyView);
 });
@@ -179,6 +186,7 @@ async function api(method='GET',payload,action=''){
 }
 async function load(){
   const generation=viewGeneration;
+  if(resetLink()){resetPassword(resetLink());return;}
   try {
     const result=await api();
     if(generation!==viewGeneration)return;
@@ -345,7 +353,9 @@ function login(){
   main.innerHTML=`<div class="login"><img class="login-brand" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="64" height="64"><h1>Welcome back</h1><form id="login" class="tile formstack">
     ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
     <label>${emailLogin?'Steady Days password':'Owner passphrase'}<input required type="password" name="password" autocomplete="current-password"></label>
-    <button class="primary">Sign in</button><p id="login-error" role="alert"></p></form></div>`;
+    <button class="primary">Sign in</button><p id="login-error" role="alert"></p>
+    ${emailLogin?'<button type="button" class="link-button" id="forgot-password">Forgot password?</button>':''}</form></div>`;
+  if(emailLogin)$('forgot-password').onclick=forgotPassword;
   $('login').onsubmit=async e=>{
     e.preventDefault();
     const form=e.currentTarget, submit=form.querySelector('button');
@@ -355,6 +365,48 @@ function login(){
     finally{submit.disabled=false;}
   };
 }
+function forgotPassword(){
+  main.innerHTML=`<div class="login"><img class="login-brand" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="64" height="64"><h1>Reset password</h1><form id="reset-request" class="tile formstack">
+    <p class="muted">Enter your Gmail address. If it matches this workspace, we’ll email you a link to choose a new password. The link works for 30 minutes.</p>
+    <label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>
+    <button class="primary">Send reset link</button><p id="reset-message" role="status"></p>
+    <button type="button" class="link-button" id="back-to-login">Back to sign in</button></form></div>`;
+  $('back-to-login').onclick=login;
+  $('reset-request').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget, submit=form.querySelector('.primary');
+    submit.disabled=true;
+    try{
+      await api('POST',Object.fromEntries(new FormData(form)),'reset-request');
+      $('reset-message').textContent='If that address matches, a reset link is on its way. Check your inbox and spam folder.';
+    }catch(err){$('reset-message').textContent=err.message;}
+    finally{submit.disabled=false;}
+  };
+}
+function resetPassword(resetToken){
+  hidePrivateWorkspace();
+  delete main.dataset.page;
+  main.innerHTML=`<div class="login"><img class="login-brand" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="64" height="64"><h1>Choose a new password</h1><form id="reset-confirm" class="tile formstack">
+    <label>New password<input required type="password" name="password" minlength="14" maxlength="128" autocomplete="new-password"></label>
+    <label>Repeat new password<input required type="password" name="repeat" minlength="14" maxlength="128" autocomplete="new-password"></label>
+    <p class="muted">Use 14 to 128 characters. Every signed-in device will be signed out.</p>
+    <button class="primary">Save new password</button><p id="reset-error" role="alert"></p></form></div>`;
+  $('reset-confirm').onsubmit=async e=>{
+    e.preventDefault();
+    const form=e.currentTarget, submit=form.querySelector('.primary');
+    const {password,repeat}=Object.fromEntries(new FormData(form));
+    if(password!==repeat){$('reset-error').textContent='The two passwords don’t match.';return;}
+    submit.disabled=true;
+    try{
+      await api('POST',{token:resetToken,password},'reset-confirm');
+      history.replaceState(null,'',location.pathname);
+      emailLogin=true;
+      login();
+      $('login-error').textContent='Password changed. Sign in with your new password.';
+    }catch(err){$('reset-error').textContent=err.message;submit.disabled=false;}
+  };
+}
+const resetLink = () => location.hash.match(/^#reset=([a-f0-9-]{72})$/)?.[1];
 const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const reviewPeriods = {weekly:7,monthly:30,yearly:365};
 const checkinLabels = {'on-time':'On time',late:'Late',missed:'Missed',completed:'Completed'};
@@ -991,7 +1043,25 @@ function dashboardProgress({id,icon,title,description,href,action,label,complete
       <p class="muted">${description}</p>
       <a class="dashboard-pill" href="#${href}" data-action="${action}">${label}</a>
     </div>
-    <div class="dashboard-ring" style="--progress:${percent}%" aria-hidden="true"><span>${percent}%</span></div>
+    <div class="dashboard-ring" data-progress="${percent}" aria-hidden="true"><span>${percent}%</span></div>
+  </section>`;
+}
+
+function dashboardGlance(){
+  const goals=data.goals.filter(g=>!g.archived);
+  const goalAverage=goals.length?Math.round(goals.reduce((sum,g)=>sum+g.progress,0)/goals.length):0;
+  const spent=totals(currentDay.slice(0,7),'MVR').expense;
+  const next=[...(data.countdowns||[])].filter(e=>e.date>=currentDay).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  const nextDays=next?countdownDays(currentDay,next.date):null;
+  const entries=data.journal.filter(j=>j.date.slice(0,7)===currentDay.slice(0,7)).length;
+  const tile=(id,icon,label,value,detail)=>`<a class="glance-tile glance-${id}" href="#${icon}">
+    <span class="glance-icon" aria-hidden="true"><span class="nav-icon icon-${icon}"></span></span>
+    <small>${label}</small><strong>${value}</strong><span class="glance-detail">${detail}</span></a>`;
+  return `<section class="dashboard-glance" aria-label="Today at a glance">
+    ${tile('goals','goals','Goals',goals.length?goalAverage+'%':'—',goals.length?`${goals.length} active`:'Add your first goal')}
+    ${tile('money','money','Spent this month',money(spent,'MVR'),'MVR accounts')}
+    ${tile('countdowns','countdowns','Next event',next?(nextDays===0?'Today':nextDays+(nextDays===1?' day':' days')):'—',next?esc(next.title):'No upcoming events')}
+    ${tile('journal','journal','Journal',String(entries),entries===1?'entry this month':'entries this month')}
   </section>`;
 }
 
@@ -1031,7 +1101,7 @@ function render(){
     tides:'<a class="secondary tides-link" href="#nakaiy">Nakaiy calendar</a>'
   };
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
-  main.innerHTML=page==='dashboard'?'':`<header class="top"><div><p class="eyebrow muted">${todayLabel()}</p><h1>${title}</h1></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
+  main.innerHTML=page==='dashboard'?'':`<header class="top"><div class="top-title"><span class="page-chip" aria-hidden="true"><span class="nav-icon icon-${page}"></span></span><div><p class="eyebrow muted">${todayLabel()}</p><h1>${title}</h1></div></div>${headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:''}</header>`;
   if(page==='dashboard'){
     const q=dailyQuote(currentDay);
     const english=englishPlan();
@@ -1054,6 +1124,7 @@ function render(){
           <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
         </div>
       </section>
+      ${dashboardGlance()}
       <div class="dashboard-progress-list">
         ${dashboardProgress({id:'habits',icon:'habits',title:'Today’s habits',href:'habits',action:'dashboard-open-habits',label:'Open habits',
           description:due.length?`${completed} of ${due.length} habits completed`:'No habits scheduled today',
@@ -1064,6 +1135,7 @@ function render(){
       </div>
     </div>
     ${workspaceAlerts()}`;
+    main.querySelectorAll('[data-progress]').forEach(el=>el.style.setProperty('--progress',el.dataset.progress+'%'));
     updateDashboardAlerts();
   }
   if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
@@ -2277,6 +2349,7 @@ function refreshDay(){
   }
 }
 window.addEventListener('hashchange',()=>{
+  if(resetLink()){resetPassword(resetLink());return;}
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
   if(route()!=='english')byHeartId='';
