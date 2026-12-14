@@ -1340,3 +1340,198 @@ button.money-list-row:hover{background:var(--wash)}
   .login .tile{background:var(--paper)}
   :focus-visible{outline-color:var(--action)}
 }
+
+/* Page header icon, dashboard glance tiles, sign out, password reset (all themes) */
+.top-title{display:flex;align-items:center;gap:12px;min-width:0}
+.top-title>div{min-width:0}
+.page-chip{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:15px;background:var(--wash);color:var(--action)}
+.page-chip .nav-icon{width:22px;height:22px}
+#main:has(.zikr-counter-screen) .page-chip{display:none}
+.dashboard-glance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:760px){.dashboard-glance{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.glance-tile{--c:var(--action);display:grid;align-content:start;gap:3px;min-width:0;padding:15px 16px;border-radius:20px;text-decoration:none;color:var(--ink);background:var(--paper);border:1px solid var(--line);box-shadow:var(--lift)}
+.glance-tile:hover{transform:translateY(-1px)}
+.glance-icon{display:grid;place-items:center;width:36px;height:36px;margin-bottom:7px;border-radius:12px;background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c)}
+.glance-tile small{color:var(--muted);font-size:.78rem;font-weight:600}
+.glance-tile strong{font-size:clamp(1.15rem,5vw,1.5rem);font-weight:760;letter-spacing:-.03em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.15}
+.glance-detail{font-size:.78rem;font-weight:650;color:var(--c);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.glance-goals{--c:var(--accent)}.glance-money{--c:var(--action)}.glance-countdowns{--c:var(--plum)}.glance-journal{--c:var(--warning)}
+.nav-signout{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;margin-top:2px;padding:8px 10px;border:0;border-radius:11px;background:transparent;color:var(--sidebar-muted,var(--muted));font-weight:610;text-align:left;white-space:nowrap}
+.nav-signout:hover{background:#ffffff17;color:var(--sidebar-text,var(--ink))}
+@media(min-width:851px){#sidebar.compact .nav-signout{justify-content:center;padding-inline:0}}
+.icon-signout::before{top:3px;bottom:3px;left:2px;width:9px;border:1.7px solid;border-right:0;border-radius:3px 0 0 3px}
+.icon-signout::after{top:6px;right:3px;width:6px;height:6px;border-top:1.7px solid;border-right:1.7px solid;transform:rotate(45deg);box-shadow:-2px -2px 0 -1px transparent}
+.icon-signout{background:linear-gradient(currentColor 0 0) 7px 9px/10px 1.7px no-repeat}
+.link-button{justify-self:start;min-height:44px;padding:6px 0;border:0;background:none;color:var(--action);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+#reset-message:empty,#reset-error:empty,#login-error:empty{display:none}
+#reset-message,#reset-error,#login-error{margin:0;font-size:.9rem}
+
+/* Steady Night: per-module colour and richer cards */
+:root[data-theme=night]:not([data-theme=finch],[data-theme=graphite]){
+  --gold:#f5c96a;--blue:#8ec5ea;--mint:#9fd8a8;--pink:#f0a6b5;--teal:#7fd6c2;--lilac:#cdb8f2;
+  body{background:
+    radial-gradient(600px 420px at 100% -5%,#f5c96a14,transparent 70%),
+    radial-gradient(520px 520px at -10% 105%,#8ec5ea12,transparent 70%),
+    radial-gradient(ellipse at 85% -10%,#3b2a4a 0,transparent 560px),var(--page) fixed}
+
+  #main{--mod:var(--gold)}
+  #main[data-page=habits]{--mod:var(--mint)}
+  #main[data-page=journal],#main[data-page=countdowns]{--mod:var(--pink)}
+  #main[data-page=english],#main[data-page=tides]{--mod:var(--blue)}
+  #main[data-page=money]{--mod:var(--teal)}
+  #main[data-page=settings]{--mod:var(--lilac)}
+
+  /* header */
+  .page-chip{background:color-mix(in srgb,var(--mod) 16%,#322a40);color:var(--mod);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--mod) 28%,transparent),0 8px 22px color-mix(in srgb,var(--mod) 14%,transparent)}
+  .top .eyebrow{color:color-mix(in srgb,var(--mod) 65%,#c3b6c9)}
+  .top h1{font-size:clamp(1.8rem,7vw,2.7rem)}
+
+  /* cards */
+  .tile{background:linear-gradient(180deg,#372e46,#30283e);border:1px solid #ffffff0b;box-shadow:inset 0 1px 0 #ffffff0d,0 14px 32px #0000003a}
+  .tile h2,.section-head h2{font-weight:720}
+  .row{border-color:#ffffff10}
+  input,select,textarea{border-radius:12px;border-color:#5a4d6888}
+  input:focus,select:focus,textarea:focus{border-color:var(--mod);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--mod) 25%,transparent)}
+  .primary{box-shadow:0 6px 18px #f5c96a2e}
+  .primary:hover{background:var(--action-hover);border-color:var(--action-hover)}
+
+  /* progress bars take the module colour */
+  progress:not(.habit-trend progress){appearance:none;-webkit-appearance:none;height:8px;border:0;border-radius:99px;background:#463a54;overflow:hidden}
+  progress:not(.habit-trend progress)::-webkit-progress-bar{background:#463a54;border-radius:99px}
+  progress:not(.habit-trend progress)::-webkit-progress-value{background:linear-gradient(90deg,color-mix(in srgb,var(--mod) 55%,#46385a),var(--mod));border-radius:99px}
+  progress:not(.habit-trend progress)::-moz-progress-bar{background:var(--mod);border-radius:99px}
+
+  /* tabs: active tab in the module colour */
+  .segmented button[aria-pressed=true],.segmented.module-tabs button[aria-pressed=true],
+  .cash-ranges button[aria-pressed=true],.activity-types button[aria-pressed=true],
+  #main[data-page=money] .activity-types button[aria-pressed=true]{background:var(--mod);border-color:var(--mod);color:#241d30;box-shadow:0 6px 16px color-mix(in srgb,var(--mod) 28%,transparent)}
+  .segmented button{border-radius:12px}
+  .segmented.module-tabs{border-radius:20px;padding:5px;box-shadow:0 10px 30px #00000059}
+  .segmented.module-tabs button{border-radius:14px;font-weight:650}
+
+  /* hero panels */
+  :is(.habit-hero,.nakaiy-feature,.tides-gauge,.copy-passage,.english-course,.zikr-hero),
+  #main[data-page=money] :is(.money-feature,.money-balance){
+    background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--mod) 28%,transparent),transparent 62%),linear-gradient(145deg,#3b3049,#28304d);
+    border:1px solid color-mix(in srgb,var(--mod) 20%,transparent);
+    box-shadow:0 18px 40px #0000004d;color:var(--ink);
+  }
+  :is(.habit-hero h2,.habit-hero-comparison,.nakaiy-feature .eyebrow,.nakaiy-range,.copy-passage .eyebrow,.english-course>.eyebrow),
+  #main[data-page=money] :is(.money-feature,.money-balance) :is(.eyebrow,small){color:var(--mod)}
+  :is(.habit-hero-number strong,.tides-value){color:var(--mod);text-shadow:0 0 24px color-mix(in srgb,var(--mod) 35%,transparent)}
+  .habit-hero::after{border-color:color-mix(in srgb,var(--mod) 22%,transparent);box-shadow:0 0 0 22px color-mix(in srgb,var(--mod) 7%,transparent),0 0 0 46px color-mix(in srgb,var(--mod) 4%,transparent)}
+  .habit-hero progress::-webkit-progress-value{background:var(--mod)}
+  #main[data-page=money] .money-feature{--chart-line:var(--teal)}
+  .nakaiy-feature::after{background:repeating-radial-gradient(circle,#f5c96a26 0 1px,transparent 1px 22px)}
+  .nakaiy-feature button{background:#241d30aa;border-color:#f5c96a55;color:var(--ink)}
+  .tides-gauge .tides-line{stroke:var(--blue)}
+  .english-course{display:grid}
+
+  /* dashboard */
+  .dashboard-greeting h1{font-size:clamp(1.9rem,7.5vw,3.4rem)}
+  .dashboard-greeting-icon{background:var(--gold)}
+  .dashboard-greeting-icon.is-evening{box-shadow:-.12em .1em var(--gold)}
+  .dashboard-content .quote{background:radial-gradient(90% 80% at 85% 20%,#f5c96a24,transparent 60%),linear-gradient(140deg,#4a2f4d,#2c2f52 60%,#1f3a4a);box-shadow:0 20px 44px #00000055}
+  .dashboard-habits{--progress-fill:var(--mint);--progress-tint:#2f3d38;--progress-ink:var(--mint)}
+  .dashboard-english{--progress-fill:var(--blue);--progress-tint:#26344c;--progress-ink:var(--blue)}
+  .dashboard-ring{background:conic-gradient(var(--progress-fill) var(--progress,0%),#463a54 0);box-shadow:0 0 22px color-mix(in srgb,var(--progress-fill) 22%,transparent)}
+  .dashboard-ring span{background:#30283e}
+  .glance-tile{background:linear-gradient(180deg,#372e46,#30283e);border-color:#ffffff0b}
+  .glance-goals{--c:var(--gold)}.glance-money{--c:var(--teal)}.glance-countdowns{--c:var(--pink)}.glance-journal{--c:var(--blue)}
+
+  /* goals: each card its own colour */
+  .goal-card{--mod:var(--gold)}
+  .module-cards .goal-card:nth-child(4n+2){--mod:var(--blue)}
+  .module-cards .goal-card:nth-child(4n+3){--mod:var(--mint)}
+  .module-cards .goal-card:nth-child(4n+4){--mod:var(--pink)}
+  .goal-card header small{display:inline-flex;margin-bottom:8px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--mod) 16%,transparent);color:var(--mod);font-size:.7rem;font-weight:750;letter-spacing:.08em;text-transform:uppercase}
+  .goal-card h2{font-size:1.12rem}
+  .goal-next{color:var(--muted)}
+  .goal-progress strong{color:var(--mod);font-size:1.15rem}
+
+  /* habits: colourful icon chips */
+  .habit-checkin{background:linear-gradient(180deg,#372e46,#30283e);border:1px solid #ffffff0b}
+  .habit-checkin-list .habit-checkin:nth-child(4n+1) .habit-glyph{background:#4a3a2a;color:var(--gold)}
+  .habit-checkin-list .habit-checkin:nth-child(4n+2) .habit-glyph{background:#26344c;color:var(--blue)}
+  .habit-checkin-list .habit-checkin:nth-child(4n+3) .habit-glyph{background:#45303b;color:var(--pink)}
+  .habit-checkin-list .habit-checkin:nth-child(4n+4) .habit-glyph{background:#3d3150;color:var(--lilac)}
+  .habit-checkin.checked .habit-glyph{background:#2f3d38!important;color:var(--mint)!important}
+  .habit-checkin-copy small{color:var(--mod)}
+  .habit-check[aria-pressed=true]{box-shadow:0 0 16px #9fd8a855}
+  .habit-comparison>div,.zikr-metrics>div,.nakaiy-averages dl>div,.tides-events div{background:#2b2337;border:1px solid #ffffff0a}
+
+  /* journal */
+  .journal-cards .tile{position:relative;overflow:hidden}
+  .journal-cards .tile h2{color:var(--pink)}
+
+  /* english */
+  .english-question h2{font-size:clamp(1.2rem,5vw,1.6rem)}
+  .english-choices .secondary{border-radius:12px}
+  .vocabulary-word{background:radial-gradient(100% 90% at 100% 0%,#8ec5ea1f,transparent 60%),linear-gradient(180deg,#372e46,#30283e)}
+  .vocabulary-heading h3{color:var(--blue)}
+  .vocabulary-word blockquote{border-color:var(--blue)}
+  .by-heart-sentence{background:#2b2337;border-color:#ffffff12}
+
+  /* zikr */
+  .zikr-module{--zikr-mint:var(--gold);--zikr-gold:var(--gold)}
+  .zikr-hero{background:radial-gradient(60% 50% at 50% 58%,#f5c96a1c,transparent 70%),linear-gradient(150deg,#3b3049,#232a44)}
+  .zikr-ring{background:conic-gradient(var(--gold) var(--zikr-progress),#463a54 0);box-shadow:0 0 0 8px #f5c96a12,0 0 48px #f5c96a2e}
+  .zikr-tap{background:radial-gradient(circle at 50% 30%,#433756,#262036 75%)}
+  .zikr-tap:active{background:#3d3150}
+  .zikr-picker select,.zikr-hero .zikr-quiet{background:#2b2337;border-color:#f5c96a44;color:var(--ink)}
+  .zikr-list-row{border-color:#ffffff10}
+  .zikr-bar i{background:linear-gradient(var(--gold),#b9893a)}
+
+  /* money */
+  #main[data-page=money] .stat-income .stat-label>span,.money-glyph.income{background:#2f3d38;color:var(--mint)}
+  #main[data-page=money] .stat-expense .stat-label>span{background:#45303b;color:var(--pink)}
+  .money-glyph{background:#3d3150;color:var(--lilac)}
+  .money-glyph.expense{background:#45303b;color:var(--pink)}
+  #main[data-page=money] .ledger-entry{border:1px solid #ffffff0b;background:linear-gradient(180deg,#372e46,#30283e)}
+  .account-details{background:#2b2337;border-color:#ffffff12}
+  .account-details:hover{background:#352c44}
+  .money-more-links>button{background:#2b2337;border-color:#ffffff12}
+  .stats-metrics{background:#2b2337}
+  .stats-metrics button[aria-pressed=true]{border-bottom-color:var(--teal)}
+
+  /* countdown: each card its own colour */
+  .countdown-card{--c:var(--gold);background:radial-gradient(110% 130% at 0% 0%,color-mix(in srgb,var(--c) 26%,transparent),transparent 55%),linear-gradient(110deg,#3a2f48,#29304c);border:1px solid color-mix(in srgb,var(--c) 18%,transparent);box-shadow:0 14px 30px #00000040}
+  .countdown-list .countdown-card:nth-child(3n+2){--c:var(--pink)}
+  .countdown-list .countdown-card:nth-child(3n+3){--c:var(--blue)}
+  #main .countdown-card .countdown-number strong{color:var(--c);font-size:clamp(2rem,9vw,3.2rem);text-shadow:0 0 26px color-mix(in srgb,var(--c) 35%,transparent)}
+  .countdown-previous{filter:saturate(.75)}
+  .countdown-actions button{background:#ffffff0d;border-color:#ffffff26}
+  #main .countdown-heart[aria-pressed=true]{color:var(--pink)}
+
+  /* nakaiy & tides */
+  .nakaiy-catalog button[aria-pressed=true]{background:#4a3a2a;border-color:#f5c96a55;color:var(--gold)}
+  .tides-status{color:var(--gold);border-color:#f5c96a66}
+
+  /* settings */
+  .theme-option{border-radius:16px;border-color:#ffffff12}
+  .theme-option[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 8px 20px #f5c96a22}
+
+  /* navigation: each module keeps its colour */
+  :is(#sidebar,#mobile-menu) nav a .nav-icon{color:var(--nav-c,currentColor)}
+  :is(#sidebar,#mobile-menu) nav a:is([href="#dashboard"],[href="#goals"],[href="#zikr"],[href="#nakaiy"]){--nav-c:var(--gold)}
+  :is(#sidebar,#mobile-menu) nav a[href="#habits"]{--nav-c:var(--mint)}
+  :is(#sidebar,#mobile-menu) nav a:is([href="#journal"],[href="#countdowns"]){--nav-c:var(--pink)}
+  :is(#sidebar,#mobile-menu) nav a:is([href="#english"],[href="#tides"]){--nav-c:var(--blue)}
+  :is(#sidebar,#mobile-menu) nav a[href="#money"]{--nav-c:var(--teal)}
+  :is(#sidebar,#mobile-menu) nav a[href="#settings"]{--nav-c:var(--lilac)}
+  :is(#sidebar,#mobile-menu) nav a .nav-icon{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:10px;background:color-mix(in srgb,var(--nav-c,#fff) 14%,transparent)}
+  :is(#sidebar,#mobile-menu) nav a .nav-icon::before,:is(#sidebar,#mobile-menu) nav a .nav-icon::after{margin:6px}
+  :is(#sidebar nav a,#mobile-menu nav a)[aria-current=page]{background:color-mix(in srgb,var(--nav-c,#f5c96a) 14%,transparent);box-shadow:inset 3px 0 var(--nav-c,#f5c96a);color:#fff}
+  .nav-signout{color:#f0a6b5}
+  .nav-signout .nav-icon{display:inline-grid;width:32px;height:32px;border-radius:10px;background:#f0a6b51f;background-image:linear-gradient(currentColor 0 0);background-position:13px 15px;background-size:10px 1.7px;background-repeat:no-repeat}
+  .nav-signout .nav-icon::before{inset:9px auto 9px 8px;width:9px}
+  .nav-signout .nav-icon::after{top:12px;right:8px}
+  .nav-signout:hover{background:#f0a6b51a;color:#ffc2cc}
+
+  /* sign-in & reset screens */
+  .login{max-width:440px;padding-inline:16px}
+  .login h1{font-size:clamp(2rem,8vw,2.6rem);margin-top:4px}
+  .login-brand{filter:drop-shadow(0 10px 24px #f5c96a40)}
+  .login .tile{padding:22px;border-radius:24px}
+  .login .muted{line-height:1.5}
+}

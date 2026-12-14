@@ -60,6 +60,9 @@ export async function onRequest({ request, env }) {
     ]);
     return json({ ok: true }, 200, { 'Set-Cookie': cookie(token, 604800, secure) });
   }
+  if (request.method === 'POST' && (action === 'reset-request' || action === 'reset-confirm')) {
+    return passwordReset({ request, env, DB, owner, action, url, now:Date.now() });
+  }
   const token = request.headers.get('Cookie')?.match(/(?:^|;\s*)growth=([a-f0-9-]{72})(?:;|$)/)?.[1];
   const key = token && await sessionKey(token);
   if (!key || !await DB.prepare('SELECT token FROM sessions WHERE token = ? AND expires > ?').bind(key, Date.now()).first()) {
@@ -173,6 +176,65 @@ export async function onRequest({ request, env }) {
     return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0, secure) });
   }
   return json({ error: 'Unsupported method.' }, 405);
+}
+
+async function passwordReset({ request, env, DB, owner, action, url, now }) {
+  const { OWNER_PASSPHRASE, RESEND_API_KEY } = env;
+  const bucket = Math.floor(now / 600000);
+  const client = 'reset:' + (request.headers.get('CF-Connecting-IP') || 'local');
+  const limit = await DB.prepare(`INSERT INTO login_limits VALUES (?, ?, 1)
+    ON CONFLICT(client) DO UPDATE SET attempts = CASE WHEN bucket = excluded.bucket THEN attempts + 1 ELSE 1 END, bucket = excluded.bucket
+    RETURNING attempts`).bind(client, bucket).first();
+  if (limit.attempts > 5) return json({ error: 'Too many attempts. Try again in ten minutes.' }, 429);
+  if (!owner) return json({ error: 'Password reset works after Gmail sign-in is set up. Sign in with the owner passphrase instead.' }, 400);
+  await DB.prepare('CREATE TABLE IF NOT EXISTS password_reset (id INTEGER PRIMARY KEY CHECK (id = 1), token_hash TEXT NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL)').run();
+  const input = await readJSON(request, 2048);
+  const resetKey = value => hash('password-reset:' + value + OWNER_PASSPHRASE + owner.salt);
+  if (action === 'reset-request') {
+    if (!RESEND_API_KEY) return json({ error: 'Email reset is not set up yet. Add the RESEND_API_KEY secret in Cloudflare.' }, 503);
+    const sent = json({ ok: true });
+    if (normalizeEmail(input?.email) !== owner.email) return sent;
+    const previous = await DB.prepare('SELECT created FROM password_reset WHERE id = 1').first();
+    if (previous && now - previous.created < 120000) return sent;
+    const resetToken = crypto.randomUUID() + crypto.randomUUID();
+    await DB.prepare('INSERT INTO password_reset VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET token_hash = excluded.token_hash, expires = excluded.expires, created = excluded.created')
+      .bind(await resetKey(resetToken), now + 1800000, now).run();
+    const link = `${url.origin}/#reset=${resetToken}`;
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: env.RESET_EMAIL_FROM || 'Steady Days <onboarding@resend.dev>',
+        to: [owner.email],
+        subject: 'Reset your Steady Days password',
+        text: `Someone asked to reset your Steady Days password.\n\nOpen this link within 30 minutes to choose a new password:\n${link}\n\nIf this wasn't you, ignore this email. Your password stays the same.`
+      })
+    });
+    if (!response.ok) {
+      console.error('Reset email failed:', response.status);
+      await DB.prepare('DELETE FROM password_reset WHERE id = 1').run();
+      return json({ error: 'The reset email could not be sent. Try again later.' }, 502);
+    }
+    return sent;
+  }
+  const resetToken = input?.token;
+  const stored = await DB.prepare('SELECT token_hash, expires FROM password_reset WHERE id = 1').first();
+  if (typeof resetToken !== 'string' || !/^[a-f0-9-]{72}$/.test(resetToken) || !stored || stored.expires < now
+    || !equalDigest(await resetKey(resetToken), stored.token_hash)) {
+    return json({ error: 'This reset link is invalid or has expired. Ask for a new one.' }, 400);
+  }
+  if (typeof input.password !== 'string' || input.password.length < 14 || input.password.length > 128) {
+    return json({ error: 'Choose a password with 14 to 128 characters.' }, 400);
+  }
+  const salt = crypto.randomUUID();
+  const digest = await passwordHash(input.password, salt, OWNER_PASSPHRASE);
+  await DB.batch([
+    DB.prepare('UPDATE owner_login SET salt = ?, password_hash = ? WHERE id = 1').bind(salt, digest),
+    DB.prepare('DELETE FROM password_reset'),
+    DB.prepare('DELETE FROM sessions'),
+    DB.prepare('DELETE FROM login_limits WHERE client = ?').bind(client)
+  ]);
+  return json({ ok: true });
 }
 
 async function readJSON(request, limit) {
