@@ -1,4 +1,4 @@
-import { tideStationCoordinates, tideDayStart, tideHour, tideMinute, gaugeQuery, gaugeReadings } from './tide-data.js?v=034a280195bc';
+import { tideStationCoordinates, tideDayStart, tideHour, tideMinute, gaugeQuery, gaugeReadings, mmsTidesUrl, mmsPrediction } from './tide-data.js?v=afe37e24a35f';
 
 const timeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const dateTimeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
@@ -158,6 +158,17 @@ export function mountTides(root,selector,esc){
       +(ready?`<details class="tile tides-observations" ${open?'open':''}><summary>Observed sea level</summary>${gauge}</details>`:'');
   }
 
+  async function loadFallback(url,read,request){
+    try{
+      const upstream=await fetch(url,{
+        signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)])
+      });
+      return upstream.ok?read(await upstream.json()):null;
+    }catch{
+      return null;
+    }
+  }
+
   async function load(){
     if(!root.isConnected)return;
     if(document.hidden){timer=setTimeout(load,120000);return;}
@@ -170,20 +181,13 @@ export function mountTides(root,selector,esc){
       const response=await fetch('/api/tides?station='+encodeURIComponent(selector.value),{signal:request.signal});
       if(!response.ok)throw new Error('Tide feed unavailable.');
       const next=await response.json();
-      if(next.observed.status==='upstream-error'&&!request.signal.aborted){
-        try{
-          const now=Date.now();
-          const upstream=await fetch(gaugeQuery(selector.value,now),{
-            signal:AbortSignal.any([request.signal,AbortSignal.timeout(8000)])
-          });
-          if(upstream.ok){
-            const observed=gaugeReadings(await upstream.json(),selector.value,now);
-            if(observed.points.length)next.observed=observed;
-          }
-        }catch{
-          // The source link remains available if the browser cannot read the feed.
-        }
-      }
+      const station=selector.value, now=Date.now();
+      const [measured,predicted]=await Promise.all([
+        next.observed.status==='upstream-error'?loadFallback(gaugeQuery(station,now),data=>gaugeReadings(data,station,now),request):null,
+        next.forecast.status!=='available'?loadFallback(mmsTidesUrl,data=>mmsPrediction(data,station,now),request):null
+      ]);
+      if(measured?.points.length)next.observed=measured;
+      if(predicted?.status==='available')next.forecast=predicted;
       if(request.signal.aborted)return;
       feed=next;
       status.textContent='Feed checked '+dateTimeFormat.format(feed.checkedAt)+' · Maldives time';

@@ -1,8 +1,6 @@
 import { dateKey, shift } from '../../public/ledger.js';
-import { tideStations, tideHour, tideMinute, tideDayStart, tideStationCoordinates, tideExtremes, gaugeQuery, gaugeReadings, readings, thin } from '../../public/tide-data.js';
+import { tideStations, tideHour, tideMinute, tideDayStart, tideStationCoordinates, tideExtremes, gaugeQuery, gaugeReadings, readings, thin, mmsTidesUrl, mmsPrediction } from '../../public/tide-data.js';
 
-const mmsUrl='https://interlink.meteorology.gov.mv/api/dashboard';
-const mmsStations={Male2:'hulhule',hani:'hanimaadhoo',ganm:'gan'};
 const msroUrl='https://dlcgwsrtoihwascuencq.supabase.co/functions/v1/tide-api';
 
 async function jsonFrom(url,headers={}){
@@ -39,30 +37,12 @@ async function geoHubPrediction(env,station,now){
   };
 }
 
-async function mmsPrediction(station,now){
-  const body=await jsonFrom(mmsUrl);
-  const series=body?.tideSeries?.[mmsStations[station]];
-  if(!Array.isArray(series?.predicted)||!Array.isArray(series?.extremes)||typeof series.name!=='string'){
-    return {status:'unavailable'};
-  }
-  const start=tideDayStart(now), end=now+24*tideHour;
-  // Keep the samples that bracket midnight and the current time for interpolation.
-  const samples=readings(series.predicted,row=>[Number(row?.[0])*1000,row?.[1]],start-tideHour,end+tideHour);
-  if(!samples.some(point=>point.time>=now&&point.time<now+tideHour))return {status:'unavailable'};
-  const byType=['high','low'].flatMap(type=>readings(series.extremes.filter(event=>event?.type===type),
-    event=>[Date.parse(event.time),event.level],start,end).map(event=>({...event,type})));
-  return {
-    status:'available',source:'mms',island:series.name,datum:series.datum==='MSL'?'MSL':undefined,
-    events:byType.sort((a,b)=>a.time-b.time),points:samples
-  };
-}
-
 async function prediction(env,station,now){
   if(env.MSRO_TIDES_API_KEY){
     const forecast=await geoHubPrediction(env,station,now).catch(()=>({status:'unavailable'}));
     if(forecast.status==='available')return forecast;
   }
-  return mmsPrediction(station,now);
+  return mmsPrediction(await jsonFrom(mmsTidesUrl),station,now);
 }
 
 export async function tideRequest(request,env){

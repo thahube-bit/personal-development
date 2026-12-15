@@ -74,3 +74,24 @@ export function gaugeReadings(rows,station,now){
   const points=recent||freshest;
   return {status:points.length?'available':'unavailable',points:thin(points,10*tideMinute)};
 }
+
+export const mmsTidesUrl='https://interlink.meteorology.gov.mv/api/dashboard';
+const mmsStations={Male2:'hulhule',hani:'hanimaadhoo',ganm:'gan'};
+
+export function mmsPrediction(body,station,now){
+  const series=body?.tideSeries?.[mmsStations[station]];
+  if(!Array.isArray(series?.predicted)||!Array.isArray(series?.extremes)||typeof series.name!=='string'){
+    return {status:'unavailable'};
+  }
+  const start=tideDayStart(now), end=now+24*tideHour;
+  // Keep the samples that bracket midnight and the current time for interpolation.
+  const samples=readings(series.predicted,row=>[Number(row?.[0])*1000,row?.[1]],start-tideHour,end+tideHour);
+  if(!samples.some(point=>point.time>=now&&point.time<now+tideHour))return {status:'unavailable'};
+  const byType=['high','low'].flatMap(type=>readings(series.extremes.filter(event=>event?.type===type),
+    event=>[Date.parse(event.time),event.level],start,end).map(event=>({...event,type})));
+  return {
+    status:'available',source:'mms',island:series.name,datum:series.datum==='MSL'?'MSL':undefined,
+    events:byType.sort((a,b)=>a.time-b.time),points:samples
+  };
+}
+

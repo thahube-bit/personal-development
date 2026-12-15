@@ -10,8 +10,8 @@ import { createZikrView } from './zikr-view.js?v=26ddefe2d2c8';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
-import { tideStations } from './tide-data.js?v=034a280195bc';
-import { mountTides } from './tides-view.js?v=d2a27db745de';
+import { tideStations } from './tide-data.js?v=afe37e24a35f';
+import { mountTides } from './tides-view.js?v=0b8747ae71b3';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
