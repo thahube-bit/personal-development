@@ -1,5 +1,5 @@
-import { fluencyDays, fluencyWritingLimit, fluencyLesson } from './fluency.js?v=a148bec42005';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=491767b62cb4';
+import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=475aa3fab79e';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -117,7 +117,7 @@ const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
-let englishSection='blanks', byHeartId='', fluencyDay=0;
+let englishSection='blanks', byHeartId='', grammarUnit=0, grammarAttempt=null;
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
@@ -210,7 +210,8 @@ async function load(){
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
   zikr.clear();
-  fluencyDay=0;
+  grammarUnit=0;
+  grammarAttempt=null;
   nakaiyDate='';
   data=null;
   main.onkeydown=null;
@@ -809,112 +810,103 @@ function renderByHeart(){
   };
 }
 
-function renderFluency(){
-  const records=data.englishFluency||{};
-  const nextDay=Array.from({length:fluencyDays},(_,i)=>i+1).find(day=>!records[day]?.complete);
-  const day=fluencyDay||nextDay||fluencyDays;
-  const saved=records[day];
-  const complete=Object.values(records).filter(record=>record.complete).length;
-  const lesson=fluencyLesson(day);
-  main.insertAdjacentHTML('beforeend',`<div class="fluency-layout">
-    <section class="tile fluency-overview" aria-labelledby="fluency-title">
-      <div class="section-head"><div><p class="eyebrow">90 days · 15 minutes a day</p>
-        <h2 id="fluency-title" tabindex="-1">Speak and write with confidence</h2></div>
-        <strong>${complete} of ${fluencyDays} days complete</strong></div>
-      <progress value="${complete}" max="${fluencyDays}" aria-label="Fluency course progress"></progress>
-      <label>Practice day <select id="fluency-day">${Array.from({length:fluencyDays},(_,index)=>{
-        const number=index+1;
-        return `<option value="${number}" ${number===day?'selected':''}>Day ${number}${records[number]?.complete?' · Complete':''} · ${esc(fluencyLesson(number).title)}</option>`;
+function renderGrammar(){
+  const scores=data.englishGrammar||{};
+  const nextUnit=grammarUnits.findIndex((_,index)=>scores[index+1]!==3)+1;
+  const number=grammarUnit||nextUnit||grammarUnits.length;
+  const unit=grammarUnits[number-1];
+  const complete=Object.values(scores).filter(score=>score===3).length;
+  const attempt=grammarAttempt?.number===number?grammarAttempt:null;
+  main.insertAdjacentHTML('beforeend',`<div class="grammar-layout">
+    <section class="tile grammar-overview" aria-labelledby="grammar-title">
+      <div class="section-head"><h2 id="grammar-title">Grammar Practice</h2><strong>${complete} of ${grammarUnits.length} units complete</strong></div>
+      <progress value="${complete}" max="${grammarUnits.length}" aria-label="Grammar course progress"></progress>
+      <label>Grammar unit <select id="grammar-unit">${grammarUnits.map(({title},index)=>{
+        const n=index+1;
+        return `<option value="${n}" ${n===number?'selected':''}>Unit ${n} · ${esc(title)}${scores[n]===3?' ✓':''}</option>`;
       }).join('')}</select></label>
     </section>
-    <section class="tile fluency-lesson" aria-labelledby="fluency-lesson-title">
-      <div><p class="eyebrow">Day ${day} · ${esc(lesson.phase)}</p>
-        <h2 id="fluency-lesson-title" tabindex="-1">${esc(lesson.title)}</h2></div>
-      <p>${esc(lesson.scenario)}</p>
-      <form id="fluency-form" class="formstack">
-        <section class="fluency-step">
-          <h3>Listen and repeat <small>3 min</small></h3>
-          <p class="muted">Read or listen to the model, repeat it aloud, then say it in your own words.</p>
-          <blockquote>${esc(lesson.model)}</blockquote>
-          ${typeof SpeechSynthesisUtterance==='function'&&window.speechSynthesis?'<button type="button" class="secondary" id="fluency-listen">Listen to example</button>':''}
-        </section>
-        <section class="fluency-step">
-          <h3>Speak aloud <small>6 min</small></h3>
-          <p>${esc(lesson.speak)}</p>
-          <p class="muted">Say it once, then try again with a clear opening and fewer pauses.</p>
-          <label class="fluency-check"><input type="checkbox" name="spoken" ${saved?.spoken?'checked':''}> I practised aloud</label>
-        </section>
-        <section class="fluency-step">
-          <h3>Write and revise <small>6 min</small></h3>
-          <p id="fluency-writing-prompt">${esc(lesson.write)}</p>
-          <label>Your response <textarea name="writing" rows="5" maxlength="${fluencyWritingLimit}" aria-describedby="fluency-writing-prompt">${esc(saved?.writing||'')}</textarea></label>
-          <p class="muted">Read it aloud. Check that the main point comes early and that each sentence has a clear subject and verb.</p>
-        </section>
-        <p id="fluency-error" class="warning" role="alert"></p>
-        <div class="actions">
-          <button class="secondary" type="submit" name="action" value="draft">Save draft</button>
-          <button class="primary" type="submit" name="action" value="complete">${saved?.complete?'Save completed day':'Complete day'}</button>
-          ${saved?.complete&&nextDay?`<button type="button" class="secondary" id="fluency-continue">Continue to Day ${nextDay} ›</button>`:''}
-        </div>
-      </form>
-    </section>
+    <div class="grammar-spread">
+      <section class="tile grammar-note" aria-labelledby="grammar-unit-title">
+        <p class="eyebrow">Unit ${number}</p>
+        <h2 id="grammar-unit-title" tabindex="-1">${esc(unit.title)}</h2>
+        <p>${esc(unit.rule)}</p>
+        <blockquote>${esc(unit.example)}</blockquote>
+      </section>
+      <section class="tile grammar-exercises" aria-labelledby="grammar-exercises-title">
+        <h2 id="grammar-exercises-title">Exercises</h2>
+        <form id="grammar-form" class="formstack">
+          <ol>${unit.questions.map((question,index)=>{
+            const correct=attempt?.correct[index];
+            return `<li><label>${esc(question.prompt)}
+              <input type="text" name="answer${index}" value="${esc(attempt?.answers[index]||'')}" autocomplete="off" spellcheck="false"
+                maxlength="220" required ${attempt?`aria-describedby="grammar-feedback-${index}" aria-invalid="${!correct}"`:''}></label>
+              ${attempt?`<p id="grammar-feedback-${index}" class="${correct?'grammar-correct':'warning'}">${correct?'Correct':`Answer: ${esc(question.answers.join(' / '))}`}</p>`:''}
+            </li>`;
+          }).join('')}</ol>
+          ${attempt?`<p id="grammar-result" tabindex="-1" role="status"><strong>${attempt.score} of ${unit.questions.length} correct</strong>
+            ${attempt.score===3?' · Unit complete':''}</p>`:''}
+          <p id="grammar-error" class="warning" role="alert"></p>
+          <div class="actions">
+            <button type="submit" class="primary">Check answers</button>
+            ${attempt?'<button type="button" class="secondary" id="grammar-retry">Try again</button>':''}
+            ${number<grammarUnits.length?`<button type="button" class="secondary" id="grammar-next">Next unit ›</button>`:''}
+          </div>
+        </form>
+      </section>
+    </div>
   </div>`);
-  const selectDay=number=>{
-    fluencyDay=number;
+  const move=next=>{
+    grammarUnit=next;
+    grammarAttempt=null;
     render();
-    $('fluency-lesson-title')?.focus();
+    $('grammar-unit-title')?.focus();
   };
-  $('fluency-day').onchange=e=>selectDay(Number(e.target.value));
-  const continueButton=$('fluency-continue');
-  if(continueButton)continueButton.onclick=()=>selectDay(nextDay);
-  const listen=$('fluency-listen');
-  if(listen)listen.onclick=()=>{
-    const speech=new SpeechSynthesisUtterance(lesson.model);
-    speech.lang='en-GB';
-    speech.rate=.86;
-    speech.onerror=e=>{
-      if(!['canceled','interrupted'].includes(e.error))toast('Audio is unavailable. You can read the example aloud.');
-    };
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(speech);
+  $('grammar-unit').onchange=e=>move(Number(e.target.value));
+  const next=$('grammar-next'), retry=$('grammar-retry');
+  if(next)next.onclick=()=>move(number+1);
+  if(retry)retry.onclick=()=>{
+    move(number);
+    $('grammar-form')?.elements.answer0.focus();
   };
-  const form=$('fluency-form');
+  const form=$('grammar-form');
   form.onsubmit=async event=>{
     event.preventDefault();
     if(saving)return;
-    const writing=form.elements.writing.value.trim();
-    const spoken=form.elements.spoken.checked;
-    const completing=event.submitter?.value==='complete';
-    const warning=$('fluency-error');
-    if(completing&&(!spoken||!writing)){
-      warning.textContent='Practise aloud and write a response before completing the day.';
+    const answers=unit.questions.map((_,index)=>form.elements['answer'+index].value.trim());
+    if(answers.some(value=>!value)){
+      $('grammar-error').textContent='Enter an answer for every exercise.';
       return;
     }
-    const completed=(completing||saved?.complete===true)&&spoken&&!!writing;
-    const submitters=[...form.querySelectorAll('[type=submit]')];
-    for(const control of submitters)control.disabled=true;
+    const correct=unit.questions.map((question,index)=>question.answers.map(grammarAnswer).includes(grammarAnswer(answers[index])));
+    const score=correct.filter(Boolean).length;
+    grammarUnit=number;
+    grammarAttempt={number,answers,correct,score};
     try{
-      fluencyDay=day;
-      await modify(next=>{
-        next.englishFluency??={};
-        next.englishFluency[day]={spoken,writing,complete:completed};
-      });
-      if(route()==='english'&&englishSection==='fluency'){
-        $('fluency-lesson-title')?.focus({preventScroll:true});
-        toast(completing?'Practice day complete.':'Draft saved.');
+      if(score>(scores[number]||0)){
+        await modify(next=>{
+          next.englishGrammar??={};
+          next.englishGrammar[number]=Math.max(next.englishGrammar[number]||0,score);
+        });
+      }else render();
+      $('grammar-result')?.focus();
+    }catch(error){
+      if(route()==='english'&&englishSection==='grammar'){
+        render();
+        $('grammar-error').textContent='Progress could not be saved. '+error.message;
+        $('grammar-result')?.focus();
       }
-    }catch(error){warning.textContent=error.message;}
-    finally{for(const control of submitters)control.disabled=false;}
+    }
   };
 }
 
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['fluency','90-Day Fluency']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['grammar','Grammar Practice']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
   if(englishSection==='by-heart'){renderByHeart();return;}
-  if(englishSection==='fluency'){renderFluency();return;}
+  if(englishSection==='grammar'){renderGrammar();return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();
   const complete=finished===lessonDays;
@@ -2544,7 +2536,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='english-section'){
       englishSection=kind;
-      if(kind==='fluency')fluencyDay=0;
+      if(kind==='grammar'){grammarUnit=0;grammarAttempt=null;}
       byHeartId='';
       render();
       if(mobileLayout.matches)window.scrollTo(0,0);
@@ -2665,7 +2657,7 @@ window.addEventListener('hashchange',()=>{
   if(resetLink()){resetPassword(resetLink());return;}
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
-  if(route()!=='english'){byHeartId='';fluencyDay=0;}
+  if(route()!=='english'){byHeartId='';grammarUnit=0;grammarAttempt=null;}
   if(route()!=='youtube')youtubeDay='';
   if(route()!=='money')accountHistoryId='';
   render();
