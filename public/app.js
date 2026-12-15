@@ -1432,10 +1432,16 @@ function transactionGroups(transactions=activityTransactions(),account){
   const grouped=Map.groupBy(transactions,t=>t.date);
   const c=account?currencyOf(account):filter.currency;
   return [...grouped].map(([day,items])=>{
+    const entries=items.map(t=>({
+      t,movement:account?accountMovement(account.id,t):t.type==='income'?t.amount:t.type==='expense'?-t.amount:0
+    }));
+    const total=entries.reduce((sum,{movement})=>sum+movement,0);
+    const totalSign=total>0?'+':total<0?'−':'';
+    const totalTone=total>0?'credit':total<0?'debit':'muted';
     return `<section class="ledger-day"><div class="ledger-day-head"><h3>${account||activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
+      ${account?'':`<span class="ledger-day-total"><span>Total</span> <strong class="${totalTone}">${totalSign}${money(Math.abs(total),c)}</strong></span>`}
       </div>
-      ${items.map(t=>{
-        const movement=account?accountMovement(account.id,t):t.type==='income'?t.amount:t.type==='expense'?-t.amount:0;
+      ${entries.map(({t,movement})=>{
         const sign=movement>0?'+':movement<0?'−':'';
         const tone=movement>0?'credit':movement<0?'debit':'muted';
         return `<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
