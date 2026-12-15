@@ -1993,3 +1993,22 @@ button.money-list-row:hover{background:var(--wash)}
   .zikr-counter-screen .zikr-practice-actions{grid-area:actions}
   .zikr-counter-screen .zikr-counter-footer{grid-area:footer}
 }
+
+/* English speaking and writing course */
+.fluency-layout,.fluency-overview,.fluency-lesson{display:grid;gap:14px}
+.fluency-layout{max-width:780px}
+.fluency-overview{background:var(--wash)}
+.fluency-overview .section-head{margin:0;align-items:baseline}
+.fluency-overview .section-head strong{color:var(--action);font-size:.9rem}
+.fluency-overview select{min-height:44px}
+.fluency-lesson>div h2{font-size:clamp(1.3rem,4.5vw,1.8rem);margin-top:4px}
+.fluency-step{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+.fluency-step h3{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.fluency-step small{font-size:.8rem;font-weight:650}
+.fluency-step blockquote{margin:0;padding:12px 14px;border-inline-start:3px solid var(--action);background:var(--wash);border-radius:5px 10px 10px 5px}
+.fluency-step button{justify-self:start;min-height:44px}
+.fluency-step .fluency-check{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+#fluency-error:empty{display:none}
+@media(max-width:395px){
+  .english-tabs.module-tabs button{font-size:.68rem}
+}

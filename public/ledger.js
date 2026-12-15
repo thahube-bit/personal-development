@@ -156,9 +156,19 @@ function validYouTubeWatched(days){
       &&typeof id==='string'&&/^[a-zA-Z0-9_-]{11}$/.test(id)));
 }
 
+function validEnglishFluency(records){
+  if(records===undefined)return true;
+  if(!records||typeof records!=='object'||Array.isArray(records))return false;
+  return Object.entries(records).every(([day,record])=>/^(?:[1-9]|[1-8][0-9]|90)$/.test(day)
+    &&record&&typeof record==='object'&&!Array.isArray(record)
+    &&typeof record.spoken==='boolean'&&typeof record.complete==='boolean'
+    &&typeof record.writing==='string'&&record.writing.length<=3000
+    &&(!record.complete||(record.spoken&&!!record.writing.trim())));
+}
+
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {

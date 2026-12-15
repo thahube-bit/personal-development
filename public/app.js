@@ -1,4 +1,5 @@
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=809efb77130a';
+import { fluencyDays, fluencyWritingLimit, fluencyLesson } from './fluency.js?v=a148bec42005';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=491767b62cb4';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -116,7 +117,7 @@ const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
-let englishSection='blanks', byHeartId='';
+let englishSection='blanks', byHeartId='', fluencyDay=0;
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
@@ -209,6 +210,7 @@ async function load(){
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
   zikr.clear();
+  fluencyDay=0;
   nakaiyDate='';
   data=null;
   main.onkeydown=null;
@@ -807,12 +809,112 @@ function renderByHeart(){
   };
 }
 
+function renderFluency(){
+  const records=data.englishFluency||{};
+  const nextDay=Array.from({length:fluencyDays},(_,i)=>i+1).find(day=>!records[day]?.complete);
+  const day=fluencyDay||nextDay||fluencyDays;
+  const saved=records[day];
+  const complete=Object.values(records).filter(record=>record.complete).length;
+  const lesson=fluencyLesson(day);
+  main.insertAdjacentHTML('beforeend',`<div class="fluency-layout">
+    <section class="tile fluency-overview" aria-labelledby="fluency-title">
+      <div class="section-head"><div><p class="eyebrow">90 days · 15 minutes a day</p>
+        <h2 id="fluency-title" tabindex="-1">Speak and write with confidence</h2></div>
+        <strong>${complete} of ${fluencyDays} days complete</strong></div>
+      <progress value="${complete}" max="${fluencyDays}" aria-label="Fluency course progress"></progress>
+      <label>Practice day <select id="fluency-day">${Array.from({length:fluencyDays},(_,index)=>{
+        const number=index+1;
+        return `<option value="${number}" ${number===day?'selected':''}>Day ${number}${records[number]?.complete?' · Complete':''} · ${esc(fluencyLesson(number).title)}</option>`;
+      }).join('')}</select></label>
+    </section>
+    <section class="tile fluency-lesson" aria-labelledby="fluency-lesson-title">
+      <div><p class="eyebrow">Day ${day} · ${esc(lesson.phase)}</p>
+        <h2 id="fluency-lesson-title" tabindex="-1">${esc(lesson.title)}</h2></div>
+      <p>${esc(lesson.scenario)}</p>
+      <form id="fluency-form" class="formstack">
+        <section class="fluency-step">
+          <h3>Listen and repeat <small>3 min</small></h3>
+          <p class="muted">Read or listen to the model, repeat it aloud, then say it in your own words.</p>
+          <blockquote>${esc(lesson.model)}</blockquote>
+          ${typeof SpeechSynthesisUtterance==='function'&&window.speechSynthesis?'<button type="button" class="secondary" id="fluency-listen">Listen to example</button>':''}
+        </section>
+        <section class="fluency-step">
+          <h3>Speak aloud <small>6 min</small></h3>
+          <p>${esc(lesson.speak)}</p>
+          <p class="muted">Say it once, then try again with a clear opening and fewer pauses.</p>
+          <label class="fluency-check"><input type="checkbox" name="spoken" ${saved?.spoken?'checked':''}> I practised aloud</label>
+        </section>
+        <section class="fluency-step">
+          <h3>Write and revise <small>6 min</small></h3>
+          <p id="fluency-writing-prompt">${esc(lesson.write)}</p>
+          <label>Your response <textarea name="writing" rows="5" maxlength="${fluencyWritingLimit}" aria-describedby="fluency-writing-prompt">${esc(saved?.writing||'')}</textarea></label>
+          <p class="muted">Read it aloud. Check that the main point comes early and that each sentence has a clear subject and verb.</p>
+        </section>
+        <p id="fluency-error" class="warning" role="alert"></p>
+        <div class="actions">
+          <button class="secondary" type="submit" name="action" value="draft">Save draft</button>
+          <button class="primary" type="submit" name="action" value="complete">${saved?.complete?'Save completed day':'Complete day'}</button>
+          ${saved?.complete&&nextDay?`<button type="button" class="secondary" id="fluency-continue">Continue to Day ${nextDay} ›</button>`:''}
+        </div>
+      </form>
+    </section>
+  </div>`);
+  const selectDay=number=>{
+    fluencyDay=number;
+    render();
+    $('fluency-lesson-title')?.focus();
+  };
+  $('fluency-day').onchange=e=>selectDay(Number(e.target.value));
+  const continueButton=$('fluency-continue');
+  if(continueButton)continueButton.onclick=()=>selectDay(nextDay);
+  const listen=$('fluency-listen');
+  if(listen)listen.onclick=()=>{
+    const speech=new SpeechSynthesisUtterance(lesson.model);
+    speech.lang='en-GB';
+    speech.rate=.86;
+    speech.onerror=e=>{
+      if(!['canceled','interrupted'].includes(e.error))toast('Audio is unavailable. You can read the example aloud.');
+    };
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(speech);
+  };
+  const form=$('fluency-form');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(saving)return;
+    const writing=form.elements.writing.value.trim();
+    const spoken=form.elements.spoken.checked;
+    const completing=event.submitter?.value==='complete';
+    const warning=$('fluency-error');
+    if(completing&&(!spoken||!writing)){
+      warning.textContent='Practise aloud and write a response before completing the day.';
+      return;
+    }
+    const completed=(completing||saved?.complete===true)&&spoken&&!!writing;
+    const submitters=[...form.querySelectorAll('[type=submit]')];
+    for(const control of submitters)control.disabled=true;
+    try{
+      fluencyDay=day;
+      await modify(next=>{
+        next.englishFluency??={};
+        next.englishFluency[day]={spoken,writing,complete:completed};
+      });
+      if(route()==='english'&&englishSection==='fluency'){
+        $('fluency-lesson-title')?.focus({preventScroll:true});
+        toast(completing?'Practice day complete.':'Draft saved.');
+      }
+    }catch(error){warning.textContent=error.message;}
+    finally{for(const control of submitters)control.disabled=false;}
+  };
+}
+
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['fluency','90-Day Fluency']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
   if(englishSection==='by-heart'){renderByHeart();return;}
+  if(englishSection==='fluency'){renderFluency();return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();
   const complete=finished===lessonDays;
@@ -2442,6 +2544,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='english-section'){
       englishSection=kind;
+      if(kind==='fluency')fluencyDay=0;
       byHeartId='';
       render();
       if(mobileLayout.matches)window.scrollTo(0,0);
@@ -2562,7 +2665,7 @@ window.addEventListener('hashchange',()=>{
   if(resetLink()){resetPassword(resetLink());return;}
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
-  if(route()!=='english')byHeartId='';
+  if(route()!=='english'){byHeartId='';fluencyDay=0;}
   if(route()!=='youtube')youtubeDay='';
   if(route()!=='money')accountHistoryId='';
   render();
