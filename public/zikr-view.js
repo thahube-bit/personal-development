@@ -489,7 +489,11 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     selected=id;
   }
 
-  function mount(host){
+  function mount(host,openCounter=false){
+    if(openCounter){
+      page='count';
+      selected='';
+    }
     root=host;
     root.onclick=handleClick;
     root.oninput=event=>{

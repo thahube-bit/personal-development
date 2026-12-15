@@ -6,7 +6,7 @@ import { supportsPush, currentSubscription, subscribe } from './notifications.js
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
 import { applyZikrBatch, initialZikr, zikrEntry } from './zikr.js?v=15a2ef9c70f8';
-import { createZikrView } from './zikr-view.js?v=fabdf0ca08bf';
+import { createZikrView } from './zikr-view.js?v=0005e1391724';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
@@ -1290,7 +1290,7 @@ const workspaceAlerts = () => `<dialog id="dashboard-alert-dialog" aria-labelled
 function render(){
   if(!data)return;
   main.onkeydown=null;
-  const page=route();
+  const page=route(), previousPage=main.dataset.page;
   $('nav').innerHTML=workspaceNavigation(page,true);
   sidebar.hidden=false;
   menuButton.hidden=false;
@@ -1320,7 +1320,7 @@ function render(){
   if(page==='tides')renderTides();
   if(page==='zikr'){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
-    zikr.mount($('zikr-root'));
+    zikr.mount($('zikr-root'),previousPage!=='zikr');
   }
   if(page==='journal')renderJournal();
   if(page==='money'){
