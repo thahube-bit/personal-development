@@ -6,7 +6,7 @@ import { supportsPush, currentSubscription, subscribe } from './notifications.js
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
 import { applyZikrBatch, initialZikr, zikrEntry } from './zikr.js?v=15a2ef9c70f8';
-import { createZikrView } from './zikr-view.js?v=26ddefe2d2c8';
+import { createZikrView } from './zikr-view.js?v=fabdf0ca08bf';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
@@ -69,6 +69,7 @@ $('close-menu').onclick = () => mobileMenu.close();
 mobileMenu.addEventListener('close',()=>{
   menuButton.setAttribute('aria-expanded','false');
   $('dashboard-menu')?.setAttribute('aria-expanded','false');
+  main.querySelector('[data-zikr=menu]')?.removeAttribute('aria-expanded');
 });
 mobileMenu.addEventListener('click',e=>{
   if(e.target===mobileMenu){
@@ -163,7 +164,7 @@ function setUnlock(token=''){
 function esc(value='') { return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const money = (n, currency='MVR') => new Intl.NumberFormat('en-MV',{style:'currency',currency,currencyDisplay:'code'}).format(n/100);
 const zikr=createZikrView({getWorkspace:()=>data,saveWorkspace:saveZikrWorkspace,
-  canSave:()=>!saving,getDay:()=>currentDay,getToday:dateKey,escape:esc});
+  canSave:()=>!saving,getDay:()=>currentDay,getToday:dateKey,openWorkspace:openWorkspaceMenu,escape:esc});
 const todayLabel = () => new Intl.DateTimeFormat('en-GB',{dateStyle:'full',timeZone:'Indian/Maldives'}).format(new Date());
 const route = () => Object.hasOwn(pages, location.hash.slice(1)) ? location.hash.slice(1) : 'dashboard';
 const button = (title, action, kind='secondary') => `<button class="${kind}" data-action="${esc(action)}">${esc(title)}</button>`;

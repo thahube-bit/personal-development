@@ -702,7 +702,6 @@ dialog::backdrop{background:#142d2688}
 .zikr-tap span{margin-top:7px;color:#d7faef;font-size:.82rem;font-weight:700}
 .zikr-hero :focus-visible{outline:3px solid var(--zikr-gold);outline-offset:4px}
 .zikr-round-label{color:#e4e9da;text-align:center;font-size:.84rem;font-variant-numeric:tabular-nums}
-.zikr-controls{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
 .zikr-goal{width:100%;min-width:0;padding-top:3px}
 .zikr-goal div{display:flex;justify-content:space-between;gap:6px;align-items:center;font-size:.8rem;color:#eeeef6}
 .zikr-goal strong{color:var(--zikr-gold)}
@@ -717,7 +716,7 @@ dialog::backdrop{background:#142d2688}
 .zikr-full-phrase{display:grid;gap:8px;overflow-wrap:anywhere}
 .zikr-full-phrase .zikr-arabic,.zikr-full-phrase .zikr-meaning{color:var(--ink)}
 .zikr-session strong{display:block;font-size:1.5rem;font-variant-numeric:tabular-nums}
-#main[data-page="zikr"]:has(.zikr-focus)>.top{display:none}
+
 .zikr-module button:not(.zikr-tap){min-height:44px}
 .zikr-library-tools{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin-bottom:10px}
 .zikr-library-tools label{flex:1 1 175px}
@@ -759,24 +758,6 @@ dialog::backdrop{background:#142d2688}
 @media(max-width:440px){
   .zikr-period-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
   .zikr-list-row{align-items:start;flex-direction:column;gap:6px}
-}
-
-@media(max-width:850px){
-  .shell:has(main .zikr-counter-screen) .mobile-brand{
-    position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:max(10px,env(safe-area-inset-left,0px));padding:0;
-  }
-  .shell:has(main .zikr-counter-screen) .mobile-brand .brand,
-  .shell:has(main .zikr-focus) .mobile-brand{display:none}
-  #main:has(.zikr-counter-screen){
-    display:flex;flex-direction:column;gap:10px;
-    min-height:100dvh;margin:0 auto;
-    padding:calc(8px + env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));
-  }
-  #main:has(.zikr-counter-screen):has(.module-tabs){padding-bottom:var(--module-tab-space)}
-  #main:has(.zikr-counter-screen)>.top{margin:0;padding-left:54px;min-height:50px;align-items:center}
-  #main:has(.zikr-counter-screen)>.top h1{font-size:1.55rem}
-  #main:has(.zikr-counter-screen)>.top .eyebrow{font-size:.65rem}
-  .zikr-counter-screen .zikr-module{gap:7px}
 }
 
 .vocabulary-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:8px}
@@ -1299,7 +1280,7 @@ button.money-list-row:hover{background:var(--wash)}
 .top-title>div{min-width:0}
 .page-chip{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:15px;background:var(--wash);color:var(--action)}
 .page-chip .nav-icon{width:22px;height:22px}
-#main:has(.zikr-counter-screen) .page-chip{display:none}
+
 .dashboard-glance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(min-width:760px){.dashboard-glance{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .glance-tile{--c:var(--action);display:grid;align-content:start;gap:3px;min-width:0;padding:15px 16px;border-radius:20px;text-decoration:none;color:var(--ink);background:var(--paper);border:1px solid var(--line);box-shadow:var(--lift)}
@@ -1502,7 +1483,6 @@ button.money-list-row:hover{background:var(--wash)}
 @media(max-width:850px){
   .shell:has(.canvas-top) .mobile-brand{display:none}
   #main:has(.canvas-top){padding-top:calc(16px + env(safe-area-inset-top,0px))}
-  #main:has(.zikr-counter-screen)>.top{padding-left:0}
 }
 .overview{display:grid;gap:16px;max-width:760px}
 .overview .canvas-top{margin-bottom:0}
@@ -1821,17 +1801,10 @@ button.money-list-row:hover{background:var(--wash)}
 #zikr-root .zikr-hero-tools{align-items:center}
 .zikr-today{display:flex;align-items:baseline;gap:6px;color:var(--practice-muted);font-size:.86rem}
 .zikr-today strong{color:var(--zikr-gold);font-size:1.45rem;font-variant-numeric:tabular-nums}
-.zikr-quick,.zikr-practice-actions{display:grid;width:100%;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.zikr-quick button{
-  display:grid;justify-items:start;align-content:center;gap:2px;
-  min-width:0;padding:10px 12px;border:1px solid var(--practice-line);border-radius:15px;
-  background:var(--practice-fill);color:white;text-align:start;overflow-wrap:anywhere;
-}
-.zikr-quick button span{font-size:.83rem;color:var(--practice-muted);font-variant-numeric:tabular-nums}
-.zikr-quick button[aria-pressed=true],.zikr-next{
+.zikr-practice-actions{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.zikr-next{
   background:var(--zikr-gold);border:1px solid var(--zikr-gold);color:var(--practice-base);
 }
-.zikr-quick button[aria-pressed=true] span{color:inherit}
 #zikr-root .zikr-phrase{position:relative;padding-inline:32px}
 #zikr-root .zikr-phrase .zikr-arabic{
   color:var(--zikr-gold);font-size:clamp(1.6rem,7vw,2.6rem);
@@ -1852,7 +1825,6 @@ button.money-list-row:hover{background:var(--wash)}
 #zikr-root .zikr-tap strong{font-size:clamp(2.4rem,35cqw,5.65rem)}
 #zikr-root .zikr-tap strong.long-count{font-size:clamp(1.3rem,16cqw,2.75rem)}
 #zikr-root .zikr-tap span{color:var(--practice-muted)}
-.zikr-practice-actions{grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
 .zikr-next{border-radius:12px;padding:8px;font-weight:750}
 #zikr-root .zikr-hero .zikr-quiet{
   background:var(--practice-fill);border-color:var(--practice-line);color:#fff;
@@ -1867,7 +1839,6 @@ button.money-list-row:hover{background:var(--wash)}
 #zikr-root .zikr-session{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;font-size:.78rem}
 #zikr-root .zikr-session strong{color:white;font-size:1.02rem}
 #zikr-root .zikr-session button{min-height:44px;font-size:.75rem}
-#zikr-root .zikr-controls{width:100%;justify-content:space-between}
 .zikr-tabs button{display:grid;justify-items:center;align-content:center;gap:3px}
 .zikr-tabs button .nav-icon{width:16px;height:16px}
 .icon-zikr-history::before{inset:1px;border:1.5px solid;border-radius:50%}
@@ -1966,3 +1937,59 @@ button.money-list-row:hover{background:var(--wash)}
 .youtube-card footer a{display:inline-flex;align-items:center;text-decoration:none}
 .youtube-watch[aria-pressed=true]{border-color:var(--action);background:var(--wash);color:var(--action)}
 @media(max-width:600px){.youtube-picks{grid-template-columns:1fr}}
+
+/* Full-height Zikr counter */
+.shell:has(.zikr-counter-screen){display:block}
+.shell:has(.zikr-counter-screen)>:is(#sidebar,.mobile-brand),
+#main:has(.zikr-counter-screen)>.top{display:none}
+#main:has(.zikr-counter-screen){
+  display:grid;justify-items:center;align-items:stretch;
+  height:100dvh;max-width:none;margin:0;
+  padding:max(8px,env(safe-area-inset-top,0px)) max(8px,env(safe-area-inset-right,0px))
+    max(8px,env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));
+}
+.zikr-counter-screen,.zikr-counter-screen .zikr-module{
+  display:grid;min-width:0;min-height:0;width:min(100%,620px);height:100%;
+}
+.zikr-counter-screen .zikr-module{position:relative;grid-template-rows:minmax(0,1fr);gap:0}
+#zikr-root.zikr-counter-screen .zikr-hero{
+  width:100%;min-height:0;grid-template-rows:auto auto minmax(0,1fr) auto auto;
+  gap:clamp(6px,1.4dvh,13px);padding:clamp(9px,2.4vw,18px);
+}
+.zikr-menu-button{display:inline-flex;align-items:center;gap:6px}
+.zikr-menu-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+#zikr-root.zikr-counter-screen .zikr-phrase :is(h2:not(.visually-hidden),.zikr-meaning){
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+#zikr-root.zikr-counter-screen .zikr-phrase .zikr-arabic{
+  font-size:clamp(1.32rem,min(6.2vw,5.2dvh),2.45rem);line-height:1.35;
+}
+#zikr-root.zikr-counter-screen .zikr-phrase .zikr-meaning{line-height:1.25}
+.zikr-counter-screen .zikr-stage{
+  container-type:size;min-height:0;grid-template-rows:minmax(0,1fr) auto;align-items:center;gap:3px;
+}
+#zikr-root.zikr-counter-screen .zikr-ring{width:max(50px,min(74cqw,calc(100cqh - 36px),300px));margin:0}
+#zikr-root.zikr-counter-screen .zikr-tap strong{font-size:clamp(.95rem,31cqw,5.65rem)}
+#zikr-root.zikr-counter-screen .zikr-tap strong.long-count{font-size:clamp(.55rem,16cqw,2.75rem)}
+#zikr-root.zikr-counter-screen .zikr-tap span{font-size:clamp(.46rem,10cqw,.82rem);margin-top:3px}
+.zikr-counter-screen .zikr-round-label{font-size:.77rem;line-height:1.2}
+.zikr-counter-screen .zikr-practice-actions button{padding-inline:3px;font-size:.8rem;line-height:1.14}
+.zikr-counter-screen .zikr-save{position:absolute;z-index:1;inset:auto 6px 6px}
+.zikr-counter-screen .zikr-save:has(button[hidden]){width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.zikr-counter-screen .zikr-save:has(button:not([hidden])){
+  padding:6px;background:var(--paper);border:1px solid var(--line);border-radius:10px;justify-content:space-between;
+}
+@media(max-height:475px) and (orientation:landscape){
+  #main:has(.zikr-counter-screen) .zikr-counter-screen{width:min(100%,880px)}
+  .zikr-counter-screen .zikr-module{width:100%}
+  #zikr-root.zikr-counter-screen .zikr-hero{
+    grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto;
+    grid-template-areas:"tools tools" "phrase stage" "actions stage" "footer stage";
+  }
+  .zikr-counter-screen .zikr-hero-tools{grid-area:tools}
+  .zikr-counter-screen .zikr-phrase{grid-area:phrase;align-self:center}
+  .zikr-counter-screen .zikr-stage{grid-area:stage}
+  .zikr-counter-screen .zikr-practice-actions{grid-area:actions}
+  .zikr-counter-screen .zikr-counter-footer{grid-area:footer}
+}
