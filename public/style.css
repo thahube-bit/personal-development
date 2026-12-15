@@ -1942,3 +1942,27 @@ button.money-list-row:hover{background:var(--wash)}
   #main[data-page=tides] .canvas-top h1{font-size:clamp(1.3rem,6.4vw,1.85rem)}
   .tides-station select{max-width:33vw;font-size:.83rem}
 }
+
+/* Daily YouTube recommendations */
+.icon-youtube::before{inset:3px 1px;border:1.7px solid;border-radius:5px}
+.icon-youtube::after{top:7px;left:8px;border-block:3px solid transparent;border-inline-start:5px solid}
+:is(#sidebar,#mobile-menu) nav a[href="#youtube"]{--nav-c:var(--feather,var(--plum))}
+.youtube-layout{display:grid;gap:14px;max-width:850px}
+.youtube-day{display:grid;gap:12px;background:var(--wash)}
+.youtube-day-title{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px}
+.youtube-day-title h2{margin-bottom:3px}
+.youtube-day-title>strong{color:var(--action);font-variant-numeric:tabular-nums;font-size:.9rem}
+.youtube-day-nav{display:flex;flex-wrap:wrap;gap:8px}
+.youtube-day-nav button,.youtube-card footer>*{min-height:44px}
+.youtube-day-nav button:disabled{cursor:default}
+.youtube-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.youtube-card{display:grid;grid-template-rows:auto auto 1fr auto;gap:12px}
+.youtube-card header,.youtube-card footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.youtube-icon{width:32px;height:32px;border-radius:10px;background:var(--wash);color:var(--action)}
+.youtube-icon::before,.youtube-icon::after{margin:6px}
+.youtube-card header .eyebrow{color:var(--muted)}
+.youtube-copy h2{font-size:clamp(1.2rem,4vw,1.5rem);line-height:1.2}
+.youtube-copy p{font-size:.85rem;margin-top:5px}
+.youtube-card footer a{display:inline-flex;align-items:center;text-decoration:none}
+.youtube-watch[aria-pressed=true]{border-color:var(--action);background:var(--wash);color:var(--action)}
+@media(max-width:600px){.youtube-picks{grid-template-columns:1fr}}

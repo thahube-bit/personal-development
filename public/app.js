@@ -1,4 +1,4 @@
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=42f4228fcb8e';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=809efb77130a';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -11,6 +11,7 @@ import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
 import { tideStations } from './tide-data.js?v=afe37e24a35f';
+import { youtubePicks, youtubeStart } from './youtube.js?v=64129d5dd802';
 import { mountTides } from './tides-view.js?v=0b8747ae71b3';
 
 const $ = id => document.getElementById(id);
@@ -84,10 +85,10 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','journal']],
-  ['Practice',['english','zikr']],
+  ['Practice',['english','youtube','zikr']],
   ['Tools',['money','countdowns','nakaiy','tides']]
 ];
 const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
@@ -115,7 +116,7 @@ let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
 let englishSection='blanks', byHeartId='';
-let nakaiyDate='';
+let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
 
@@ -940,6 +941,37 @@ function startEnglishReview(){
   $('english-prompt')?.focus({preventScroll:true});
 }
 
+function renderYouTube(){
+  const day=youtubeDay||currentDay;
+  const picks=youtubePicks(day);
+  const watched=pick=>data.youtubeWatched?.[day]?.[pick.key]===pick.id;
+  const complete=picks.filter(watched).length;
+  main.insertAdjacentHTML('beforeend',`<div class="youtube-layout">
+    <section class="tile youtube-day" aria-label="Daily video progress">
+      <div class="youtube-day-title"><div><h2>${day===currentDay?'Today’s videos':'Daily videos'}</h2>
+        <p class="muted"><time datetime="${day}">${historyDate.format(new Date(day))}</time></p></div>
+        <strong>${complete} of ${picks.length} watched</strong></div>
+      <div class="youtube-day-nav" role="group" aria-label="Browse video dates">
+        <button type="button" class="secondary" data-action="youtube-date:${shift(day,-1)}" ${day<=youtubeStart?'disabled':''}>‹ Previous</button>
+        <button type="button" class="secondary" data-action="youtube-date:${currentDay}" ${day===currentDay?'disabled':''}>Today</button>
+        <button type="button" class="secondary" data-action="youtube-date:${shift(day,1)}" ${day>=currentDay?'disabled':''}>Next ›</button>
+      </div>
+    </section>
+    <div class="youtube-picks">${picks.map(pick=>{
+      const done=watched(pick);
+      return `<article class="tile youtube-card" aria-labelledby="youtube-${pick.key}">
+        <header><span class="youtube-icon nav-icon icon-${pick.icon}" aria-hidden="true"></span>
+          <p class="eyebrow">${pick.category}</p></header>
+        <div class="youtube-copy"><h2 id="youtube-${pick.key}">${esc(pick.title)}</h2>
+          ${pick.channel==='YouTube'?'':`<p class="muted">${esc(pick.channel)}</p>`}</div>
+        <p class="muted">${esc(pick.description)}</p>
+        <footer><a href="https://www.youtube.com/watch?v=${esc(pick.id)}" target="_blank" rel="noopener noreferrer" class="primary">Watch on YouTube ↗</a>
+          <button type="button" class="secondary youtube-watch" data-action="youtube-watch:${pick.key}:${day}" aria-pressed="${done}" aria-label="Watched: ${esc(pick.title)}">${done?'✓ Watched':'Mark watched'}</button></footer>
+      </article>`;
+    }).join('')}</div>
+  </div>`);
+}
+
 function renderTides(){
   main.insertAdjacentHTML('beforeend',`<div id="tides-root" class="tides-layout">
     <div id="tides-result" class="tides-results"></div>
@@ -1281,6 +1313,7 @@ function render(){
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
+  if(page==='youtube')renderYouTube();
   if(page==='countdowns')renderCountdowns();
   if(page==='nakaiy')renderNakaiy();
   if(page==='tides')renderTides();
@@ -2304,6 +2337,33 @@ main.addEventListener('click',async e=>{
   if(!action||!data||saving)return;
   const [cmd,kind,id]=action.split(':');
   try{
+    if(cmd==='youtube-date'){
+      if(!validLogDate(kind)||kind<youtubeStart||kind>currentDay)return;
+      youtubeDay=kind===currentDay?'':kind;
+      render();
+      main.querySelector('.youtube-day-nav button:not(:disabled)')?.focus({preventScroll:true});
+      return;
+    }
+    if(cmd==='youtube-watch'){
+      if(id!==(youtubeDay||currentDay)||id<youtubeStart)return;
+      const video=youtubePicks(id).find(pick=>pick.key===kind);
+      if(!video)return;
+      const done=data.youtubeWatched?.[id]?.[kind]===video.id;
+      const control=e.target.closest('button');
+      control.disabled=true;
+      try{
+        await modify(next=>{
+          const days=next.youtubeWatched??={};
+          const record=days[id]??={};
+          if(done){
+            delete record[kind];
+            if(!Object.keys(record).length)delete days[id];
+          }else record[kind]=video.id;
+        });
+        if(route()==='youtube')main.querySelector(`[data-action="${action}"]`)?.focus({preventScroll:true});
+      }finally{control.disabled=false;}
+      return;
+    }
     if(cmd==='countdown-favorite'){
       await modify(next=>{
         const event=next.countdowns.find(event=>event.id===kind);
@@ -2502,6 +2562,7 @@ window.addEventListener('hashchange',()=>{
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
   if(route()!=='english')byHeartId='';
+  if(route()!=='youtube')youtubeDay='';
   if(route()!=='money')accountHistoryId='';
   render();
   if(data && mobileLayout.matches){
