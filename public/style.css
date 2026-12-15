@@ -1869,3 +1869,73 @@ button.money-list-row:hover{background:var(--wash)}
 .zikr-tabs button .nav-icon{width:16px;height:16px}
 .icon-zikr-history::before{inset:1px;border:1.5px solid;border-radius:50%}
 .icon-zikr-history::after{inset:4px 4px 6px 7px;border-left:1.5px solid;border-bottom:1.5px solid}
+
+/* Sea Tides */
+#main[data-page=tides]{
+  --tide-accent:var(--action);
+  --tide-marker:var(--action);
+  --tide-panel:color-mix(in srgb,var(--paper) 91%,var(--action));
+  --tide-track:color-mix(in srgb,var(--paper) 82%,var(--action));
+}
+:root[data-theme=night] #main[data-page=tides]{
+  --tide-accent:var(--blue);
+  --tide-marker:var(--gold);
+  --tide-panel:color-mix(in srgb,var(--paper) 88%,var(--tide-accent));
+  --tide-track:var(--wash);
+}
+#main[data-page=tides]>.top,.tides-layout{max-width:680px}
+#main[data-page=tides] .top .actions{min-width:0}
+.tides-station{min-width:0}
+.tides-station select{
+  width:auto;max-width:100%;min-height:44px;padding:7px 8px;border:1px solid var(--line);
+  border-radius:13px;background:var(--tide-track);color:var(--tide-accent);font-weight:700;
+}
+.tides-layout,.tides-results{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(12px,3vw,20px)}
+#main[data-page=tides] .tides-hero{
+  display:grid;gap:8px;padding:clamp(15px,4vw,24px);
+  color:var(--ink);background:var(--tide-panel);border:1px solid var(--line);border-radius:24px;
+}
+.tides-headline,.tides-tools{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.tides-headline h2,.tides-next span{font-size:.9rem;color:var(--muted);font-weight:600}
+.tides-headline .tides-value{margin-top:4px;font-size:clamp(2rem,9vw,3.4rem);color:var(--ink);text-shadow:none}
+.tides-next{text-align:end}
+.tides-next strong{display:block;font-size:clamp(1.13rem,4.8vw,1.75rem);color:var(--tide-accent)}
+.tides-gauge .tides-status{color:var(--muted);border-color:var(--line)}
+.tides-gauge .tides-status.recent{color:var(--tide-accent);border-color:var(--line)}
+#main[data-page=tides] .tides-gauge :is(.muted,.text-link){color:var(--muted)}
+#main[data-page=tides] .tides-chart svg{height:clamp(132px,46vw,235px);margin-top:0}
+#main[data-page=tides] .tides-line{stroke:var(--tide-accent);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.tides-area{fill:var(--tide-accent);opacity:.18}
+.tides-now-line{stroke:var(--tide-marker);stroke-width:1.5;stroke-dasharray:5 5;vector-effect:non-scaling-stroke}
+.tides-now-label{fill:var(--tide-marker);font-size:17px;font-weight:650;paint-order:stroke;stroke:var(--tide-panel);stroke-width:3px}
+.tides-now-dot{fill:var(--tide-marker);stroke:var(--tide-panel);stroke-width:2;vector-effect:non-scaling-stroke}
+.tides-chart-times,.tides-prediction-source{color:var(--muted);font-size:.79rem}
+.tides-sky{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tides-sky>div{display:grid;gap:3px;border-radius:15px;padding:10px;background:var(--paper);border:1px solid var(--line)}
+.tides-sky span{font-size:.82rem;color:var(--muted)}
+.tides-sky strong{font-size:clamp(.94rem,4vw,1.25rem);font-variant-numeric:tabular-nums}
+.tides-day{display:grid;gap:8px}
+#main[data-page=tides] .tides-events{display:grid;grid-template-columns:1fr;gap:0;list-style:none;margin:0;padding:3px 12px}
+.tides-events li{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:clamp(7px,3vw,20px);
+  min-height:54px;font-variant-numeric:tabular-nums;
+}
+.tides-events li+li{border-top:1px solid var(--line)}
+.tides-events li.is-past{color:var(--muted)}
+.tides-events li[aria-current]{color:var(--tide-accent)}
+.tides-events time{font-weight:750}
+.tides-event-icon{
+  display:grid;place-items:center;width:32px;height:32px;border-radius:10px;
+  color:var(--tide-accent);background:var(--tide-track);
+}
+.tides-day .text-link{justify-self:start}
+.tides-unavailable{color:var(--muted)}
+.tides-tools{justify-content:flex-start;align-items:center;flex-wrap:wrap}
+.tides-tools .secondary{display:inline-flex;align-items:center}
+.tides-observations>summary{cursor:pointer;font-weight:700}
+.tides-observations[open]>summary{margin-bottom:10px}
+@media(max-width:460px){
+  #main[data-page=tides] .canvas-top{gap:8px}
+  #main[data-page=tides] .canvas-top h1{font-size:clamp(1.3rem,6.4vw,1.85rem)}
+  .tides-station select{max-width:33vw;font-size:.83rem}
+}

@@ -10,8 +10,8 @@ import { createZikrView } from './zikr-view.js?v=26ddefe2d2c8';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
-import { tideStations } from './tide-data.js?v=e30720d21d3c';
-import { mountTides } from './tides-view.js?v=659c02eb31e7';
+import { tideStations } from './tide-data.js?v=034a280195bc';
+import { mountTides } from './tides-view.js?v=d2a27db745de';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('dialog'), editor = $('editor');
@@ -942,15 +942,15 @@ function startEnglishReview(){
 
 function renderTides(){
   main.insertAdjacentHTML('beforeend',`<div id="tides-root" class="tides-layout">
-    <div class="tile tides-tools">
-      <label>Observed gauge station<select id="tide-station">${options(Object.entries(tideStations))}</select></label>
+    <div id="tides-result" class="tides-results"></div>
+    <div class="tides-tools">
+      <a class="secondary tides-link" href="#nakaiy">Nakaiy calendar</a>
       <button type="button" class="secondary" id="tides-refresh">Refresh</button>
       <p id="tides-last-check" class="muted" role="status"></p>
     </div>
-    <div id="tides-result" class="tides-results"></div>
-    <p class="muted tides-note">Gauge readings are provisional and use a station-specific reference level. Before travelling at sea, check official marine forecasts and warnings.</p>
+    <p class="muted tides-note">Times are in Maldives time. Gauge heights use the station’s own reference level. Check official marine forecasts and warnings before travelling at sea.</p>
   </div>`);
-  mountTides($('tides-root'),esc);
+  mountTides($('tides-root'),$('tide-station'),esc);
 }
 
 function renderNakaiy(){
@@ -1269,7 +1269,7 @@ function render(){
     journal:addButton('journal','Add entry'),
     nakaiy:'<a class="secondary tides-link" href="#tides">Sea Tides</a>'+
       (nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''),
-    tides:'<a class="secondary tides-link" href="#nakaiy">Nakaiy calendar</a>'
+    tides:`<label class="tides-station"><span class="visually-hidden">Tide station</span><select id="tide-station">${options(Object.entries({...tideStations,Male2:'Malé'}))}</select></label>`
   };
   const title=page==='money'&&moneyView!=='overview'?'Money · '+moneyViews[moneyView]:pages[page];
   main.innerHTML=page==='dashboard'?'':canvasHeader(page,title,headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:'');

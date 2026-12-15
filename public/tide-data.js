@@ -6,6 +6,17 @@ export const tideStations={
   ganm:'Gan, Addu'
 };
 
+export const tideStationCoordinates={
+  Male2:[4.1874556,73.5251889],
+  hani:[6.7667,73.1667],
+  ganm:[-0.6878056,73.1520278]
+};
+const dayLength=24*tideHour;
+const maldivesOffset=5*tideHour;
+export function tideDayStart(time){
+  return Math.floor((time+maldivesOffset)/dayLength)*dayLength-maldivesOffset;
+}
+
 export function tideExtremes(points){
   const events=[];
   let i=1;
