@@ -15,7 +15,7 @@ const clock = seconds => {
 };
 const button = (label,action,attributes='') => `<button type="button" data-zikr="${action}" ${attributes}>${label}</button>`;
 const segment = (options,value,action,label) => `<div class="segmented zikr-tabs${action==='page'?' module-tabs':''}" role="group" aria-label="${label}">
-  ${options.map(([id,title])=>button(title,action+':'+id,`aria-pressed="${value===id}"`)).join('')}
+  ${options.map(([id,title])=>button(action==='page'?`<span class="nav-icon icon-${id==='count'?'zikr':id==='phrases'?'book':'zikr-history'}" aria-hidden="true"></span><span>${title}</span>`:title,action+':'+id,`aria-pressed="${value===id}"`)).join('')}
 </div>`;
 const metric = (heading,value) => `<div><span>${heading}</span><strong>${value}</strong></div>`;
 
@@ -23,7 +23,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
   let root, selected='', page='count', range='week', history='period';
   let month='', chosenDay='', focus=false, showArchived=false, query='';
   let pending=[], batches=[], wait, writing=false, error='', generation=0;
-  let timer, sessionSeconds=0, audio;
+  let timer, audio;
   const hasPending=()=>!!(pending.length||batches.length);
   const el=id=>root?.querySelector('#'+id);
 
@@ -113,23 +113,34 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
   }
 
   function timerTick(stop=false){
+    const now=Date.now();
+    let state;
     if(timer){
-      const now=Date.now();
+      state=preview();
+      const counter=state.counters.find(c=>c.id===timer.id);
+      const reached=!counter||counter.archived||zikrEntry(state,counter,timer.day).count>=counter.goal;
       const rollover=getToday()!==timer.day;
-      const end=rollover?Date.parse(zikrDayOffset(timer.day,1))-5*3600000:now;
+      const end=rollover?Math.min(now,Date.parse(zikrDayOffset(timer.day,1))-5*3600000):now;
       const elapsed=Math.max(0,Math.floor((end-timer.since)/1000));
-      if(elapsed&&(stop||rollover||elapsed>=10)){
+      if(elapsed&&(stop||reached||rollover||elapsed>=10)){
         add({type:'time',id:timer.id,day:timer.day,seconds:elapsed});
         timer.since+=elapsed*1000;
-        sessionSeconds+=elapsed;
+        state=undefined;
       }
-      if(stop||rollover)timer=null;
+      if(stop||reached||rollover)timer=null;
     }
     if(!root?.isConnected||page!=='count')return;
     const display=el('zikr-timer');
     if(!display)return;
-    display.textContent=clock(sessionSeconds+(timer?Math.max(0,Math.floor((Date.now()-timer.since)/1000)):0));
-    el('zikr-timer-button').textContent=timer?'Pause timer':sessionSeconds?'Resume timer':'Start timer';
+    state??=hasPending()?preview():getWorkspace()?.zikr??initialZikr();
+    const c=getActive(state);
+    const saved=Object.values(state.days[c.id]??{}).reduce((total,entry)=>total+entry.seconds,0);
+    const running=timer?.id===c.id;
+    const reached=zikrEntry(state,c,getDay()).count>=c.goal;
+    display.textContent=clock(saved+(running?Math.max(0,Math.floor((now-timer.since)/1000)):0));
+    const control=el('zikr-timer-button');
+    control.disabled=reached&&!running;
+    control.textContent=running?'Pause timer':reached?'Goal reached':saved?'Resume timer':'Start timer';
   }
 
   function pause(){
@@ -150,14 +161,13 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     pending=[];
     batches=[];
     timer=null;
-    sessionSeconds=0;
   }
 
   function countPanel(state,c){
     return `<section class="zikr-hero" aria-labelledby="zikr-phrase">
       <div class="zikr-hero-tools">
-        <label class="zikr-picker"><span>Active phrase</span><select id="zikr-select">
-          ${state.counters.filter(x=>!x.archived).map(x=>`<option value="${esc(x.id)}" ${x.id===c.id?'selected':''}>${esc(x.title)}</option>`).join('')}
+        <label class="zikr-picker"><span class="visually-hidden">Active phrase</span><select id="zikr-select">
+          ${state.counters.filter(x=>!x.archived).map(x=>`<option value="${esc(x.id)}" ${x.id===c.id?'selected':''}>${esc(x.arabic||x.title)}</option>`).join('')}
         </select></label>
         ${button(focus?'Exit focus':'Focus mode','focus',`class="zikr-quiet" aria-pressed="${focus}"`)}
       </div>
@@ -171,22 +181,23 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
             <strong id="zikr-count">0</strong>
             <span>Tap to count</span>
           </button>
+          <span class="zikr-beads" aria-hidden="true">${Array.from({length:36},(_,i)=>`<i style="--angle:${i*10}deg"></i>`).join('')}</span>
         </div>
         <p class="zikr-round-label" id="zikr-round-label"></p>
       </div>
       <p class="visually-hidden" id="zikr-milestone" role="status"></p>
       <div class="zikr-controls">
-        ${button('Undo tap','undo','class="zikr-quiet" id="zikr-undo"')}
-        ${button('New round','round','class="zikr-quiet" id="zikr-round"')}
-        ${button('Edit phrase','edit:'+c.id,'class="zikr-quiet"')}
+        ${button('<span aria-hidden="true">↶</span>Undo tap','undo','class="zikr-quiet" id="zikr-undo"')}
+        ${button('<span aria-hidden="true">⟳</span>New round','round','class="zikr-quiet" id="zikr-round"')}
+        ${button('<span aria-hidden="true">✎</span>Edit phrase','edit:'+c.id,'class="zikr-quiet"')}
       </div>
       <div class="zikr-counter-footer">
         <div class="zikr-goal">
           <div><span>Today’s goal</span><strong id="zikr-goal-number"></strong></div>
           <progress id="zikr-goal" max="${c.goal}" value="0" aria-label="Daily goal"></progress>
         </div>
-        <section class="zikr-session" aria-label="Session timer">
-          <div><span class="eyebrow">Timer</span><strong id="zikr-timer">00:00</strong></div>
+        <section class="zikr-session" aria-label="Total practice time for this phrase">
+          <div><span class="eyebrow">Total time</span><strong id="zikr-timer">00:00</strong></div>
           ${button('Start timer','timer','class="zikr-quiet" id="zikr-timer-button"')}
         </section>
       </div>
@@ -213,7 +224,9 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     const complete=within===0&&entry.count>entry.offset;
     const progress=complete?entry.size:within;
     el('zikr-count').textContent=format(entry.count);
-    el('zikr-ring').style.setProperty('--zikr-progress',`${progress/entry.size*100}%`);
+    const ring=el('zikr-ring');
+    const filled=Math.floor(progress/entry.size*35);
+    ring.querySelectorAll('.zikr-beads i').forEach((bead,index)=>bead.classList.toggle('is-counted',index>0&&index<=filled));
     el('zikr-round-label').textContent=`${format(progress)} / ${format(entry.size)} this round · ${format(rounds)} completed`;
     el('zikr-goal-number').textContent=`${format(entry.count)} / ${format(c.goal)}${entry.count>=c.goal?' · reached':''}`;
     el('zikr-goal').value=Math.min(entry.count,c.goal);
@@ -367,7 +380,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
         el('zikr-form-error').textContent=counter.title?'Keep at least one active counter.':'Enter a phrase name.';
         return;
       }
-      if(timer?.id===counter.id&&counter.archived)pause();
+      if(timer?.id===counter.id&&(counter.archived||zikrEntry(state,counter,getToday()).count>=counter.goal))pause();
       add({type:'counter',day:getToday(),counter});
       dialog.close();
       if(!c){select(counter.id,true);page='count';focus=false;}
@@ -386,16 +399,23 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     const state=preview(), c=getActive(state);
     if(command==='tap'||command==='undo'||command==='round'){
       if(today!==getDay())return;
+      if(timer&&timer.day!==today)pause();
       const before=zikrEntry(state,c,today);
       if(command==='tap'&&before.count===maxZikrCount)return;
       add({type:command,id:c.id,day:today});
       const next=preview(), entry=zikrEntry(next,c,today);
       if(command==='tap'){
+        if(entry.count>=c.goal){
+          if(timer)pause();
+        }else if(!timer){
+          timer={id:c.id,day:today,since:Date.now()};
+        }
         const round=zikrRounds(entry)>zikrRounds(before);
         signal(next.preferences,round);
         el('zikr-milestone').textContent=entry.count===c.goal?'Daily goal reached.':round?`${format(zikrRounds(entry))} rounds complete.`:'';
       }
       paintCount(next,c);
+      timerTick();
       if(!root.contains(document.activeElement)||document.activeElement.disabled)el('zikr-count')?.parentElement.focus({preventScroll:true});
       return;
     }
@@ -403,7 +423,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     if(command==='edit'||command==='add'){openEditor(state.counters.find(x=>x.id===value));return;}
     if(command==='timer'){
       if(timer)pause();
-      else{
+      else if(zikrEntry(state,c,today).count<c.goal){
         timer={id:c.id,day:today,since:Date.now()};
         timerTick();
       }
@@ -428,7 +448,6 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     if(selected===id)return;
     pause();
     selected=id;
-    sessionSeconds=0;
   }
 
   function mount(host){
