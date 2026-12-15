@@ -6,7 +6,7 @@ import { supportsPush, currentSubscription, subscribe } from './notifications.js
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
 import { applyZikrBatch, initialZikr, zikrEntry } from './zikr.js?v=15a2ef9c70f8';
-import { createZikrView } from './zikr-view.js?v=9f8bb2357cde';
+import { createZikrView } from './zikr-view.js?v=26ddefe2d2c8';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
