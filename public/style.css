@@ -109,6 +109,22 @@ main:focus{outline:none}
 .stats .amount{font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .login-brand{display:block;width:64px;height:64px;margin-bottom:16px}
 .login .primary{min-height:44px}
+.login-password{display:grid;gap:5px}
+.login-password-field{position:relative}
+.login-password-field input{min-height:44px;padding-inline-end:48px}
+.login-password-field input::-ms-reveal{display:none}
+#login-password-toggle{
+  position:absolute;inset-block:0;inset-inline-end:0;display:grid;place-items:center;width:44px;
+  padding:0;border:0;border-radius:10px;background:transparent;color:var(--muted);
+}
+#login-password-toggle:hover{color:var(--ink)}
+#login-password-toggle span{position:relative;width:18px;height:18px}
+#login-password-toggle span::before,#login-password-toggle span::after{content:"";position:absolute}
+#login-password-toggle span::before{inset:2px;border:1.6px solid;border-radius:72% 18%;transform:rotate(45deg)}
+#login-password-toggle span::after{inset:6px;border-radius:50%;background:currentColor}
+.login-password-field input[type=text]+button span{
+  background:linear-gradient(45deg,transparent 45%,currentColor 45% 54%,transparent 54%);
+}
 .money-tabs{display:none}
 .nav-icon{display:inline-block;width:20px;height:20px;position:relative;flex:none;color:inherit}
 .nav-icon::before,.nav-icon::after{content:"";position:absolute;display:block}

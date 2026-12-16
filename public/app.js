@@ -361,13 +361,26 @@ function login(){
   delete main.dataset.page;
   main.innerHTML=`<div class="login"><img class="login-brand" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="64" height="64"><h1>Welcome back</h1><form id="login" class="tile formstack">
     ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
-    <label>${emailLogin?'Steady Days password':'Owner passphrase'}<input required type="password" name="password" autocomplete="current-password"></label>
-    <button class="primary">Sign in</button><p id="login-error" role="alert"></p>
+    <div class="login-password">
+      <label for="login-password">${emailLogin?'Steady Days password':'Owner passphrase'}</label>
+      <div class="login-password-field">
+        <input id="login-password" required type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
+        <button type="button" id="login-password-toggle" aria-label="Show password" aria-controls="login-password"><span aria-hidden="true"></span></button>
+      </div>
+    </div>
+    <button type="submit" class="primary">Sign in</button><p id="login-error" role="alert"></p>
     ${emailLogin?'<button type="button" class="link-button" id="forgot-password">Forgot password?</button>':''}</form></div>`;
+  const password=$('login-password');
+  const toggle=$('login-password-toggle');
+  toggle.onclick=()=>{
+    const show=password.type==='password';
+    password.type=show?'text':'password';
+    toggle.setAttribute('aria-label',show?'Hide password':'Show password');
+  };
   if(emailLogin)$('forgot-password').onclick=forgotPassword;
   $('login').onsubmit=async e=>{
     e.preventDefault();
-    const form=e.currentTarget, submit=form.querySelector('button');
+    const form=e.currentTarget, submit=form.querySelector('[type=submit]');
     submit.disabled=true;
     try{await api('POST',Object.fromEntries(new FormData(form)),'login');await load();}
     catch(err){$('login-error').textContent=err.message;}
