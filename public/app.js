@@ -1,3 +1,4 @@
+import { startDerivDemo } from './deriv-demo.js?v=8d3a3174c44e';
 import { parseCandles, sampleCandles, runReplay } from './replay.js?v=9745cad49f3b';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
@@ -89,12 +90,12 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', replay:'Trading Simulator', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', replay:'Trading Simulator', deriv:'Deriv Demo Bot', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','journal']],
   ['Practice',['english','youtube','zikr']],
   ['Career',['software','chief']],
-  ['Tools',['money','countdowns','nakaiy','tides','replay']]
+  ['Tools',['money','countdowns','nakaiy','tides','replay','deriv']]
 ];
 const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
   <span class="nav-icon icon-${id}" aria-hidden="true"></span><span class="sidebar-label">${pages[id]}</span></a>`;
@@ -121,6 +122,7 @@ let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
 const defaultReplaySettings={source:'sample',rule:'follow',balance:1000,stake:10,payout:80};
+let activeDerivDemo=null;
 let replaySettings=defaultReplaySettings, replayFile=null, replayResult=null;
 let careerSelection={};
 let englishSection='blanks', byHeartId='', grammarUnit=0, grammarAttempt=null;
@@ -215,6 +217,7 @@ async function load(){
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
+  activeDerivDemo?.();
   replaySettings=defaultReplaySettings;
   replayFile=replayResult=null;
   careerSelection={};
@@ -1639,8 +1642,90 @@ function showReplayResult(focus=false){
   if(focus)$('replay-results-title').focus();
 }
 
+function renderDerivDemo(){
+  main.insertAdjacentHTML('beforeend',`<div class="replay-layout">
+    <section class="tile replay-panel" aria-labelledby="deriv-demo-title">
+      <div class="section-head"><h2 id="deriv-demo-title">Deriv demo bot</h2><a class="text-link" href="#replay">Historical simulator</a></div>
+      <p>Read one-minute candles and place 60-second Rise/Fall contracts with virtual funds. Keep this page in the foreground while running a session.</p>
+      <form id="deriv-form" class="formstack">
+        <div class="deriv-demo-fields">
+          <label>Deriv PAT app ID<input name="appId" inputmode="numeric" pattern="[0-9]{1,20}" required></label>
+          <label>Deriv demo Options account ID<input name="account" placeholder="DOT…" pattern="DOT[0-9]{3,24}" autocapitalize="characters" autocomplete="off" required></label>
+        </div>
+        <label>Deriv personal access token<input name="token" type="password" autocomplete="off" maxlength="4096" spellcheck="false" aria-describedby="deriv-token-help" required></label>
+        <p class="muted" id="deriv-token-help">Use a Deriv PAT app and a token with Options trading access. Steady Days sends the token directly to Deriv and clears the field when starting. <a href="https://developers.deriv.com/docs/workflows/" target="_blank" rel="noopener noreferrer">Deriv setup guide ↗</a></p>
+        <label>Market<select name="symbol">
+          <option value="1HZ100V">Volatility 100 (1s) Index</option>
+          <option value="R_100">Volatility 100 Index</option>
+          <option value="frxEURUSD">EUR/USD</option>
+        </select></label>
+        <label>Practice rule<select name="rule"><option value="follow">Follow the previous candle</option><option value="reverse">Reverse the previous candle</option></select></label>
+        <div class="deriv-demo-fields">
+          <label>Demo stake (USD)<input type="number" name="stake" min=".01" max="100" step=".01" value="1" required></label>
+          <label>Maximum demo trades<input type="number" name="maxOrders" min="1" max="20" step="1" value="3" required></label>
+        </div>
+        <p class="muted">The first partial candle is skipped, and only one demo contract runs at a time. Stopping ends new orders. A demo contract already placed can still settle in Deriv.</p>
+        <p id="deriv-error" class="warning" role="alert"></p>
+        <div class="actions"><button type="submit" class="primary">Start demo bot</button>
+          <button type="button" class="secondary" id="deriv-stop" disabled>Stop bot</button>
+        </div>
+      </form>
+    </section>
+    <section class="tile replay-panel" aria-labelledby="deriv-activity-title">
+      <h2 id="deriv-activity-title">Demo activity</h2>
+      <p id="deriv-status" role="status">Ready to connect.</p>
+      <ul id="deriv-activity" aria-label="Demo trade activity"></ul>
+    </section>
+  </div>`);
+  const form=$('deriv-form'), stop=$('deriv-stop'), submit=form.querySelector('[type=submit]');
+  const message=$('deriv-status'), error=$('deriv-error'), activity=$('deriv-activity');
+  function addLine(text){
+    const line=document.createElement('li');
+    line.textContent=text;
+    activity.prepend(line);
+  }
+  stop.onclick=()=>activeDerivDemo?.();
+  form.onsubmit=event=>{
+    event.preventDefault();
+    if(activeDerivDemo)return;
+    const fields=new FormData(form);
+    const settings={
+      appId:String(fields.get('appId')).trim(),account:String(fields.get('account')).trim(),
+      token:String(fields.get('token')).trim(),symbol:String(fields.get('symbol')),
+      stake:Number(fields.get('stake')),maxOrders:Number(fields.get('maxOrders')),rule:String(fields.get('rule'))
+    };
+    form.elements.token.value='';
+    submit.disabled=true;
+    stop.disabled=false;
+    error.textContent='';
+    activity.replaceChildren();
+    try{
+      activeDerivDemo=startDerivDemo(settings,(kind,value)=>{
+        if(kind==='stop')activeDerivDemo=null;
+        if(!form.isConnected)return;
+        if(kind==='status')message.textContent=value;
+        if(kind==='trade')addLine(`Demo order ${value.number} · ${value.direction==='up'?'Rise':'Fall'} · Contract ${value.id}`);
+        if(kind==='result'){
+          const profit=Number(value.profit);
+          addLine(`Contract ${value.id} · ${value.status||'Settled'}${value.profit!=null&&Number.isFinite(profit)?` · USD ${profit.toFixed(2)}`:''}`);
+        }
+        if(kind==='stop'){
+          message.textContent=value;
+          submit.disabled=false;
+          stop.disabled=true;
+        }
+      });
+    }catch(err){
+      error.textContent=err.message;
+      submit.disabled=false;
+      stop.disabled=true;
+    }
+  };
+}
+
 function render(){
   if(!data)return;
+  activeDerivDemo?.();
   main.onkeydown=null;
   const page=route(), previousPage=main.dataset.page;
   $('nav').innerHTML=workspaceNavigation(page,true);
@@ -1672,6 +1757,7 @@ function render(){
   if(page==='nakaiy')renderNakaiy();
   if(page==='tides')renderTides();
   if(page==='replay')renderReplay();
+  if(page==='deriv')renderDerivDemo();
   if(page==='zikr'){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
     zikr.mount($('zikr-root'),previousPage!=='zikr');
@@ -2927,6 +3013,7 @@ window.addEventListener('hashchange',()=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
+  if(document.hidden)activeDerivDemo?.('The demo session paused because the app left the foreground.');
   if(document.hidden)zikr.pause();
   else refreshDay();
 });
@@ -2937,6 +3024,7 @@ window.addEventListener('beforeunload',event=>{
   event.returnValue='';
 });
 window.addEventListener('pagehide',event=>{
+  activeDerivDemo?.();
   zikr.pause();
   if(event.persisted&&pinEnabled)lockWorkspace();
 });

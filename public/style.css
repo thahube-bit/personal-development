@@ -2075,3 +2075,11 @@ button.money-list-row:hover{background:var(--wash)}
 .replay-table-wrap{overflow:auto}
 .replay-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .replay-table th,.replay-table td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
+
+/* Deriv demo bot */
+.icon-deriv::before{inset:2px 2px 4px;border:1.7px solid;border-radius:4px}
+.icon-deriv::after{inset:8px 5px 7px;border:solid;border-width:0 1.7px 1.7px 0;transform:skewX(-25deg)}
+.deriv-demo-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+#deriv-error:empty,#deriv-activity:empty{display:none}
+#deriv-activity{margin:0;padding-inline-start:20px}
+#deriv-activity li+li{margin-top:5px}
