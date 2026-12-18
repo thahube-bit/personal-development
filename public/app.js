@@ -1,6 +1,6 @@
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
-import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
+import { mountBookGrammar } from './book-grammar.js?v=20261219';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=e4b86ff15e26';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
@@ -121,7 +121,7 @@ let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
 let careerSelection={};
-let englishSection='blanks', byHeartId='', grammarUnit=0, grammarAttempt=null;
+let englishSection='blanks', byHeartId='';
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
@@ -215,8 +215,6 @@ function showError(message){ main.replaceChildren(); const p=document.createElem
 function hidePrivateWorkspace(){
   careerSelection={};
   zikr.clear();
-  grammarUnit=0;
-  grammarAttempt=null;
   nakaiyDate='';
   data=null;
   main.onkeydown=null;
@@ -829,93 +827,8 @@ function renderByHeart(){
 }
 
 function renderGrammar(){
-  const scores=data.englishGrammar||{};
-  const nextUnit=grammarUnits.findIndex((_,index)=>scores[index+1]!==3)+1;
-  const number=grammarUnit||nextUnit||grammarUnits.length;
-  const unit=grammarUnits[number-1];
-  const complete=Object.values(scores).filter(score=>score===3).length;
-  const attempt=grammarAttempt?.number===number?grammarAttempt:null;
-  main.insertAdjacentHTML('beforeend',`<div class="grammar-layout">
-    <section class="tile grammar-overview" aria-labelledby="grammar-title">
-      <div class="section-head"><h2 id="grammar-title">Grammar Practice</h2><strong>${complete} of ${grammarUnits.length} units complete</strong></div>
-      <progress value="${complete}" max="${grammarUnits.length}" aria-label="Grammar course progress"></progress>
-      <label>Grammar unit <select id="grammar-unit">${grammarUnits.map(({title},index)=>{
-        const n=index+1;
-        return `<option value="${n}" ${n===number?'selected':''}>Unit ${n} · ${esc(title)}${scores[n]===3?' ✓':''}</option>`;
-      }).join('')}</select></label>
-    </section>
-    <div class="grammar-spread">
-      <section class="tile grammar-note" aria-labelledby="grammar-unit-title">
-        <p class="eyebrow">Unit ${number}</p>
-        <h2 id="grammar-unit-title" tabindex="-1">${esc(unit.title)}</h2>
-        <p>${esc(unit.rule)}</p>
-        <blockquote>${esc(unit.example)}</blockquote>
-      </section>
-      <section class="tile grammar-exercises" aria-labelledby="grammar-exercises-title">
-        <h2 id="grammar-exercises-title">Exercises</h2>
-        <form id="grammar-form" class="formstack">
-          <ol>${unit.questions.map((question,index)=>{
-            const correct=attempt?.correct[index];
-            return `<li><label>${esc(question.prompt)}
-              <input type="text" name="answer${index}" value="${esc(attempt?.answers[index]||'')}" autocomplete="off" spellcheck="false"
-                maxlength="220" required ${attempt?`aria-describedby="grammar-feedback-${index}" aria-invalid="${!correct}"`:''}></label>
-              ${attempt?`<p id="grammar-feedback-${index}" class="${correct?'grammar-correct':'warning'}">${correct?'Correct':`Answer: ${esc(question.answers.join(' / '))}`}</p>`:''}
-            </li>`;
-          }).join('')}</ol>
-          ${attempt?`<p id="grammar-result" tabindex="-1" role="status"><strong>${attempt.score} of ${unit.questions.length} correct</strong>
-            ${attempt.score===3?' · Unit complete':''}</p>`:''}
-          <p id="grammar-error" class="warning" role="alert"></p>
-          <div class="actions">
-            <button type="submit" class="primary">Check answers</button>
-            ${attempt?'<button type="button" class="secondary" id="grammar-retry">Try again</button>':''}
-            ${number<grammarUnits.length?`<button type="button" class="secondary" id="grammar-next">Next unit ›</button>`:''}
-          </div>
-        </form>
-      </section>
-    </div>
-  </div>`);
-  const move=next=>{
-    grammarUnit=next;
-    grammarAttempt=null;
-    render();
-    $('grammar-unit-title')?.focus();
-  };
-  $('grammar-unit').onchange=e=>move(Number(e.target.value));
-  const next=$('grammar-next'), retry=$('grammar-retry');
-  if(next)next.onclick=()=>move(number+1);
-  if(retry)retry.onclick=()=>{
-    move(number);
-    $('grammar-form')?.elements.answer0.focus();
-  };
-  const form=$('grammar-form');
-  form.onsubmit=async event=>{
-    event.preventDefault();
-    if(saving)return;
-    const answers=unit.questions.map((_,index)=>form.elements['answer'+index].value.trim());
-    if(answers.some(value=>!value)){
-      $('grammar-error').textContent='Enter an answer for every exercise.';
-      return;
-    }
-    const correct=unit.questions.map((question,index)=>question.answers.map(grammarAnswer).includes(grammarAnswer(answers[index])));
-    const score=correct.filter(Boolean).length;
-    grammarUnit=number;
-    grammarAttempt={number,answers,correct,score};
-    try{
-      if(score>(scores[number]||0)){
-        await modify(next=>{
-          next.englishGrammar??={};
-          next.englishGrammar[number]=Math.max(next.englishGrammar[number]||0,score);
-        });
-      }else render();
-      $('grammar-result')?.focus();
-    }catch(error){
-      if(route()==='english'&&englishSection==='grammar'){
-        render();
-        $('grammar-error').textContent='Progress could not be saved. '+error.message;
-        $('grammar-result')?.focus();
-      }
-    }
-  };
+  main.insertAdjacentHTML('beforeend','<div id="book-grammar-root" class="english-workspace"></div>');
+  void mountBookGrammar($('book-grammar-root'),currentDay);
 }
 
 function renderEnglish(){
@@ -2691,7 +2604,6 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='english-section'){
       englishSection=kind;
-      if(kind==='grammar'){grammarUnit=0;grammarAttempt=null;}
       byHeartId='';
       render();
       if(mobileLayout.matches)window.scrollTo(0,0);
@@ -2812,7 +2724,7 @@ window.addEventListener('hashchange',()=>{
   if(resetLink()){resetPassword(resetLink());return;}
   if(mobileMenu.open)mobileMenu.close();
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
-  if(route()!=='english'){byHeartId='';grammarUnit=0;grammarAttempt=null;}
+  if(route()!=='english'){byHeartId='';}
   if(route()!=='youtube')youtubeDay='';
   if(route()!=='money')accountHistoryId='';
   render();

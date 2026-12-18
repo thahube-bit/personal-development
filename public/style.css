@@ -2070,3 +2070,28 @@ button.money-list-row:hover{background:var(--wash)}
 .daily-story-import{display:inline-flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;max-width:max-content}
 .daily-story-import:focus-within,.daily-story-import:has(+input:focus-visible){outline:2px solid currentColor;outline-offset:3px}
 .daily-story-panel .warning:empty{display:none}
+
+/* Private grammar book */
+.book-grammar-panel{display:grid;gap:14px;max-width:900px;margin-inline:auto;min-width:0}
+.book-grammar-panel progress{width:100%;height:10px;accent-color:var(--accent)}
+.book-grammar-progress-label{font-weight:650}
+.book-grammar-panel details{border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.book-grammar-panel summary{font-weight:700;cursor:pointer;min-height:34px}
+.book-grammar-image{display:grid;gap:8px;min-width:0;overflow:auto;background:var(--paper);padding:6px;border-radius:8px}
+.book-grammar-image button{justify-self:start;min-height:36px}
+.book-grammar-image img{display:block;width:100%;max-width:100%;height:auto;border-radius:4px}
+.book-grammar-image.zoomed img{width:900px;max-width:none}
+.book-grammar-exercises,.book-grammar-form,.book-grammar-group,.book-grammar-summary{display:grid;gap:12px;min-width:0}
+.book-grammar-group{border-top:1px solid var(--line);padding-top:12px}
+.book-grammar-answer{display:grid;gap:6px;min-width:0}
+.book-grammar-answer textarea{width:100%;min-height:44px;resize:vertical;font-size:1rem}
+.book-grammar-result:empty,.book-grammar-panel .warning:empty,.book-grammar-summary:empty{display:none}
+.book-grammar-result{padding:8px 10px;background:var(--wash);border-radius:8px;overflow-wrap:anywhere}
+.book-grammar-result p{margin:4px 0}
+.book-grammar-review-buttons{display:flex;gap:8px;flex-wrap:wrap}
+.book-grammar-summary{padding:14px;border:1px solid var(--line);border-radius:12px}
+.book-grammar-score{font-weight:750;font-size:1.1rem}
+.book-grammar-import{min-height:44px;display:inline-flex;align-items:center;justify-content:center;width:max-content;cursor:pointer}
+.book-grammar-panel button{min-height:40px}
+.book-grammar-import:has(+input:focus-visible){outline:2px solid currentColor;outline-offset:3px}
+.book-grammar-manage>p,.book-grammar-manage>button{margin-top:10px}
