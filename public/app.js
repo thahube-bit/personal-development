@@ -1,3 +1,4 @@
+import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=e4b86ff15e26';
@@ -919,11 +920,12 @@ function renderGrammar(){
 
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['grammar','Grammar Practice']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['grammar','Grammar Practice'],['daily-story','Daily Story']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
   if(englishSection==='by-heart'){renderByHeart();return;}
   if(englishSection==='grammar'){renderGrammar();return;}
+  if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay);return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();
   const complete=finished===lessonDays;

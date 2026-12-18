@@ -2057,3 +2057,16 @@ button.money-list-row:hover{background:var(--wash)}
 .career-check pre{margin:8px 0;padding:9px 10px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:8px}
 #career-check-result:not(:empty){padding:10px;border-radius:8px;background:var(--wash)}
 #career-check-error:empty,#career-check-result:empty{display:none}
+
+/* Daily story */
+.daily-story-panel{display:grid;gap:14px;max-width:760px;margin-inline:auto}
+.daily-story-panel progress{width:100%;accent-color:var(--accent);height:9px}
+.daily-story-progress-label{font-weight:650;font-size:0.9rem}
+.daily-story-reading{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:14px}
+.daily-story-reading h3{font-size:1.45rem;line-height:1.3;margin:0}
+.daily-story-reading p:not(.eyebrow){line-height:1.85;font-size:1rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.daily-story-panel>button{min-height:44px}
+.daily-story-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.daily-story-import{display:inline-flex;align-items:center;justify-content:center;min-height:44px;cursor:pointer;max-width:max-content}
+.daily-story-import:focus-within,.daily-story-import:has(+input:focus-visible){outline:2px solid currentColor;outline-offset:3px}
+.daily-story-panel .warning:empty{display:none}
