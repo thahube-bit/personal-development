@@ -1,5 +1,3 @@
-import { startDerivDemo } from './deriv-demo.js?v=pat-app-id';
-import { parseCandles, sampleCandles, runReplay } from './replay.js?v=9745cad49f3b';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=e4b86ff15e26';
@@ -90,12 +88,12 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', replay:'Trading Simulator', deriv:'Deriv Demo Bot', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','journal']],
   ['Practice',['english','youtube','zikr']],
   ['Career',['software','chief']],
-  ['Tools',['money','countdowns','nakaiy','tides','replay','deriv']]
+  ['Tools',['money','countdowns','nakaiy','tides']]
 ];
 const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
   <span class="nav-icon icon-${id}" aria-hidden="true"></span><span class="sidebar-label">${pages[id]}</span></a>`;
@@ -121,9 +119,6 @@ const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
-const defaultReplaySettings={source:'sample',rule:'follow',balance:1000,stake:10,payout:80};
-let activeDerivDemo=null;
-let replaySettings=defaultReplaySettings, replayFile=null, replayResult=null;
 let careerSelection={};
 let englishSection='blanks', byHeartId='', grammarUnit=0, grammarAttempt=null;
 let nakaiyDate='', youtubeDay='';
@@ -217,9 +212,6 @@ async function load(){
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
-  activeDerivDemo?.();
-  replaySettings=defaultReplaySettings;
-  replayFile=replayResult=null;
   careerSelection={};
   zikr.clear();
   grammarUnit=0;
@@ -1541,191 +1533,8 @@ function renderCareer(trackId){
   };
 }
 
-function renderReplay(){
-  const settings=replaySettings;
-  main.insertAdjacentHTML('beforeend',`<div class="replay-layout">
-    <section class="tile replay-panel" aria-labelledby="replay-run-title">
-      <h2 id="replay-run-title">One-minute practice</h2>
-      <p>Replay historical candles with virtual money. Each signal uses the previous closed candle. The simulated trade opens at the next candle’s opening price and expires at its close, 60 seconds later.</p>
-      <form id="replay-form" class="formstack">
-        <label>Candle data<select name="source"><option value="sample" ${settings.source==='sample'?'selected':''}>Generated sample</option><option value="csv" ${settings.source==='csv'?'selected':''}>Import CSV</option></select></label>
-        <div id="replay-file-fields" ${settings.source==='csv'?'':'hidden'}>
-          <label>One-minute candles<input type="file" name="file" accept=".csv,text/csv" aria-describedby="replay-csv-help"></label>
-          <p class="muted" id="replay-csv-help">Use timestamp, open, high, low and close columns. Timestamps must mark the candle open and include a timezone or use Unix time. Limit 10,000 rows.</p>
-          ${replayFile?`<p class="muted">Loaded ${esc(replayFile.name)} · ${replayFile.candles.length} candles</p>`:''}
-        </div>
-        <label>Practice rule<select name="rule"><option value="follow" ${settings.rule==='follow'?'selected':''}>Follow the previous candle</option><option value="reverse" ${settings.rule==='reverse'?'selected':''}>Reverse the previous candle</option></select></label>
-        <div class="replay-amounts">
-          <label>Virtual balance<input required name="balance" type="number" min=".01" max="1000000" step=".01" value="${settings.balance}"></label>
-          <label>Virtual stake<input required name="stake" type="number" min=".01" max="1000000" step=".01" value="${settings.stake}"></label>
-          <label>Win payout %<input required name="payout" type="number" min="1" max="100" step="1" value="${settings.payout}"></label>
-        </div>
-        <p class="muted">A win earns the chosen percentage of the stake, a loss costs the stake, and a tie returns it. The replay skips flat signals and gaps in the candle data.</p>
-        <p class="warning" id="replay-error" role="alert"></p>
-        <div class="actions"><button type="submit" class="primary">Run simulation</button></div>
-      </form>
-    </section>
-    <div id="replay-results"></div>
-  </div>`);
-  const form=$('replay-form'), source=form.elements.source;
-  const failure=$('replay-error');
-  source.onchange=()=>{$('replay-file-fields').hidden=source.value!=='csv';};
-  form.onsubmit=async event=>{
-    event.preventDefault();
-    const submit=form.querySelector('[type=submit]');
-    if(submit.disabled)return;
-    const fields=new FormData(form);
-    const selected=fields.get('file');
-    const inputs={
-      source:source.value,rule:fields.get('rule'),balance:Number(fields.get('balance')),
-      stake:Number(fields.get('stake')),payout:Number(fields.get('payout'))
-    };
-    failure.textContent='';
-    submit.disabled=true;
-    try{
-      let candles, name;
-      if(inputs.source==='csv'){
-        if(selected?.size){
-          if(selected.size>2*1024*1024)throw Error('Choose a CSV file under 2 MB.');
-          const parsed=parseCandles(await selected.text());
-          if(!form.isConnected)return;
-          replayFile={name:selected.name,candles:parsed};
-        }
-        if(!replayFile||(!selected?.size&&selected?.name))throw Error('Choose a CSV file with one-minute candles.');
-        ({candles,name}=replayFile);
-      }else{
-        candles=sampleCandles();
-        name='Generated sample';
-      }
-      const stats=runReplay(candles,{...inputs,balance:Math.round(inputs.balance*100),stake:Math.round(inputs.stake*100)});
-      replaySettings=inputs;
-      replayResult={...stats,name};
-      showReplayResult(true);
-    }catch(error){
-      if(form.isConnected&&route()==='replay'){
-        replayResult=null;
-        showReplayResult();
-        failure.textContent=error.message;
-      }
-    }finally{submit.disabled=false;}
-  };
-  showReplayResult();
-}
-
-function showReplayResult(focus=false){
-  const root=$('replay-results');
-  if(!replayResult){root.replaceChildren();return;}
-  const {name,trades,wins,losses,ties,gaps,stopped,balance,net}=replayResult;
-  const recent=trades.slice(-50).reverse();
-  const totals=new Intl.NumberFormat('en-MV',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const amount=value=>totals.format(value/100);
-  const date=new Intl.DateTimeFormat('en-GB',{timeZone:'Indian/Maldives',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-  root.innerHTML=`<section class="tile replay-panel" aria-labelledby="replay-results-title">
-    <div class="section-head"><div><h2 id="replay-results-title" tabindex="-1">Simulation results</h2><p class="muted">${esc(name)} · ${trades.length} simulated ${trades.length===1?'trade':'trades'}</p></div>
-      ${trades.length?'<button type="button" id="replay-export" class="secondary">Export trade history</button>':''}</div>
-    <dl class="replay-totals">${[['Wins',wins],['Losses',losses],['Ties',ties],['Virtual change',amount(net)],['Closing balance',amount(balance)]]
-      .map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
-    ${gaps?`<p class="muted">${gaps} candle gaps skipped.</p>`:''}
-    ${stopped?'<p class="muted">The simulation stopped when the virtual balance was too low for another stake.</p>':''}
-    ${recent.length?`<h3>Trade history</h3><p class="muted">Times in Maldives time.${trades.length>50?' Showing the latest 50 trades.':''}</p>
-      <div class="replay-table-wrap" role="region" aria-label="Trade history" tabindex="0"><table class="replay-table">
-        <thead><tr><th scope="col">Opened</th><th scope="col">Direction</th><th scope="col">Entry</th><th scope="col">Exit</th><th scope="col">Result</th><th scope="col">Change</th></tr></thead>
-        <tbody>${recent.map(trade=>`<tr><td>${date.format(trade.time)}</td><td>${trade.direction}</td><td>${trade.entry}</td><td>${trade.exit}</td><td>${trade.result}</td><td>${amount(trade.change)}</td></tr>`).join('')}</tbody>
-      </table></div>`:'<p>No trades matched this rule for the candles provided.</p>'}
-  </section>`;
-  const exportButton=$('replay-export');
-  if(exportButton)exportButton.onclick=()=>{
-    const rows=trades.map(trade=>[new Date(trade.time).toISOString(),new Date(trade.expires).toISOString(),
-      trade.direction,trade.entry,trade.exit,trade.result,(trade.change/100).toFixed(2),(trade.balance/100).toFixed(2)].join(','));
-    download('one-minute-simulation.csv',['open_time_utc,expiry_utc,direction,entry,exit,result,virtual_change,virtual_balance',...rows].join('\r\n'),'text/csv;charset=utf-8');
-  };
-  if(focus)$('replay-results-title').focus();
-}
-
-function renderDerivDemo(){
-  main.insertAdjacentHTML('beforeend',`<div class="replay-layout">
-    <section class="tile replay-panel" aria-labelledby="deriv-demo-title">
-      <div class="section-head"><h2 id="deriv-demo-title">Deriv demo bot</h2><a class="text-link" href="#replay">Historical simulator</a></div>
-      <p>Read one-minute candles and place 60-second Rise/Fall contracts with virtual funds. Keep this page in the foreground while running a session.</p>
-      <form id="deriv-form" class="formstack">
-        <div class="deriv-demo-fields">
-          <label>Deriv PAT app ID<input name="appId" pattern="[A-Za-z0-9]{1,128}" maxlength="128" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
-          <label>Deriv demo Options account ID<input name="account" placeholder="DOT…" pattern="DOT[0-9]{3,24}" autocapitalize="characters" autocomplete="off" required></label>
-        </div>
-        <label>Deriv personal access token<input name="token" type="password" autocomplete="off" maxlength="4096" spellcheck="false" aria-describedby="deriv-token-help" required></label>
-        <p class="muted" id="deriv-token-help">Use a Deriv PAT app and a token with Options trading access. Steady Days sends the token directly to Deriv and clears the field when starting. <a href="https://developers.deriv.com/docs/workflows/" target="_blank" rel="noopener noreferrer">Deriv setup guide ↗</a></p>
-        <label>Market<select name="symbol">
-          <option value="1HZ100V">Volatility 100 (1s) Index</option>
-          <option value="R_100">Volatility 100 Index</option>
-          <option value="frxEURUSD">EUR/USD</option>
-        </select></label>
-        <label>Practice rule<select name="rule"><option value="follow">Follow the previous candle</option><option value="reverse">Reverse the previous candle</option></select></label>
-        <div class="deriv-demo-fields">
-          <label>Demo stake (USD)<input type="number" name="stake" min=".01" max="100" step=".01" value="1" required></label>
-          <label>Maximum demo trades<input type="number" name="maxOrders" min="1" max="20" step="1" value="3" required></label>
-        </div>
-        <p class="muted">The first partial candle is skipped, and only one demo contract runs at a time. Stopping ends new orders. A demo contract already placed can still settle in Deriv.</p>
-        <p id="deriv-error" class="warning" role="alert"></p>
-        <div class="actions"><button type="submit" class="primary">Start demo bot</button>
-          <button type="button" class="secondary" id="deriv-stop" disabled>Stop bot</button>
-        </div>
-      </form>
-    </section>
-    <section class="tile replay-panel" aria-labelledby="deriv-activity-title">
-      <h2 id="deriv-activity-title">Demo activity</h2>
-      <p id="deriv-status" role="status">Ready to connect.</p>
-      <ul id="deriv-activity" aria-label="Demo trade activity"></ul>
-    </section>
-  </div>`);
-  const form=$('deriv-form'), stop=$('deriv-stop'), submit=form.querySelector('[type=submit]');
-  const message=$('deriv-status'), error=$('deriv-error'), activity=$('deriv-activity');
-  function addLine(text){
-    const line=document.createElement('li');
-    line.textContent=text;
-    activity.prepend(line);
-  }
-  stop.onclick=()=>activeDerivDemo?.();
-  form.onsubmit=event=>{
-    event.preventDefault();
-    if(activeDerivDemo)return;
-    const fields=new FormData(form);
-    const settings={
-      appId:String(fields.get('appId')).trim(),account:String(fields.get('account')).trim(),
-      token:String(fields.get('token')).trim(),symbol:String(fields.get('symbol')),
-      stake:Number(fields.get('stake')),maxOrders:Number(fields.get('maxOrders')),rule:String(fields.get('rule'))
-    };
-    form.elements.token.value='';
-    submit.disabled=true;
-    stop.disabled=false;
-    error.textContent='';
-    activity.replaceChildren();
-    try{
-      activeDerivDemo=startDerivDemo(settings,(kind,value)=>{
-        if(kind==='stop')activeDerivDemo=null;
-        if(!form.isConnected)return;
-        if(kind==='status')message.textContent=value;
-        if(kind==='trade')addLine(`Demo order ${value.number} · ${value.direction==='up'?'Rise':'Fall'} · Contract ${value.id}`);
-        if(kind==='result'){
-          const profit=Number(value.profit);
-          addLine(`Contract ${value.id} · ${value.status||'Settled'}${value.profit!=null&&Number.isFinite(profit)?` · USD ${profit.toFixed(2)}`:''}`);
-        }
-        if(kind==='stop'){
-          message.textContent=value;
-          submit.disabled=false;
-          stop.disabled=true;
-        }
-      });
-    }catch(err){
-      error.textContent=err.message;
-      submit.disabled=false;
-      stop.disabled=true;
-    }
-  };
-}
-
 function render(){
   if(!data)return;
-  activeDerivDemo?.();
   main.onkeydown=null;
   const page=route(), previousPage=main.dataset.page;
   $('nav').innerHTML=workspaceNavigation(page,true);
@@ -1756,8 +1565,6 @@ function render(){
   if(page==='countdowns')renderCountdowns();
   if(page==='nakaiy')renderNakaiy();
   if(page==='tides')renderTides();
-  if(page==='replay')renderReplay();
-  if(page==='deriv')renderDerivDemo();
   if(page==='zikr'){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
     zikr.mount($('zikr-root'),previousPage!=='zikr');
@@ -3013,7 +2820,6 @@ window.addEventListener('hashchange',()=>{
   }
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden)activeDerivDemo?.('The demo session paused because the app left the foreground.');
   if(document.hidden)zikr.pause();
   else refreshDay();
 });
@@ -3024,7 +2830,6 @@ window.addEventListener('beforeunload',event=>{
   event.returnValue='';
 });
 window.addEventListener('pagehide',event=>{
-  activeDerivDemo?.();
   zikr.pause();
   if(event.persisted&&pinEnabled)lockWorkspace();
 });
