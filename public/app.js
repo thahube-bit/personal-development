@@ -1,4 +1,4 @@
-import { startDerivDemo } from './deriv-demo.js?v=8d3a3174c44e';
+import { startDerivDemo } from './deriv-demo.js?v=pat-app-id';
 import { parseCandles, sampleCandles, runReplay } from './replay.js?v=9745cad49f3b';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
@@ -1649,7 +1649,7 @@ function renderDerivDemo(){
       <p>Read one-minute candles and place 60-second Rise/Fall contracts with virtual funds. Keep this page in the foreground while running a session.</p>
       <form id="deriv-form" class="formstack">
         <div class="deriv-demo-fields">
-          <label>Deriv PAT app ID<input name="appId" inputmode="numeric" pattern="[0-9]{1,20}" required></label>
+          <label>Deriv PAT app ID<input name="appId" pattern="[A-Za-z0-9]{1,128}" maxlength="128" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
           <label>Deriv demo Options account ID<input name="account" placeholder="DOT…" pattern="DOT[0-9]{3,24}" autocapitalize="characters" autocomplete="off" required></label>
         </div>
         <label>Deriv personal access token<input name="token" type="password" autocomplete="off" maxlength="4096" spellcheck="false" aria-describedby="deriv-token-help" required></label>
