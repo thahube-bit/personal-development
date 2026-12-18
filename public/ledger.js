@@ -180,7 +180,8 @@ function validCareerProgress(progress){
     if(!['software','chief'].includes(track)||!records||typeof records!=='object'||Array.isArray(records))return false;
     const entries=Object.entries(records);
     return entries.length<=150&&entries.every(([id,record])=>/^[a-z0-9-]{1,48}$/.test(id)
-      &&record&&typeof record.complete==='boolean'&&typeof record.notes==='string'&&record.notes.length<=1500);
+      &&record&&typeof record.complete==='boolean'&&typeof record.notes==='string'&&record.notes.length<=1500
+      &&(record.quizPassed===undefined||typeof record.quizPassed==='boolean'));
   });
 }
 

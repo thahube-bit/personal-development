@@ -2047,3 +2047,13 @@ button.money-list-row:hover{background:var(--wash)}
 .career-resources summary{font-weight:700;cursor:pointer}
 .career-resources li+li{margin-top:8px}
 #career-error:empty{display:none}
+
+.career-steps section p+p{margin-top:8px}
+.career-check{padding-top:14px;border-top:1px solid var(--line)}
+.career-check fieldset{display:grid;gap:5px;min-width:0;border-color:var(--line)}
+.career-check legend{font-weight:650;padding-inline:4px}
+.career-check fieldset label{min-height:44px}
+.career-check button{justify-self:start}
+.career-check pre{margin:8px 0;padding:9px 10px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:8px}
+#career-check-result:not(:empty){padding:10px;border-radius:8px;background:var(--wash)}
+#career-check-error:empty,#career-check-result:empty{display:none}

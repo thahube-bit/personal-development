@@ -1,6 +1,6 @@
-import { careers } from './careers.js?v=089e32a8b09d';
+import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=40f8b6b75b1e';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=e4b86ff15e26';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -1404,14 +1404,19 @@ function renderCareer(trackId){
   const firstOpen=track.lessons.find(lesson=>!records[lesson.id]?.complete);
   const lesson=track.lessons.find(item=>item.id===careerSelection[trackId])||firstOpen||track.lessons.at(-1);
   const record=records[lesson.id];
+  const study=careerStudy[trackId][lesson.id];
+  const drill=careerDrills[trackId][lesson.id];
+  const choiceOffset=track.lessons.indexOf(lesson)%study.choices.length;
+  const checked=track.lessons.filter(item=>records[item.id]?.quizPassed).length;
   const completed=track.lessons.filter(item=>records[item.id]?.complete).length;
   const next=track.lessons[track.lessons.indexOf(lesson)+1];
   const stages=Map.groupBy(track.lessons,item=>item.stage);
   main.insertAdjacentHTML('beforeend',`<div class="career-layout">
     <section class="tile career-overview" aria-labelledby="career-overview-title">
-      <div class="section-head"><h2 id="career-overview-title">Your roadmap</h2><strong>${completed} of ${track.lessons.length} complete</strong></div>
+      <div class="section-head"><h2 id="career-overview-title">Your course</h2><strong>${completed} of ${track.lessons.length} complete</strong></div>
       <p>${esc(track.intro)}</p>
       <progress value="${completed}" max="${track.lessons.length}" aria-label="Career roadmap progress"></progress>
+      <p class="muted" id="career-checked">${checked} of ${track.lessons.length} lesson checks passed</p>
       <div class="career-select"><label for="career-lesson-select">Lesson</label><select id="career-lesson-select">
         ${Array.from(stages,([stage,items])=>`<optgroup label="${esc(stage)}">${items.map(item=>
           `<option value="${item.id}" ${item===lesson?'selected':''}>${esc(item.title)}${records[item.id]?.complete?' ✓':''}</option>`).join('')}</optgroup>`).join('')}
@@ -1420,12 +1425,27 @@ function renderCareer(trackId){
     <section class="tile career-lesson" aria-labelledby="career-lesson-title">
       <header><p class="eyebrow">${esc(lesson.stage)}</p><h2 id="career-lesson-title" tabindex="-1">${esc(lesson.title)}</h2></header>
       <div class="career-steps">
-        <section><h3>Learn</h3><p>${esc(lesson.learn)}</p></section>
-        <section><h3>Practise</h3><p>${esc(lesson.practice)}</p></section>
-        <section><h3>What to show</h3><p>${esc(lesson.evidence)}</p></section>
+        <section><h3>Learn</h3><p>${esc(lesson.learn)}</p><p>${esc(study.explanation)}</p></section>
+        <section><h3>Worked example</h3><p>${esc(study.example)}</p></section>
       </div>
-      <form id="career-form" class="formstack">
-        <label>Notes or portfolio reference <textarea name="notes" rows="3" maxlength="1500">${esc(record?.notes||'')}</textarea></label>
+      <form id="career-check" class="formstack career-check" aria-labelledby="career-check-title">
+        <h3 id="career-check-title">Check your understanding</h3>
+        <fieldset><legend>${esc(study.question)}</legend>
+          ${study.choices.map((_,index)=>{
+            const choice=(index+choiceOffset)%study.choices.length;
+            return `<label><input type="radio" name="choice" value="${choice}" required> ${esc(study.choices[choice])}</label>`;
+          }).join('')}
+        </fieldset>
+        ${drill?`<div class="career-steps"><section><h4>Try it here</h4><pre>${esc(drill.example)}</pre>
+          <label>${esc(drill.prompt)}<input type="text" name="drill" maxlength="100" autocomplete="off" required></label>
+          </section></div>`:''}
+        <button type="submit" class="secondary">Check answer</button>
+        <div id="career-check-result" role="status"></div>
+        <p id="career-check-error" class="warning" role="alert"></p>
+      </form>
+      <form id="career-form" class="formstack career-steps">
+        <section><h3>Apply what you learned</h3><p>${esc(lesson.practice)}</p><p><strong>What to show</strong> ${esc(lesson.evidence)}</p></section>
+        <label>Your practice answer, notes or portfolio reference <textarea name="notes" rows="3" maxlength="1500">${esc(record?.notes||'')}</textarea></label>
         <label class="career-complete"><input type="checkbox" name="complete" ${record?.complete?'checked':''}> I completed the task</label>
         <p id="career-error" class="warning" role="alert"></p>
         <div class="actions">
@@ -1446,6 +1466,44 @@ function renderCareer(trackId){
   $('career-lesson-select').onchange=event=>move(event.target.value);
   const nextButton=$('career-next');
   if(nextButton)nextButton.onclick=()=>move(next.id);
+  const check=$('career-check');
+  const checkResult=$('career-check-result'), checkError=$('career-check-error');
+  const quizPassed=record?.quizPassed===true;
+  if(quizPassed)checkResult.textContent='Lesson check passed.';
+  check.onsubmit=async event=>{
+    event.preventDefault();
+    if(saving)return;
+    const fields=new FormData(check);
+    const conceptCorrect=fields.get('choice')==='0';
+    const normalise=value=>String(value??'').trim().toLowerCase().replace(/(?<=\d)[, ](?=\d)/g,'');
+    const drillCorrect=!drill||normalise(fields.get('drill'))===normalise(drill.answer);
+    const resultText=[conceptCorrect?'Correct.':'Review the concept and try again.',study.feedback];
+    if(drill)resultText.push(drillCorrect?'Practice answer correct.':'Review the practice answer and try again.',drill.feedback);
+    checkResult.textContent=resultText.join(' ');
+    checkError.textContent='';
+    if(quizPassed||!conceptCorrect||!drillCorrect)return;
+    const submit=check.querySelector('[type=submit]');
+    submit.disabled=true;
+    const notesField=$('career-form').elements.notes;
+    const completionField=$('career-form').elements.complete;
+    // Keep unfinished writing and the visible feedback when the workspace re-renders.
+    const draft=notesField.value, done=completionField.checked;
+    careerSelection[trackId]=lesson.id;
+    try{
+      await modify(workspace=>{
+        workspace.careerProgress??={};
+        const progress=workspace.careerProgress[trackId]??={};
+        progress[lesson.id]={complete:record?.complete===true,notes:record?.notes||'',quizPassed:true};
+      });
+      if(route()===trackId&&careerSelection[trackId]===lesson.id){
+        $('career-form').elements.notes.value=draft;
+        $('career-form').elements.complete.checked=done;
+        $('career-check-result').textContent=resultText.join(' ')+' Lesson check passed.';
+        $('career-check').querySelector('[type=submit]').focus({preventScroll:true});
+      }
+    }catch(error){checkError.textContent=error.message;}
+    finally{submit.disabled=false;}
+  };
   const form=$('career-form');
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -1460,7 +1518,8 @@ function renderCareer(trackId){
       await modify(workspace=>{
         workspace.careerProgress??={};
         const progress=workspace.careerProgress[trackId]??={};
-        if(done||notes)progress[lesson.id]={complete:done,notes};
+        const passed=progress[lesson.id]?.quizPassed===true;
+        if(done||notes||passed)progress[lesson.id]={complete:done,notes,...(passed?{quizPassed:true}:{})};
         else delete progress[lesson.id];
       });
       if(route()===trackId){
