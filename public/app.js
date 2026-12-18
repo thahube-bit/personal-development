@@ -1,5 +1,6 @@
+import { careers } from './careers.js?v=089e32a8b09d';
 import { grammarUnits, grammarAnswer } from './grammar.js?v=a768f6dafacd';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=475aa3fab79e';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=40f8b6b75b1e';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -87,10 +88,11 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','journal']],
   ['Practice',['english','youtube','zikr']],
+  ['Career',['software','chief']],
   ['Tools',['money','countdowns','nakaiy','tides']]
 ];
 const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
@@ -117,6 +119,7 @@ const moneyCategoryTypes={expense:'Expense',income:'Income'};
 let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7),account:'',category:'',currency:'MVR',type:''};
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
+let careerSelection={};
 let englishSection='blanks', byHeartId='', grammarUnit=0, grammarAttempt=null;
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
@@ -209,6 +212,7 @@ async function load(){
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
+  careerSelection={};
   zikr.clear();
   grammarUnit=0;
   grammarAttempt=null;
@@ -1394,6 +1398,82 @@ const workspaceAlerts = () => `<dialog id="dashboard-alert-dialog" aria-labelled
       <div id="dashboard-alert-list"></div>
     </dialog>`;
 
+function renderCareer(trackId){
+  const track=careers[trackId];
+  const records=data.careerProgress?.[trackId]||{};
+  const firstOpen=track.lessons.find(lesson=>!records[lesson.id]?.complete);
+  const lesson=track.lessons.find(item=>item.id===careerSelection[trackId])||firstOpen||track.lessons.at(-1);
+  const record=records[lesson.id];
+  const completed=track.lessons.filter(item=>records[item.id]?.complete).length;
+  const next=track.lessons[track.lessons.indexOf(lesson)+1];
+  const stages=Map.groupBy(track.lessons,item=>item.stage);
+  main.insertAdjacentHTML('beforeend',`<div class="career-layout">
+    <section class="tile career-overview" aria-labelledby="career-overview-title">
+      <div class="section-head"><h2 id="career-overview-title">Your roadmap</h2><strong>${completed} of ${track.lessons.length} complete</strong></div>
+      <p>${esc(track.intro)}</p>
+      <progress value="${completed}" max="${track.lessons.length}" aria-label="Career roadmap progress"></progress>
+      <div class="career-select"><label for="career-lesson-select">Lesson</label><select id="career-lesson-select">
+        ${Array.from(stages,([stage,items])=>`<optgroup label="${esc(stage)}">${items.map(item=>
+          `<option value="${item.id}" ${item===lesson?'selected':''}>${esc(item.title)}${records[item.id]?.complete?' ✓':''}</option>`).join('')}</optgroup>`).join('')}
+      </select></div>
+    </section>
+    <section class="tile career-lesson" aria-labelledby="career-lesson-title">
+      <header><p class="eyebrow">${esc(lesson.stage)}</p><h2 id="career-lesson-title" tabindex="-1">${esc(lesson.title)}</h2></header>
+      <div class="career-steps">
+        <section><h3>Learn</h3><p>${esc(lesson.learn)}</p></section>
+        <section><h3>Practise</h3><p>${esc(lesson.practice)}</p></section>
+        <section><h3>What to show</h3><p>${esc(lesson.evidence)}</p></section>
+      </div>
+      <form id="career-form" class="formstack">
+        <label>Notes or portfolio reference <textarea name="notes" rows="3" maxlength="1500">${esc(record?.notes||'')}</textarea></label>
+        <label class="career-complete"><input type="checkbox" name="complete" ${record?.complete?'checked':''}> I completed the task</label>
+        <p id="career-error" class="warning" role="alert"></p>
+        <div class="actions">
+          <button type="submit" class="primary">Save progress</button>
+          ${record?.complete&&next?`<button type="button" class="secondary" id="career-next">Next lesson ›</button>`:''}
+        </div>
+      </form>
+    </section>
+    <details class="tile career-resources"><summary>Learning resources</summary>
+      <ul>${track.resources.map(([title,url])=>`<li><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(title)} ↗</a></li>`).join('')}</ul>
+    </details>
+  </div>`);
+  const move=id=>{
+    careerSelection[trackId]=id;
+    render();
+    $('career-lesson-title')?.focus();
+  };
+  $('career-lesson-select').onchange=event=>move(event.target.value);
+  const nextButton=$('career-next');
+  if(nextButton)nextButton.onclick=()=>move(next.id);
+  const form=$('career-form');
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    if(saving)return;
+    const fields=new FormData(form);
+    const notes=String(fields.get('notes')??'').trim();
+    const done=fields.has('complete');
+    const submit=form.querySelector('[type=submit]');
+    submit.disabled=true;
+    try{
+      careerSelection[trackId]=lesson.id;
+      await modify(workspace=>{
+        workspace.careerProgress??={};
+        const progress=workspace.careerProgress[trackId]??={};
+        if(done||notes)progress[lesson.id]={complete:done,notes};
+        else delete progress[lesson.id];
+      });
+      if(route()===trackId){
+        $('career-form')?.querySelector('[type=submit]')?.focus({preventScroll:true});
+        toast('Career progress saved.');
+      }
+    }catch(error){
+      const warning=form.querySelector('#career-error');
+      if(warning)warning.textContent=error.message;
+    }finally{submit.disabled=false;}
+  };
+}
+
 function render(){
   if(!data)return;
   main.onkeydown=null;
@@ -1422,6 +1502,7 @@ function render(){
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
   if(page==='youtube')renderYouTube();
+  if(Object.hasOwn(careers,page))renderCareer(page);
   if(page==='countdowns')renderCountdowns();
   if(page==='nakaiy')renderNakaiy();
   if(page==='tides')renderTides();
