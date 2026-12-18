@@ -44,7 +44,7 @@ function providerError(message){
 
 export function startDerivDemo(settings,notify){
   const {appId,account,token,symbol,stake,maxOrders,rule}=settings;
-  if(!/^\d{1,20}$/.test(appId)||!/^DOT\d{3,24}$/.test(account)||!token.trim()||token.length>4096
+  if(!/^[A-Za-z0-9]{1,128}$/.test(appId)||!/^DOT\d{3,24}$/.test(account)||!token.trim()||token.length>4096
     ||!/^\w{2,30}$/.test(symbol)||!Number.isFinite(stake)||stake<.01||stake>100
     ||!Number.isInteger(maxOrders)||maxOrders<1||maxOrders>20||!['follow','reverse'].includes(rule)){
     throw Error('Check your demo account details, stake, and trade limit.');
