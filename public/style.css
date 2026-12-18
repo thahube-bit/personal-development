@@ -2057,3 +2057,21 @@ button.money-list-row:hover{background:var(--wash)}
 .career-check pre{margin:8px 0;padding:9px 10px;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);border-radius:8px}
 #career-check-result:not(:empty){padding:10px;border-radius:8px;background:var(--wash)}
 #career-check-error:empty,#career-check-result:empty{display:none}
+
+/* Trading simulator */
+.icon-replay::before{inset:3px 2px 3px 3px;border:solid;border-width:0 0 1.7px 1.7px}
+.icon-replay::after{inset:4px 3px 7px 7px;border:solid;border-width:1.7px 1.7px 0 0;transform:skewY(-28deg)}
+.replay-layout,.replay-panel{display:grid;gap:14px}
+.replay-layout{max-width:900px}
+.replay-layout .section-head{margin:0}
+.replay-amounts,.replay-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:8px}
+.replay-totals{margin:0}
+.replay-totals>div{min-width:0;padding:10px;background:var(--wash);border-radius:10px}
+.replay-totals dt{color:var(--muted);font-size:.8rem}
+.replay-totals dd{margin:3px 0 0;font-size:1.1rem;font-weight:740;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.replay-panel button,.replay-panel input,.replay-panel select{min-height:44px}
+#replay-file-fields p{margin-top:5px}
+#replay-error:empty,#replay-results:empty{display:none}
+.replay-table-wrap{overflow:auto}
+.replay-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.replay-table th,.replay-table td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:start;white-space:nowrap}
