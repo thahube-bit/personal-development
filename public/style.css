@@ -2116,3 +2116,14 @@ button.money-list-row:hover{background:var(--wash)}
 .reading-dictionary{width:min(94vw,540px);max-height:82dvh;overflow:auto;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:18px;padding:16px}
 .reading-dictionary::backdrop{background:#0008}.reading-dict-search{display:flex;align-items:center;gap:8px;margin:12px 0}.reading-dict-search input{flex:1;min-width:0}.reading-dict-result{display:grid;gap:12px}.reading-definition{border-top:1px solid var(--line);padding-top:10px}.reading-definition p{margin-top:5px}.reading-panel .warning:empty{display:none}
 @media(max-width:760px){.segmented.english-tabs.module-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scroll-snap-type:x proximity}.segmented.english-tabs.module-tabs button{flex:0 0 auto;min-width:74px;padding:9px 9px;white-space:normal;font-size:.75rem;scroll-snap-align:center}}
+
+/* Original PDF page reader */
+.reading-pdf-host{min-width:0;display:grid;gap:8px}
+.reading-pdf-scroller{overflow:auto;max-width:100%;border:1px solid var(--line);background:#fff;border-radius:8px;overscroll-behavior-inline:contain}
+.reading-pdf-stage{position:relative;width:100%;min-width:0;line-height:0;background:white}
+.reading-pdf-scroller.zoomed .reading-pdf-stage{width:950px;max-width:none}
+.reading-pdf-stage canvas{display:block;width:100%;height:auto}
+.reading-pdf-overlay{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.reading-panel button.reading-pdf-word{position:absolute;pointer-events:auto;min-width:0;min-height:0;padding:0;margin:0;border:0;box-shadow:none;background:transparent;color:transparent;border-radius:2px;overflow:hidden;cursor:pointer}
+.reading-panel button.reading-pdf-word:active,.reading-panel button.reading-pdf-word:focus-visible{background:#e4b24b45;outline:1px solid #b38632}
+@media(max-width:600px){.reading-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}.reading-nav .reading-page-form{grid-row:1;grid-column:1/-1;flex-wrap:nowrap;justify-content:center}.reading-nav>button{width:100%}.reading-nav .reading-page-form input{max-width:80px}}

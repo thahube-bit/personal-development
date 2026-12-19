@@ -1,3 +1,4 @@
+import {openOriginalPdf,pdfMetadata,pdfWordBounds} from './pdf-view.js?v=20261219-original';
 import {openZip} from './daily-story.js?v=20261219-reader';
 const DB='steady-days-reading-v1', STORE='books', LOCAL='steady-days:reading-progress-v1', WORDS='steady-days:reading-dictionary-v1';
 const MAX_FILE=50*1024*1024,MAX_PAGES=2500,MAX_TEXT=15*1024*1024,MAX_BOOKS=30;
@@ -110,28 +111,12 @@ export function pdfPageText(items){
   flush();return text.trim();
 }
 async function extractPdf(buffer,fallback,onProgress){
-  const pdfjs=await import('./vendor/pdf.min.mjs');
-  pdfjs.GlobalWorkerOptions.workerSrc='/vendor/pdf.worker.min.mjs';
-  const task=pdfjs.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,useWasm:false,disableFontFace:true,stopAtErrors:false,enableXfa:false});
-  let doc;
-  try{
-    doc=await task.promise;
-    if(doc.numPages>MAX_PAGES)throw Error('Choose a PDF with no more than '+MAX_PAGES+' pages.');
-    const meta=await doc.getMetadata().catch(()=>null),title=textClean(meta?.info?.Title)||fallback,author=textClean(meta?.info?.Author);
-    const pages=[];let size=0,readable=0;
-    for(let n=1;n<=doc.numPages;n++){
-      onProgress('Extracting PDF page '+n+' of '+doc.numPages+'…');
-      const page=await doc.getPage(n);
-      const content=await page.getTextContent();
-      const p=pdfPageText(content.items);
-      size+=p.length;if(size>MAX_TEXT)throw Error('This book exceeds the supported text limit.');
-      if(p.trim())readable++;pages.push(p);page.cleanup();
-      if(n%8===0)await new Promise(resolve=>setTimeout(resolve,0));
-    }
-    if(!readable)throw Error('This PDF contains scanned images, not selectable text. Convert it to a searchable PDF with OCR first.');
-    return {title,author,pages,type:'PDF'};
-  }catch(e){if(e?.name==='PasswordException')throw Error('Password-protected PDFs are not supported.');throw e;}
-  finally{await task.destroy().catch(()=>{});}
+  onProgress('Opening the original PDF…');
+  const source=new Blob([buffer],{type:'application/pdf'});
+  const meta=await pdfMetadata(source);
+  if(meta.total<1||meta.total>MAX_PAGES)throw Error('Choose a PDF with no more than '+MAX_PAGES+' pages.');
+  // Keep the actual document bytes; page count stays compatible with existing progress.
+  return {title:textClean(meta.title)||fallback,author:textClean(meta.author),pages:Array(meta.total).fill(''),source,type:'PDF'};
 }
 export async function importReadingBook(file,onProgress=()=>{}){
   if(!file||file.size<1||file.size>MAX_FILE)throw Error('Select an EPUB or PDF smaller than 50 MB.');
@@ -187,7 +172,68 @@ export async function mountReading(root,syncProgress){
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
   let books=[],active=null,records=sanitizeReadingProgress(readJson(LOCAL,{})),syncStatus='',syncing=false,syncAgain=false,importing=false,dictGeneration=0;
   const panel=el('section','','tile reading-panel'),status=el('p','Opening your library…','muted');status.setAttribute('role','status');root.replaceChildren(panel);panel.append(status);
-  let syncLabel=null,progressBar=null;
+  let syncLabel=null,progressBar=null,pdfSession=null,pdfRenderTask=null,pdfTicket=0,pdfZoom=false;
+  function closePdf(){
+    if(pdfRenderTask){try{pdfRenderTask.cancel();}catch{}pdfRenderTask=null;}
+    const session=pdfSession;pdfSession=null;
+    if(session?.task)void session.task.destroy().catch(()=>{});
+  }
+  const observer=new MutationObserver(()=>{if(!root.isConnected){pdfTicket++;closePdf();observer.disconnect();}});
+  if(root.parentNode)observer.observe(root.parentNode,{childList:true});
+  async function loadPdf(book){
+    if(pdfSession?.id===book.id)return pdfSession.promise;
+    closePdf();
+    const session={id:book.id,task:null,promise:null};pdfSession=session;
+    session.promise=(async()=>{
+      const opened=await openOriginalPdf(book.source);
+      session.task=opened.task;
+      if(pdfSession!==session||!root.isConnected){await opened.task.destroy();throw Error('PDF view closed.');}
+      return await opened.task.promise;
+    })();
+    return session.promise;
+  }
+  async function showPdf(book,pageNumber,host,ticket){
+    const loading=el('p','Loading original PDF page…','muted');
+    host.append(loading);
+    const isCurrent=()=>ticket===pdfTicket&&root.isConnected&&host.isConnected;
+    try{
+      const doc=await loadPdf(book);if(!isCurrent())return;
+      const page=await doc.getPage(pageNumber);if(!isCurrent())return;
+      const base=page.getViewport({scale:1});
+      const scale=Math.min(2.5,1600/base.width,2400/base.height);
+      const viewport=page.getViewport({scale});
+      const scroller=el('div','','reading-pdf-scroller'+(pdfZoom?' zoomed':'')),stage=el('div','','reading-pdf-stage'),canvas=el('canvas');
+      canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+      canvas.setAttribute('aria-label','Original PDF page '+pageNumber);
+      const overlay=el('div','','reading-pdf-overlay');
+      stage.append(canvas,overlay);scroller.append(stage);host.replaceChildren(scroller,loading);
+      const context=canvas.getContext('2d');
+      if(!context)throw Error('This browser cannot display the PDF page.');
+      const task=page.render({canvas,canvasContext:context,viewport});pdfRenderTask=task;
+      const textPromise=page.getTextContent().catch(()=>null);
+      await task.promise;if(pdfRenderTask===task)pdfRenderTask=null;
+      if(!isCurrent())return;
+      loading.textContent='Finding words…';
+      const text=await textPromise;if(!isCurrent())return;
+      if(text){
+        const words=pdfWordBounds(text,viewport,(value,height,font)=>{
+          context.font=height+'px '+font;return context.measureText(value).width;
+        });
+        for(const w of words){
+          const hit=btn('','reading-pdf-word');hit.setAttribute('aria-label','Define '+w.word);hit.title=w.word;
+          const left=Math.max(0,w.left),top=Math.max(0,w.top),right=Math.min(viewport.width,w.right),bottom=Math.min(viewport.height,w.bottom);
+          if(right<=left||bottom<=top)continue;
+          hit.style.left=left/viewport.width*100+'%';hit.style.top=top/viewport.height*100+'%';
+          hit.style.width=(right-left)/viewport.width*100+'%';hit.style.height=(bottom-top)/viewport.height*100+'%';
+          hit.onclick=()=>dictionary(w.word);overlay.append(hit);
+        }
+        loading.textContent=words.length?'Tap a word on the original page to see its meaning.':'This page has no selectable words. Use the dictionary search for scanned or image-only pages.';
+      }else loading.textContent='The original page is visible, but word lookup is not available on this page.';
+    }catch(e){
+      if(!isCurrent()||e?.name==='RenderingCancelledException')return;
+      host.replaceChildren(el('p','Could not display this PDF page: '+(e.message||'Unknown error'),'warning'));
+    }
+  }
   const refreshSyncLabel=()=>{if(syncLabel)syncLabel.textContent=syncStatus;};
   function saveLocal(){try{writeJson(LOCAL,records);}catch(e){syncStatus='Local progress could not be saved: '+e.message;refreshSyncLabel();}}
   async function sync(){
@@ -250,6 +296,8 @@ export async function mountReading(root,syncProgress){
   }
   function render(){
     if(!root.isConnected)return;
+    const ticket=++pdfTicket;if(pdfRenderTask){try{pdfRenderTask.cancel();}catch{}pdfRenderTask=null;}
+    if(!active||active.type!=='PDF'||!active.source)closePdf();
     panel.replaceChildren();status.textContent='';status.className='warning';const head=el('div','','section-head');
     head.append(el('h2',active?'Reading':'Reading Library'));
     const dictionaryButton=btn('Dictionary');dictionaryButton.onclick=()=>dictionary('');head.append(dictionaryButton);panel.append(head);
@@ -263,7 +311,7 @@ export async function mountReading(root,syncProgress){
         try{
           const book=await importReadingBook(picker.files[0],message=>{status.textContent=message;});
           if(books.length>=MAX_BOOKS&&!books.some(b=>b.id===book.id))throw Error('Keep up to '+MAX_BOOKS+' books on one device. Remove a book first.');
-          await dbWrite(book);books=await dbRead();active=book;records[book.id]=readingState(book,records);saveLocal();await sync();render();
+          await dbWrite(book);books=await dbRead();active=book;pdfZoom=false;records[book.id]=readingState(book,records);saveLocal();await sync();render();
         }catch(e){status.className='warning';status.textContent=e.message;picker.value='';}
         finally{importing=false;picker.disabled=false;}
       };
@@ -274,14 +322,14 @@ export async function mountReading(root,syncProgress){
         card.append(title,el('p',[book.author,book.type,book.pages.length+' pages'].filter(Boolean).join(' · '),'muted'),el('p',progressText(state)));
         const bar=el('progress');bar.max=state.total;bar.value=countRead(state);card.append(bar);
         const actions=el('div','','reading-actions'),open=btn('Continue reading','primary'),remove=btn('Remove');
-        open.onclick=()=>{active=book;records[book.id]=readingState(book,records);render();};
+        open.onclick=()=>{active=book;pdfZoom=false;records[book.id]=readingState(book,records);render();};
         remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Its synced progress will remain.'))return;try{await dbWrite(null,book.id);books=await dbRead();render();}catch(e){status.textContent=e.message;}};
         actions.append(open,remove);card.append(actions);list.append(card);
       }
       panel.append(list);return;
     }
     const book=active,state=readingState(book,records),back=btn('My books');
-    back.onclick=()=>{active=null;render();};panel.append(back,el('h3',book.title),el('p',book.type+' · '+progressText(state),'muted'));
+    back.onclick=()=>{active=null;pdfZoom=false;render();};panel.append(back,el('h3',book.title),el('p',book.type+' · '+progressText(state),'muted'));
     progressBar=el('progress');progressBar.max=state.total;progressBar.value=countRead(state);panel.append(progressBar,syncControls());
     const nav=el('div','','reading-nav'),prev=btn('Previous'),next=btn(state.page===state.total?'Mark page read':'Read & next','primary');
     const pageForm=el('form','','reading-page-form'),input=el('input'),go=el('button','Go','secondary');go.type='submit';input.type='number';input.min='1';input.max=String(state.total);input.value=String(state.page);input.required=true;input.setAttribute('aria-label','Go to page');pageForm.append(input,el('span','/ '+state.total),go);
@@ -290,6 +338,18 @@ export async function mountReading(root,syncProgress){
     prev.onclick=()=>move(state.page-1);next.onclick=()=>move(state.page+1,true);
     pageForm.onsubmit=e=>{e.preventDefault();move(Number(input.value));};
     nav.append(prev,pageForm,next);panel.append(nav);
+    if(book.type==='PDF'){
+      if(!book.source){
+        panel.append(el('p','This PDF was imported with the old text-only reader. Reimport the same original PDF to show its pages correctly. Your synced reading progress will stay.','warning'));
+        const reimport=btn('Reimport original PDF','primary');
+        reimport.onclick=()=>{active=null;render();root.querySelector('#reading-book-file')?.click();};
+        panel.append(reimport,status);return;
+      }
+      const options=el('div','','reading-actions'),zoom=btn(pdfZoom?'Fit page':'Zoom page');
+      zoom.onclick=()=>{pdfZoom=!pdfZoom;zoom.textContent=pdfZoom?'Fit page':'Zoom page';panel.querySelector('.reading-pdf-scroller')?.classList.toggle('zoomed',pdfZoom);};
+      options.append(zoom,el('p','Original PDF layout · tap a word for its meaning.','muted'));panel.append(options);
+      const host=el('div','','reading-pdf-host');panel.append(host);void showPdf(book,state.page,host,ticket);
+    }else{
     const options=el('div','','reading-actions'),font=el('select');
     font.setAttribute('aria-label','Reading text size');for(const [v,t] of [['normal','Normal text'],['large','Large text'],['xlarge','Extra large']])font.append(new Option(t,v));
     font.value=readJson('steady-days:reading-text-size','normal');options.append(font,el('p','Tap any word for its meaning.','muted'));panel.append(options);
@@ -297,6 +357,7 @@ export async function mountReading(root,syncProgress){
     font.onchange=()=>{article.className='reading-text reading-size-'+font.value;try{writeJson('steady-days:reading-text-size',font.value);}catch{}};
     const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
     panel.append(article);
+    }
     if(state.read[state.page-1]==='1')panel.append(el('p','Page read ✓','muted'));
     const bottom=btn(state.page===state.total?'Mark page read':'Mark read & next page','primary');bottom.disabled=next.disabled;bottom.onclick=()=>move(state.page+1,true);panel.append(bottom,status);
   }
