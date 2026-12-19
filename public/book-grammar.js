@@ -64,6 +64,51 @@ export function nextUnit(progress,today,total){
     ?{...progress,current:current+1,completedDate:'',draft:{},marks:null}
     :progress;
 }
+
+// Only compact completion data leaves the device; the book and typed answers remain local.
+export function scoreSummaries(scores={}){
+  const result={};
+  for(const [n,s] of Object.entries(scores||{})){
+    const number=Number(n);
+    if(!Number.isInteger(number)||number<1||number>145||!s||!todayPattern.test(s.day||'')||!Number.isInteger(s.right)||!Number.isInteger(s.wrong)||s.right<0||s.wrong<0||s.right+s.wrong<1||s.right+s.wrong>150)continue;
+    let codes=s.markCodes||Object.values(s.marks||{}).map(m=>m==='right'?'R':m==='wrong'?'W':'?').join('');
+    if(!/^[RW]+$/.test(codes)||codes.length!==s.right+s.wrong||[...codes].filter(c=>c==='R').length!==s.right)codes='';
+    result[n]={right:s.right,wrong:s.wrong,day:s.day,...(codes?{markCodes:codes}:{})};
+  }
+  return result;
+}
+export function mergeBookScores(local,cloud){
+  const a=scoreSummaries(local),b=scoreSummaries(cloud);
+  // Never overwrite an existing completion on another device.
+  const merged={...a,...b};
+  for(const n of Object.keys(b))if(!b[n].markCodes&&a[n]?.markCodes&&a[n].day===b[n].day&&a[n].right===b[n].right&&a[n].wrong===b[n].wrong)merged[n]={...b[n],markCodes:a[n].markCodes};
+  return merged;
+}
+export function reconcileBookProgress(progress,cloud,today,total){
+  const merged=mergeBookScores(progress.scores,cloud);
+  const scores={};
+  for(const [n,s] of Object.entries(merged)){
+    const old=progress.scores?.[n];
+    const same=old&&old.day===s.day&&old.right===s.right&&old.wrong===s.wrong&&(!s.markCodes||!scoreSummaries({[n]:old})[n]?.markCodes||scoreSummaries({[n]:old})[n].markCodes===s.markCodes);
+    scores[n]=same?{...old,...s}:s;
+  }
+  let last=0;
+  while(last<total&&scores[last+1])last++;
+  const hold=last>0&&(last===total||scores[last].day>=today);
+  const current=hold?last:Math.min(total,last+1),completedDate=hold?scores[last].day:'';
+  const sameUnit=progress.current===current&&!progress.completedDate&&!completedDate;
+  const selected=scores[current];
+  return {...progress,scores,current,completedDate,
+    draft:hold?(selected?.draft||{}):sameUnit?(progress.draft||{}):{},
+    marks:hold?(selected?.marks||null):sameUnit?(progress.marks||null):null};
+}
+function restoreMarks(unit,score){
+  if(score?.marks)return score.marks;
+  const ids=unit.exercises.flatMap(g=>g.items.map(item=>g.id+':'+item.number));
+  if(!score?.markCodes||score.markCodes.length!==ids.length)return null;
+  return Object.fromEntries(ids.map((id,i)=>[id,score.markCodes[i]==='R'?'right':'wrong']));
+}
+
 const imgOkay=s=>typeof s==='string'&&s.length>100&&s.length<5e6&&/^[A-Za-z0-9+/=]+$/.test(s);
 function validate(pack){
   if(pack?.format!=='steady-grammar-v1'||!Array.isArray(pack.units)||pack.units.length!==145||!['image/webp','image/jpeg'].includes(pack.imageType||'image/jpeg'))throw Error('Choose the Steady Days grammar book JSON file.');
@@ -83,12 +128,25 @@ function readProgress(meta){
   return {id:meta.id,current:1,completedDate:'',scores:{},draft:{},marks:null};
 }
 function save(p){localStorage.setItem(PROGRESS,JSON.stringify(p));}
-export async function mountBookGrammar(root,today){
+export async function mountBookGrammar(root,today,syncScores){
   const el=(tag,text='',cls='')=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
   const button=(text,cls='secondary')=>{const node=el('button',text,cls);node.type='button';return node;};
   const panel=el('section','','tile book-grammar-panel');root.replaceChildren(panel);
   const status=el('p','Opening Grammar Practice…','muted');status.setAttribute('role','status');panel.append(status);
-  let meta,progress,unit,reviewUnit=0;
+  let meta,progress,unit,reviewUnit=0,syncMessage='',syncFailed=false;
+  async function sync(){
+    if(!meta||!progress)return;
+    try{
+      const cloud=await syncScores(scoreSummaries(progress.scores));
+      progress=reconcileBookProgress(progress,cloud,today,meta.total);save(progress);
+      syncMessage='Progress synced';syncFailed=false;
+    }catch(e){
+      progress=reconcileBookProgress(progress,{},today,meta.total);save(progress);
+      syncMessage='Saved on this device. Sync unavailable: '+e.message;syncFailed=true;
+    }
+    reviewUnit=0;unit=await get(progress.current);
+  }
+
   function error(message){status.className='warning';status.textContent=message;}
   function repaint(){
     if(!root.isConnected)return;
@@ -100,12 +158,12 @@ export async function mountBookGrammar(root,today){
     const upload=el('label',meta?'Replace book':'Import grammar book','book-grammar-import secondary');upload.htmlFor=file.id;
     file.onchange=async()=>{
       const picked=file.files?.[0];if(!picked)return;
-      if(meta&&!window.confirm('Replace your private grammar book and its progress?')){file.value='';return;}
+      if(meta&&!window.confirm('Replace the private book on this device? Your completed progress will be kept.')){file.value='';return;}
       file.disabled=true;status.className='muted';status.textContent='Importing your 145-unit book. Please keep the app open…';
       try{
         if(picked.size>90*1024*1024)throw Error('The file is too large.');
         const pack=JSON.parse(await picked.text());validate(pack);await storePack(pack);
-        meta=await get(META);progress=readProgress(meta);save(progress);unit=await get(1);reviewUnit=0;repaint();
+        const previous=progress;meta=await get(META);progress=readProgress(meta);if(previous)progress={...previous,id:meta.id};await sync();repaint();
       }catch(e){error('Could not import the book: '+e.message);file.disabled=false;file.value='';}
     };
     if(!meta){
@@ -116,6 +174,9 @@ export async function mountBookGrammar(root,today){
     const completed=!review&&!!progress.completedDate,locked=completed;
     const scoreEntries=Object.values(progress.scores||{});
     panel.append(el('p',meta.title,'muted'),el('p',scoreEntries.length+' of '+meta.total+' units completed','book-grammar-progress-label'));
+    const syncRow=el('div','','section-head');const syncLabel=el('p',syncMessage||'Sync completed units and marks across devices',syncFailed?'warning':'muted');
+    const syncButton=button('Sync progress');syncButton.onclick=async()=>{syncButton.disabled=true;syncLabel.textContent='Syncing…';try{await sync();repaint();}catch(e){error(e.message);syncButton.disabled=false;}};
+    syncRow.append(syncLabel,syncButton);panel.append(syncRow);
     const bar=el('progress');bar.max=meta.total;bar.value=scoreEntries.length;bar.setAttribute('aria-label','Grammar course progress');panel.append(bar);
     if(scoreEntries.length){
       const past=el('label','Review completed unit');
@@ -132,8 +193,9 @@ export async function mountBookGrammar(root,today){
     list.append(el('h3','Exercises'));
     list.append(el('p','Read each printed question, then enter the answer next to its number. Use all missing words, in order. Worked examples are already completed in the book.','muted'));
     const savedScore=progress.scores?.[viewed];
-    const draft=review?(savedScore?.draft||{}):progress.draft||{};
-    let marks=review?(savedScore?.marks||{}):progress.marks;
+    const draft=review||locked?(savedScore?.draft||{}):progress.draft||{};
+    let marks=review||locked?restoreMarks(unit,savedScore):progress.marks;
+    if((review||locked)&&savedScore&&!savedScore.draft)list.append(el('p','Completed on another device. Marks are synced; typed answers remain on the device where you wrote them.','muted'));
     const results=new Map(),fields=new Map(),items=new Map();
     const form=el('form','','book-grammar-form');list.append(form);
     for(const section of unit.exercises){
@@ -188,16 +250,19 @@ export async function mountBookGrammar(root,today){
       const next={};for(const [id,item] of items)next[id]=gradeAnswer(fields.get(id).value,item);
       marks=next;progress.marks=next;try{save(progress);showResults();summary.scrollIntoView({block:'nearest'});}catch(err){error(err.message);}
     };
-    completeButton.onclick=()=>{
+    completeButton.onclick=async()=>{
       if(locked||review||!marks)return;
       const {right,wrong,pending}=counters();if(pending)return;
       const next={...progress,completedDate:today,scores:{...progress.scores,[viewed]:{right,wrong,day:today,draft:{...progress.draft},marks:{...marks}}}};
-      try{save(next);progress=next;repaint();}catch(err){error(err.message);}
+      try{save(next);progress=next;completeButton.disabled=true;completeButton.textContent='Syncing…';await sync();repaint();}catch(err){error(err.message);}
     };
     retryButton.onclick=()=>{if(locked||review)return;progress.marks=null;try{save(progress);repaint();}catch(e){error(e.message);}};
     if(marks)showResults();
-    const manage=el('details','','book-grammar-manage');manage.append(el('summary','Manage private book'),el('p','The book and its progress are saved only in this browser.','muted'),upload,file);
-    const remove=button('Remove book');remove.onclick=async()=>{if(!window.confirm('Remove this book and its local reading progress?'))return;try{await deletePack();localStorage.removeItem(PROGRESS);meta=progress=unit=null;repaint();}catch(e){error(e.message);}};
+    else if(savedScore&&(review||locked)){
+      const {right,wrong}=savedScore;summary.append(el('h3','Your results'),el('p',right+' correct · '+wrong+' incorrect','book-grammar-score'),el('p',Math.round(right/(right+wrong)*100)+'% correct'));if(locked)summary.append(el('p',viewed===meta.total?'All units completed!':'Unit completed. Your next unit opens tomorrow.','muted'));
+    }
+    const manage=el('details','','book-grammar-manage');manage.append(el('summary','Manage private book'),el('p','The book and typed answers stay on this device. Completed units and marks sync to your Steady Days account.','muted'),upload,file);
+    const remove=button('Remove book');remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Synced completion records will remain in your account.'))return;try{await deletePack();localStorage.removeItem(PROGRESS);meta=progress=unit=null;repaint();}catch(e){error(e.message);}};
     manage.append(remove);panel.append(manage);
   }
   function pageImage(encoded,alt,mime){
@@ -205,6 +270,6 @@ export async function mountBookGrammar(root,today){
     const zoom=button('Zoom page');zoom.onclick=()=>{const on=wrap.classList.toggle('zoomed');zoom.textContent=on?'Fit page':'Zoom page';};
     wrap.append(zoom,image);return wrap;
   }
-  try{meta=await get(META);if(meta){progress=readProgress(meta);const updated=nextUnit(progress,today,meta.total);if(updated!==progress){save(updated);progress=updated;}unit=await get(progress.current);if(!unit)throw Error('The book is incomplete. Import it again.');}repaint();}
+  try{meta=await get(META);if(meta){progress=readProgress(meta);await sync();if(!unit)throw Error('The book is incomplete. Import it again.');}repaint();}
   catch(e){error(e.message);}
 }

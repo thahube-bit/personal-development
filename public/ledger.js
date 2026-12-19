@@ -173,6 +173,18 @@ function validEnglishGrammar(scores){
       &&Number.isInteger(score)&&score>=0&&score<=3);
 }
 
+function validGrammarBookScores(scores){
+  if(scores===undefined)return true;
+  if(!scores||typeof scores!=='object'||Array.isArray(scores))return false;
+  const entries=Object.entries(scores);
+  return entries.length<=145&&entries.every(([key,s])=>{
+    const n=Number(key);
+    if(!Number.isInteger(n)||n<1||n>145||String(n)!==key||!s||typeof s!=='object'||Array.isArray(s)||!date(s.day)
+      ||!Number.isInteger(s.right)||!Number.isInteger(s.wrong)||s.right<0||s.wrong<0||s.right+s.wrong<1||s.right+s.wrong>150)return false;
+    if(Object.keys(s).some(k=>!['right','wrong','day','markCodes'].includes(k)))return false;
+    return s.markCodes===undefined||(typeof s.markCodes==='string'&&/^[RW]+$/.test(s.markCodes)&&s.markCodes.length===s.right+s.wrong&&[...s.markCodes].filter(c=>c==='R').length===s.right);
+  });
+}
 function validCareerProgress(progress){
   if(progress===undefined)return true;
   if(!progress||typeof progress!=='object'||Array.isArray(progress))return false;
@@ -187,7 +199,7 @@ function validCareerProgress(progress){
 
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validCareerProgress(d.careerProgress)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validCareerProgress(d.careerProgress)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {

@@ -1,6 +1,6 @@
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
-import { mountBookGrammar } from './book-grammar.js?v=20261219';
+import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=e4b86ff15e26';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
@@ -828,7 +828,7 @@ function renderByHeart(){
 
 function renderGrammar(){
   main.insertAdjacentHTML('beforeend','<div id="book-grammar-root" class="english-workspace"></div>');
-  void mountBookGrammar($('book-grammar-root'),currentDay);
+  void mountBookGrammar($('book-grammar-root'),currentDay,syncGrammarBookScores);
 }
 
 function renderEnglish(){
@@ -2290,6 +2290,30 @@ async function saveZikrWorkspace(batch){
         if(generation!==viewGeneration)return;
         revision=latest.revision;
         data=latest.data||empty();
+      }
+    }
+  }finally{saving=false;}
+}
+async function syncGrammarBookScores(local){
+  if(saving)throw Error('Another save is in progress. Try again.');
+  const generation=viewGeneration;
+  saving=true;
+  try{
+    for(let attempt=0;attempt<3;attempt++){
+      const latest=await api();
+      if(generation!==viewGeneration||!data)throw Error('Please unlock or sign in again.');
+      revision=latest.revision;data=latest.data||empty();
+      const remote=data.grammarBookScores||{};
+      const merged=mergeBookScores(local,remote);
+      const changed=Object.keys(merged).some(key=>JSON.stringify(merged[key])!==JSON.stringify(remote[key]));
+      if(!changed)return merged;
+      const next={...data,grammarBookScores:merged};
+      try{
+        const result=await api('PUT',{revision,data:next});
+        if(generation!==viewGeneration)throw Error('Workspace closed during sync.');
+        revision=result.revision;data=next;return merged;
+      }catch(error){
+        if(error.status!==409||attempt===2)throw error;
       }
     }
   }finally{saving=false;}
