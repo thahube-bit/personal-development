@@ -173,6 +173,15 @@ function validEnglishGrammar(scores){
       &&Number.isInteger(score)&&score>=0&&score<=3);
 }
 
+function validReadingProgress(progress){
+  if(progress===undefined)return true;
+  if(!progress||typeof progress!=='object'||Array.isArray(progress))return false;
+  const entries=Object.entries(progress);
+  return entries.length<=30&&entries.every(([id,v])=>/^[a-f0-9]{64}$/.test(id)&&v&&typeof v==='object'&&!Array.isArray(v)
+    &&Object.keys(v).every(key=>['total','page','read','updated'].includes(key))
+    &&Number.isInteger(v.total)&&v.total>=1&&v.total<=2500&&Number.isInteger(v.page)&&v.page>=1&&v.page<=v.total
+    &&typeof v.read==='string'&&v.read.length===v.total&&/^[01]+$/.test(v.read)&&Number.isSafeInteger(v.updated)&&v.updated>=0);
+}
 function validGrammarBookScores(scores){
   if(scores===undefined)return true;
   if(!scores||typeof scores!=='object'||Array.isArray(scores))return false;
@@ -199,7 +208,7 @@ function validCareerProgress(progress){
 
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validCareerProgress(d.careerProgress)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {

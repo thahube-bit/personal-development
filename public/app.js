@@ -1,3 +1,4 @@
+import { mountReading, mergeReadingProgress } from './reader.js?v=20261219';
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
@@ -833,11 +834,12 @@ function renderGrammar(){
 
 function renderEnglish(){
   main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['grammar','Grammar Practice'],['daily-story','Daily Story']].map(([id,title])=>
+    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['by-heart','By Heart'],['grammar','Grammar Practice'],['daily-story','Daily Story'],['reading','Reading']].map(([id,title])=>
       `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
   </div>`;
   if(englishSection==='by-heart'){renderByHeart();return;}
   if(englishSection==='grammar'){renderGrammar();return;}
+  if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace);return;}
   if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay);return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();
@@ -2291,6 +2293,26 @@ async function saveZikrWorkspace(batch){
         revision=latest.revision;
         data=latest.data||empty();
       }
+    }
+  }finally{saving=false;}
+}
+async function syncReadingWorkspace(local){
+  if(saving)throw Error('Another save is in progress. Try again.');
+  const generation=viewGeneration;saving=true;
+  try{
+    for(let attempt=0;attempt<3;attempt++){
+      const latest=await api();
+      if(generation!==viewGeneration||!data)throw Error('Please unlock or sign in again.');
+      revision=latest.revision;data=latest.data||empty();
+      const remote=data.readingProgress||{},merged=mergeReadingProgress(local,remote);
+      const changed=Object.keys(merged).length!==Object.keys(remote).length||Object.keys(merged).some(key=>JSON.stringify(merged[key])!==JSON.stringify(remote[key]));
+      if(!changed)return merged;
+      const next={...data,readingProgress:merged};
+      try{
+        const result=await api('PUT',{revision,data:next});
+        if(generation!==viewGeneration)throw Error('Workspace closed during sync.');
+        revision=result.revision;data=next;return merged;
+      }catch(error){if(error.status!==409||attempt===2)throw error;}
     }
   }finally{saving=false;}
 }

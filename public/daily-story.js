@@ -15,8 +15,8 @@ function resolvePath(base,href){
   if(url.origin!=='https://epub.invalid')throw Error('External EPUB links are not supported.');
   return decodeURIComponent(url.pathname.slice(1));
 }
-export function openZip(buffer){
-  if(buffer.byteLength>MAX_FILE)throw Error('Choose an EPUB smaller than 12 MB.');
+export function openZip(buffer,{maxFile=MAX_FILE,maxExpanded=MAX_EXPANDED,maxEntries=2500}={}){
+  if(buffer.byteLength>maxFile)throw Error('The EPUB exceeds the file size limit.');
   const view=new DataView(buffer),bytes=new Uint8Array(buffer);
   const u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);
   let end=-1;
@@ -25,7 +25,7 @@ export function openZip(buffer){
   }
   if(end<0||u16(end+4)||u16(end+6))throw Error('Choose a valid, unencrypted EPUB file.');
   const entries=u16(end+10),directory=u32(end+16),size=u32(end+12);
-  if(entries>2500||directory+size>end)throw Error('The EPUB archive is too large or invalid.');
+  if(entries>maxEntries||directory+size>end)throw Error('The EPUB archive is too large or invalid.');
   const files=new Map();let pos=directory,total=0;
   for(let i=0;i<entries;i++){
     if(pos+46>directory+size||u32(pos)!==0x02014b50)throw Error('Invalid EPUB archive.');
@@ -34,7 +34,7 @@ export function openZip(buffer){
     if(pos+46+nameSize+extra+comment>directory+size||offset+30>bytes.length)throw Error('Invalid EPUB archive.');
     const name=decoder.decode(bytes.subarray(pos+46,pos+46+nameSize));
     total+=expanded;
-    if(total>MAX_EXPANDED||flags&1)throw Error('The EPUB is too large or encrypted.');
+    if(total>maxExpanded||flags&1)throw Error('The EPUB is too large or encrypted.');
     files.set(name,{method,compressed,expanded,offset});
     pos+=46+nameSize+extra+comment;
   }
@@ -52,7 +52,7 @@ export function openZip(buffer){
     let length=0;const parts=[];
     try{
       while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;
-        if(length>expanded||length>MAX_EXPANDED)throw Error('Invalid EPUB expansion size.');parts.push(value);}
+        if(length>expanded||length>maxExpanded)throw Error('Invalid EPUB expansion size.');parts.push(value);}
     }finally{await reader.cancel().catch(()=>{});}
     if(length!==expanded)throw Error('Incomplete EPUB content.');
     return decoder.decode(await new Blob(parts).arrayBuffer());

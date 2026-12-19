@@ -2095,3 +2095,24 @@ button.money-list-row:hover{background:var(--wash)}
 .book-grammar-panel button{min-height:40px}
 .book-grammar-import:has(+input:focus-visible){outline:2px solid currentColor;outline-offset:3px}
 .book-grammar-manage>p,.book-grammar-manage>button{margin-top:10px}
+
+/* Private reading library */
+.reading-panel{display:grid;gap:14px;max-width:850px;margin-inline:auto;min-width:0}
+.reading-panel h3{overflow-wrap:anywhere}
+.reading-import{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;min-height:46px;width:max-content;padding:10px 16px;border-radius:12px;font-weight:650;background:var(--action);color:var(--on-action)}
+.reading-import:has(+input:focus-visible){outline:2px solid currentColor;outline-offset:4px}
+.reading-library-list,.reading-book-card{display:grid;gap:10px}
+.reading-book-card{border:1px solid var(--line);border-radius:14px;padding:14px}
+.reading-panel progress{width:100%;height:9px;accent-color:var(--action)}
+.reading-actions,.reading-nav,.reading-page-form,.reading-sync{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.reading-sync{justify-content:space-between}.reading-sync p{flex:1;min-width:110px}
+.reading-panel button,.reading-panel select{min-height:44px}
+.reading-page-form input{width:65px;min-height:44px;text-align:center}
+.reading-page-form{flex:1;justify-content:center}.reading-nav{justify-content:space-between}
+.reading-text{font-size:1.1rem;line-height:1.85;overflow-wrap:anywhere;user-select:text;padding:4px 0}
+.reading-text p{margin:0 0 1em;white-space:normal}
+.reading-text.reading-size-large{font-size:1.3rem}.reading-text.reading-size-xlarge{font-size:1.5rem}
+.reading-word{cursor:pointer;border-radius:3px}.reading-word:active,.reading-word:focus-visible{background:var(--wash);outline:1px solid var(--action)}
+.reading-dictionary{width:min(94vw,540px);max-height:82dvh;overflow:auto;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:18px;padding:16px}
+.reading-dictionary::backdrop{background:#0008}.reading-dict-search{display:flex;align-items:center;gap:8px;margin:12px 0}.reading-dict-search input{flex:1;min-width:0}.reading-dict-result{display:grid;gap:12px}.reading-definition{border-top:1px solid var(--line);padding-top:10px}.reading-definition p{margin-top:5px}.reading-panel .warning:empty{display:none}
+@media(max-width:760px){.segmented.english-tabs.module-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;scroll-snap-type:x proximity}.segmented.english-tabs.module-tabs button{flex:0 0 auto;min-width:74px;padding:9px 9px;white-space:normal;font-size:.75rem;scroll-snap-align:center}}
