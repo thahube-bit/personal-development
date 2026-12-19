@@ -172,14 +172,43 @@ export async function mountReading(root,syncProgress){
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
   let books=[],active=null,records=sanitizeReadingProgress(readJson(LOCAL,{})),syncStatus='',syncing=false,syncAgain=false,importing=false,dictGeneration=0;
   const panel=el('section','','tile reading-panel'),status=el('p','Opening your library…','muted');status.setAttribute('role','status');root.replaceChildren(panel);panel.append(status);
-  let syncLabel=null,progressBar=null,pdfSession=null,pdfRenderTask=null,pdfTicket=0,pdfZoom=false;
+  let syncLabel=null,progressBar=null,pdfSession=null,pdfRenderTask=null,pdfTicket=0,pdfZoom=false,fullScreen=false,nativeFull=false;
   function closePdf(){
     if(pdfRenderTask){try{pdfRenderTask.cancel();}catch{}pdfRenderTask=null;}
     const session=pdfSession;pdfSession=null;
     if(session?.task)void session.task.destroy().catch(()=>{});
   }
-  const observer=new MutationObserver(()=>{if(!root.isConnected){pdfTicket++;closePdf();observer.disconnect();}});
-  if(root.parentNode)observer.observe(root.parentNode,{childList:true});
+  function applyFull(on){
+    fullScreen=on;root.classList.toggle('reading-fullscreen',on);
+    document.body.classList.toggle('reading-fullscreen-active',on);
+  }
+  function leaveNative(){if(document.fullscreenElement===root&&document.exitFullscreen)void Promise.resolve(document.exitFullscreen()).catch(()=>{});}
+  function enterFull(){
+    if(!active||fullScreen)return;
+    applyFull(true);
+    if(root.requestFullscreen){try{void Promise.resolve(root.requestFullscreen()).catch(()=>{});}catch{}}
+    render();
+  }
+  function exitFull(){
+    if(!fullScreen)return;
+    nativeFull=false;applyFull(false);leaveNative();render();
+  }
+  function onFullscreenChange(){
+    if(document.fullscreenElement===root){if(fullScreen)nativeFull=true;else leaveNative();}
+    else if(nativeFull&&fullScreen){nativeFull=false;applyFull(false);render();}
+  }
+  function onFullKey(e){
+    if(fullScreen&&e.key==='Escape'&&!root.querySelector('dialog[open]')){e.preventDefault();exitFull();}
+  }
+  document.addEventListener('fullscreenchange',onFullscreenChange);
+  document.addEventListener('keydown',onFullKey);
+  const observer=new MutationObserver(()=>{if(!root.isConnected){
+    pdfTicket++;closePdf();observer.disconnect();
+    document.removeEventListener('fullscreenchange',onFullscreenChange);
+    document.removeEventListener('keydown',onFullKey);
+    if(fullScreen)applyFull(false);leaveNative();
+  }});
+  observer.observe(document.body,{childList:true,subtree:true});
   async function loadPdf(book){
     if(pdfSession?.id===book.id)return pdfSession.promise;
     closePdf();
@@ -227,6 +256,7 @@ export async function mountReading(root,syncProgress){
           hit.style.width=(right-left)/viewport.width*100+'%';hit.style.height=(bottom-top)/viewport.height*100+'%';
           hit.onclick=()=>dictionary(w.word);overlay.append(hit);
         }
+        if(words.length)loading.classList.add('reading-pdf-ready');
         loading.textContent=words.length?'Tap a word on the original page to see its meaning.':'This page has no selectable words. Use the dictionary search for scanned or image-only pages.';
       }else loading.textContent='The original page is visible, but word lookup is not available on this page.';
     }catch(e){
@@ -294,11 +324,41 @@ export async function mountReading(root,syncProgress){
     container.onclick=e=>{const word=e.target.closest('.reading-word');if(word)dictionary(word.dataset.word);};
     container.onkeydown=e=>{const word=e.target.closest('.reading-word');if(word&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dictionary(word.dataset.word);}};
   }
+  function renderFull(ticket){
+    const book=active,state=readingState(book,records);
+    syncLabel=null;
+    const toolbar=el('div','','reading-full-toolbar');
+    const exit=btn('Exit'),counter=el('span',state.page+' / '+state.total,'reading-full-count'),dict=btn('Dictionary');
+    exit.setAttribute('aria-label','Exit full screen');exit.onclick=exitFull;dict.onclick=()=>dictionary('');
+    toolbar.append(exit,counter,dict);
+    const body=el('div','','reading-full-body'),footer=el('div','','reading-full-footer');
+    const prev=btn('Previous'),next=btn(state.page===state.total?'Mark page read':'Read & next','primary');
+    prev.disabled=state.page===1;next.disabled=state.page===state.total&&state.read[state.page-1]==='1';
+    function move(target,mark=false){records[book.id]=advanceReading(readingState(book,records),target,mark);saveLocal();render();void sync();}
+    prev.onclick=()=>move(state.page-1);next.onclick=()=>move(state.page+1,true);
+    footer.append(prev,next);panel.append(toolbar,body,footer);
+    if(book.type==='PDF'){
+      const zoom=btn(pdfZoom?'Fit':'Zoom');zoom.setAttribute('aria-label',pdfZoom?'Fit page':'Zoom page');
+      zoom.onclick=()=>{pdfZoom=!pdfZoom;zoom.textContent=pdfZoom?'Fit':'Zoom';zoom.setAttribute('aria-label',pdfZoom?'Fit page':'Zoom page');body.querySelector('.reading-pdf-scroller')?.classList.toggle('zoomed',pdfZoom);};
+      toolbar.append(zoom);
+      const host=el('div','','reading-pdf-host');body.append(host);void showPdf(book,state.page,host,ticket);
+    }else{
+      const sizes=['normal','large','xlarge'];let size=readJson('steady-days:reading-text-size','normal');if(!sizes.includes(size))size='normal';
+      const article=el('article','','reading-text reading-size-'+size),font=btn('Aa');
+      font.setAttribute('aria-label','Change reading text size');
+      font.onclick=()=>{size=sizes[(sizes.indexOf(size)+1)%sizes.length];article.className='reading-text reading-size-'+size;try{writeJson('steady-days:reading-text-size',size);}catch{}};
+      toolbar.append(font);body.append(article);
+      const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This page contains no selectable text.','muted'));
+    }
+  }
+  function fullButton(){const b=btn('Full screen');b.onclick=enterFull;return b;}
   function render(){
     if(!root.isConnected)return;
     const ticket=++pdfTicket;if(pdfRenderTask){try{pdfRenderTask.cancel();}catch{}pdfRenderTask=null;}
     if(!active||active.type!=='PDF'||!active.source)closePdf();
-    panel.replaceChildren();status.textContent='';status.className='warning';const head=el('div','','section-head');
+    panel.replaceChildren();status.textContent='';status.className='warning';
+    if(fullScreen&&active){renderFull(ticket);return;}
+    const head=el('div','','section-head');
     head.append(el('h2',active?'Reading':'Reading Library'));
     const dictionaryButton=btn('Dictionary');dictionaryButton.onclick=()=>dictionary('');head.append(dictionaryButton);panel.append(head);
     if(!active){
@@ -347,12 +407,12 @@ export async function mountReading(root,syncProgress){
       }
       const options=el('div','','reading-actions'),zoom=btn(pdfZoom?'Fit page':'Zoom page');
       zoom.onclick=()=>{pdfZoom=!pdfZoom;zoom.textContent=pdfZoom?'Fit page':'Zoom page';panel.querySelector('.reading-pdf-scroller')?.classList.toggle('zoomed',pdfZoom);};
-      options.append(zoom,el('p','Original PDF layout · tap a word for its meaning.','muted'));panel.append(options);
+      options.append(zoom,fullButton(),el('p','Original PDF layout · tap a word for its meaning.','muted'));panel.append(options);
       const host=el('div','','reading-pdf-host');panel.append(host);void showPdf(book,state.page,host,ticket);
     }else{
     const options=el('div','','reading-actions'),font=el('select');
     font.setAttribute('aria-label','Reading text size');for(const [v,t] of [['normal','Normal text'],['large','Large text'],['xlarge','Extra large']])font.append(new Option(t,v));
-    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,el('p','Tap any word for its meaning.','muted'));panel.append(options);
+    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),el('p','Tap any word for its meaning.','muted'));panel.append(options);
     const article=el('article','','reading-text reading-size-'+font.value);
     font.onchange=()=>{article.className='reading-text reading-size-'+font.value;try{writeJson('steady-days:reading-text-size',font.value);}catch{}};
     const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
