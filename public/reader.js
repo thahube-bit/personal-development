@@ -1,6 +1,7 @@
 import {openOriginalPdf,pdfMetadata,pdfWordBounds} from './pdf-view.js?v=20261219-original';
 import {openZip} from './daily-story.js?v=20261219-reader';
 const DB='steady-days-reading-v1', STORE='books', LOCAL='steady-days:reading-progress-v1', WORDS='steady-days:reading-dictionary-v1';
+const TRANSLATIONS='steady-days:epub-dhivehi-v1',TRANSLATE_MODE='steady-days:epub-dhivehi-enabled';
 const MAX_FILE=50*1024*1024,MAX_PAGES=2500,MAX_TEXT=15*1024*1024,MAX_BOOKS=30;
 const requestValue=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
 function openDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -167,7 +168,32 @@ async function lookup(word){
   }
   throw Error('No dictionary entry found. Try the base form of the word.');
 }
-export async function mountReading(root,syncProgress){
+// Translate only the displayed page, preserving paragraph ordering across API batches.
+export async function translateReadingParagraphs(paragraphs,translate){
+  const chunks=[];
+  for(let index=0;index<paragraphs.length;index++){
+    let remaining=Array.from(paragraphs[index]);
+    while(remaining.length){
+      let length=Math.min(4500,remaining.length);
+      if(length<remaining.length){const space=remaining.slice(0,length).lastIndexOf(' ');if(space>3600)length=space+1;}
+      chunks.push({index,text:remaining.splice(0,length).join('')});
+    }
+  }
+  const result=paragraphs.map(()=>[]);
+  for(let i=0;i<chunks.length;){
+    const batch=[];let size=0;
+    while(i<chunks.length&&batch.length<128){
+      const item=chunks[i],n=Array.from(item.text).length;
+      if(batch.length&&size+n>5000)break;
+      batch.push(item);size+=n;i++;
+    }
+    const values=await translate(batch.map(x=>x.text));
+    if(!Array.isArray(values)||values.length!==batch.length||values.some(x=>typeof x!=='string'||!x.trim()))throw Error('Google Translate returned an incomplete page. Try again.');
+    values.forEach((value,j)=>result[batch[j].index].push(value));
+  }
+  return result.map(x=>x.join(' '));
+}
+export async function mountReading(root,syncProgress,translateParagraphs){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
   let books=[],active=null,records=sanitizeReadingProgress(readJson(LOCAL,{})),syncStatus='',syncing=false,syncAgain=false,importing=false,dictGeneration=0;
@@ -312,14 +338,67 @@ export async function mountReading(root,syncProgress){
     form.onsubmit=e=>{e.preventDefault();void show(input.value.trim());};
     if(word)void show(word);
   }
-  function addReadingText(text,container){
-    for(const p of text.split(/\n{1,}/).filter(x=>x.trim())){
+  let translationEnabled=readJson(TRANSLATE_MODE,false)===true;
+  const translationPending=new Map();
+  function pageTranslations(book,state,paragraphs){
+    const key=book.id+':'+state.page,cache=readJson(TRANSLATIONS,{});
+    const cached=cache[key];
+    if(Array.isArray(cached)&&cached.length===paragraphs.length&&cached.every(x=>typeof x==='string'&&x.trim()))return Promise.resolve(cached);
+    if(translationPending.has(key))return translationPending.get(key);
+    const task=(async()=>{
+      if(typeof translateParagraphs!=='function')throw Error('Translation is unavailable.');
+      const values=await translateReadingParagraphs(paragraphs,translateParagraphs);
+      try{
+        const entries=Object.entries(readJson(TRANSLATIONS,{})).filter(([k])=>k!==key);
+        entries.push([key,values]);let data=JSON.stringify(Object.fromEntries(entries));
+        while(entries.length>1&&data.length>600000){entries.shift();data=JSON.stringify(Object.fromEntries(entries));}
+        localStorage.setItem(TRANSLATIONS,data);
+      }catch{}
+      return values;
+    })().finally(()=>translationPending.delete(key));
+    translationPending.set(key,task);return task;
+  }
+  function translationButton(){
+    const b=btn(translationEnabled?'English only':'Dhivehi',translationEnabled?'primary':'secondary');
+    b.setAttribute('aria-pressed',String(translationEnabled));b.setAttribute('aria-label',translationEnabled?'Hide Dhivehi translation':'Show Dhivehi translation');
+    b.onclick=()=>{
+      if(!translationEnabled&&!window.confirm('Show Dhivehi below each English paragraph? The current EPUB page text will be sent to Google Translate. Translations are saved on this device; Google Cloud usage may incur charges.'))return;
+      translationEnabled=!translationEnabled;try{writeJson(TRANSLATE_MODE,translationEnabled);}catch{}render();
+    };return b;
+  }
+  function addReadingText(text,container,book,state){
+    const paragraphs=text.split(/\n{1,}/).filter(x=>x.trim()),slots=[];
+    const bilingual=translationEnabled&&book?.type==='EPUB';
+    let note;
+    if(bilingual){note=el('div','','reading-translation-note muted');note.setAttribute('role','status');note.textContent='Google Translate · Translating this page…';container.append(note);}
+    for(const p of paragraphs){
       const paragraph=el('p');let cursor=0;
       for(const m of p.matchAll(wordPattern)){
         paragraph.append(document.createTextNode(p.slice(cursor,m.index)));
         const word=el('span',m[0],'reading-word');word.setAttribute('role','button');word.tabIndex=0;word.dataset.word=m[0];paragraph.append(word);cursor=m.index+m[0].length;
       }
       paragraph.append(document.createTextNode(p.slice(cursor)));container.append(paragraph);
+      if(bilingual){const slot=el('p','','reading-dhivehi');slot.lang='dv';slot.dir='rtl';slot.textContent='…';container.append(slot);slots.push(slot);}
+    }
+    if(bilingual&&paragraphs.length){
+      let busy=false;
+      async function fill(){
+        if(busy)return;busy=true;note.textContent='Google Translate · Translating this page…';
+        slots.forEach(s=>s.textContent='…');
+        try{
+          const values=await pageTranslations(book,state,paragraphs);
+          if(!container.isConnected)return;
+          slots.forEach((s,i)=>s.textContent=values[i]);note.textContent='Dhivehi · Google Translate';
+        }catch(e){
+          if(!container.isConnected)return;
+          note.textContent=e.message||'Translation unavailable.';
+          const retry=btn('Retry');retry.onclick=fill;note.append(' ',retry);
+          slots.forEach((s,i)=>{
+            s.textContent='';const link=el('a','Open in Google Translate');link.href='https://translate.google.com/?sl=en&tl=dv&text='+encodeURIComponent(paragraphs[i])+'&op=translate';link.target='_blank';link.rel='noopener noreferrer';link.lang='en';link.dir='ltr';s.append(link);
+          });
+        }finally{busy=false;}
+      }
+      void fill();
     }
     container.onclick=e=>{const word=e.target.closest('.reading-word');if(word)dictionary(word.dataset.word);};
     container.onkeydown=e=>{const word=e.target.closest('.reading-word');if(word&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dictionary(word.dataset.word);}};
@@ -347,8 +426,8 @@ export async function mountReading(root,syncProgress){
       const article=el('article','','reading-text reading-size-'+size),font=btn('Aa');
       font.setAttribute('aria-label','Change reading text size');
       font.onclick=()=>{size=sizes[(sizes.indexOf(size)+1)%sizes.length];article.className='reading-text reading-size-'+size;try{writeJson('steady-days:reading-text-size',size);}catch{}};
-      toolbar.append(font);body.append(article);
-      const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This page contains no selectable text.','muted'));
+      toolbar.append(font,translationButton());body.append(article);
+      const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article,book,state);else article.append(el('p','This page contains no selectable text.','muted'));
     }
   }
   function fullButton(){const b=btn('Full screen');b.onclick=enterFull;return b;}
@@ -383,7 +462,7 @@ export async function mountReading(root,syncProgress){
         const bar=el('progress');bar.max=state.total;bar.value=countRead(state);card.append(bar);
         const actions=el('div','','reading-actions'),open=btn('Continue reading','primary'),remove=btn('Remove');
         open.onclick=()=>{active=book;pdfZoom=false;records[book.id]=readingState(book,records);render();};
-        remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Its synced progress will remain.'))return;try{await dbWrite(null,book.id);books=await dbRead();render();}catch(e){status.textContent=e.message;}};
+        remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Its synced progress will remain.'))return;try{await dbWrite(null,book.id);try{writeJson(TRANSLATIONS,Object.fromEntries(Object.entries(readJson(TRANSLATIONS,{})).filter(([k])=>!k.startsWith(book.id+':'))));}catch{}books=await dbRead();render();}catch(e){status.textContent=e.message;}};
         actions.append(open,remove);card.append(actions);list.append(card);
       }
       panel.append(list);return;
@@ -412,10 +491,10 @@ export async function mountReading(root,syncProgress){
     }else{
     const options=el('div','','reading-actions'),font=el('select');
     font.setAttribute('aria-label','Reading text size');for(const [v,t] of [['normal','Normal text'],['large','Large text'],['xlarge','Extra large']])font.append(new Option(t,v));
-    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),el('p','Tap any word for its meaning.','muted'));panel.append(options);
+    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),translationButton(),el('p','Tap any word for its meaning.','muted'));panel.append(options);
     const article=el('article','','reading-text reading-size-'+font.value);
     font.onchange=()=>{article.className='reading-text reading-size-'+font.value;try{writeJson('steady-days:reading-text-size',font.value);}catch{}};
-    const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
+    const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article,book,state);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
     panel.append(article);
     }
     if(state.read[state.page-1]==='1')panel.append(el('p','Page read ✓','muted'));

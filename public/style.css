@@ -2146,3 +2146,10 @@ body.reading-fullscreen-active{overflow:hidden}
 .reading-full-body .reading-text{box-sizing:border-box;padding:16px;max-width:740px;margin-inline:auto}
 .reading-full-footer{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-bottom:max(8px,env(safe-area-inset-bottom))}
 @media(max-width:360px){.reading-full-toolbar{gap:4px}.reading-full-toolbar button{padding:7px;font-size:.75rem}.reading-full-count{font-size:.75rem}}
+
+/* English / Dhivehi EPUB paragraphs */
+.reading-translation-note{font-size:.8rem;line-height:1.5;margin:0 0 14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.reading-text p.reading-dhivehi{direction:rtl;text-align:right;font-family:'Noto Sans Thaana','MV Boli',Tahoma,sans-serif;font-size:1.08em;line-height:2;margin:-.35em 0 1.3em;padding:10px 12px;background:color-mix(in srgb,var(--paper) 90%,var(--ink));border-inline-start:3px solid var(--line);border-radius:7px;overflow-wrap:anywhere}
+.reading-dhivehi a{display:inline-block;font:inherit;font-size:.8em}
+#reading-root.reading-fullscreen .reading-full-toolbar{flex-wrap:wrap}
+#reading-root.reading-fullscreen .reading-full-toolbar button{flex-shrink:0}
