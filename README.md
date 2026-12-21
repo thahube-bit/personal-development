@@ -57,7 +57,3 @@ The sign-in screen has **Forgot password?** once Gmail sign-in is set up. It ema
 4. Optional: after verifying your own domain in Resend, add the variable `RESET_EMAIL_FROM`, for example `Steady Days <noreply@yourdomain.com>`.
 
 The reset table is created automatically on first use.
-
-## EPUB Dhivehi translation (free, no API key)
-
-In **English Practice → Reading**, open an EPUB and select **Dhivehi**. Select **Translate this page in Google** to open the free Google Translate website with numbered English paragraphs. Copy the resulting Dhivehi text, return to Steady Days, paste it into the page box, and select **Save translated page**. Alternatively use the Google Translate and Paste translation controls under individual paragraphs. The reader displays the saved right-to-left translation immediately beneath each original English paragraph. Translations are stored locally, including in full-screen mode. No Google Cloud key, server-side translation API, or billing setup is needed. The translation website cannot automatically send the result back into Steady Days, so copying and pasting is required.

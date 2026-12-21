@@ -1,7 +1,6 @@
 import {openOriginalPdf,pdfMetadata,pdfWordBounds} from './pdf-view.js?v=20261219-original';
 import {openZip} from './daily-story.js?v=20261219-reader';
 const DB='steady-days-reading-v1', STORE='books', LOCAL='steady-days:reading-progress-v1', WORDS='steady-days:reading-dictionary-v1';
-const TRANSLATIONS='steady-days:epub-dhivehi-v1',TRANSLATE_MODE='steady-days:epub-dhivehi-enabled';
 const MAX_FILE=50*1024*1024,MAX_PAGES=2500,MAX_TEXT=15*1024*1024,MAX_BOOKS=30;
 const requestValue=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
 function openDb(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
@@ -168,22 +167,6 @@ async function lookup(word){
   }
   throw Error('No dictionary entry found. Try the base form of the word.');
 }
-// Free Google Translate copy/paste: match translated text to each original paragraph.
-export function splitPastedTranslation(text,count){
-  const clean=String(text||'').replace(/\r\n?/g,'\n').trim();
-  if(!clean)return null;
-  if(count===1)return [clean.replace(/^\s*1[.)]\s*/,'').trim()];
-  const numbered=Array.from(clean.matchAll(/(?:^|\n)\s*(\d+)[.)]\s+/g));
-  if(numbered.length===count&&numbered.every((m,i)=>Number(m[1])===i+1)){
-    const values=numbered.map((m,i)=>clean.slice(m.index+m[0].length,numbered[i+1]?.index??clean.length).trim());
-    if(values.every(Boolean))return values;
-  }
-  for(const pattern of [/\n\s*\n+/g,/\n+/g]){
-    const parts=clean.split(pattern).map(x=>x.trim()).filter(Boolean);
-    if(parts.length===count)return parts.map((p,i)=>p.replace(new RegExp('^'+(i+1)+'[.)]\\s+'),''));
-  }
-  return null;
-}
 export async function mountReading(root,syncProgress){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
@@ -329,81 +312,14 @@ export async function mountReading(root,syncProgress){
     form.onsubmit=e=>{e.preventDefault();void show(input.value.trim());};
     if(word)void show(word);
   }
-  let translationEnabled=readJson(TRANSLATE_MODE,false)===true;
-  function savedTranslations(book,state,count){
-    const values=readJson(TRANSLATIONS,{})[book.id+':'+state.page];
-    return Array.isArray(values)&&values.length===count?values.map(v=>typeof v==='string'?v:''):Array(count).fill('');
-  }
-  function storeTranslations(book,state,values){
-    const key=book.id+':'+state.page;
-    const entries=Object.entries(readJson(TRANSLATIONS,{})).filter(([k])=>k!==key);
-    entries.push([key,values]);let data=JSON.stringify(Object.fromEntries(entries));
-    while(entries.length>1&&data.length>600000){entries.shift();data=JSON.stringify(Object.fromEntries(entries));}
-    try{localStorage.setItem(TRANSLATIONS,data);return true;}catch{return false;}
-  }
-  function translationButton(){
-    const b=btn(translationEnabled?'English only':'Dhivehi',translationEnabled?'primary':'secondary');
-    b.setAttribute('aria-pressed',String(translationEnabled));b.setAttribute('aria-label',translationEnabled?'Hide Dhivehi translation':'Show Dhivehi translation');
-    b.onclick=()=>{translationEnabled=!translationEnabled;try{writeJson(TRANSLATE_MODE,translationEnabled);}catch{}render();};return b;
-  }
-  function translateLink(text,label){
-    const link=el('a',label,'reading-google-link');
-    link.href='https://translate.google.com/?sl=en&tl=dv&text='+encodeURIComponent(text)+'&op=translate';
-    link.target='_blank';link.rel='noopener noreferrer';link.lang='en';link.dir='ltr';return link;
-  }
-  function addReadingText(text,container,book,state){
-    const paragraphs=text.split(/\n{1,}/).filter(x=>x.trim()),slots=[];
-    const bilingual=translationEnabled&&book?.type==='EPUB';
-    const values=bilingual?savedTranslations(book,state,paragraphs.length):[];
-    let note,saveStatus;
-    if(bilingual){
-      note=el('div','','reading-translation-note muted');saveStatus=el('p','','reading-translation-status');saveStatus.setAttribute('role','status');
-      const details=el('details');details.open=!values.every(v=>v.trim());const title=el('summary','Free Dhivehi translation');details.append(title);
-      const pageSource=paragraphs.map((p,i)=>(i+1)+'. '+p).join('\n\n');
-      const help=el('p','Open Google Translate, copy its Dhivehi result and paste it here. Your saved translation appears below each English paragraph.');
-      const paste=el('textarea');paste.placeholder='Paste translated page here';paste.lang='dv';paste.dir='rtl';paste.rows=4;paste.setAttribute('aria-label','Paste translated page');
-      const save=btn('Save translated page','primary');
-      const form=el('div','','reading-free-form');
-      const count=el('span','','muted reading-translation-count');
-      const refreshCount=()=>{count.textContent=values.filter(x=>x.trim()).length+' / '+paragraphs.length+' paragraphs translated';};
-      const refresh=()=>{slots.forEach((slot,i)=>slot.update());refreshCount();};
-      save.onclick=()=>{
-        const next=splitPastedTranslation(paste.value,paragraphs.length);
-        if(!next||next.some(v=>!v.trim())){saveStatus.textContent='Paragraph count does not match. Keep one numbered translation per paragraph, or save paragraphs individually below.';return;}
-        next.forEach((v,i)=>values[i]=v);const ok=storeTranslations(book,state,values);refresh();paste.value='';if(ok)details.open=false;saveStatus.textContent=ok?'Translation saved on this device.':'Translation shown, but local saving failed.';
-      };
-      form.append(help);
-      if(Array.from(pageSource).length<=5000)form.append(translateLink(pageSource,'Translate this page in Google'));
-      else form.append(el('p','This page is too long for one Google Translate request. Translate its paragraphs individually below.'));
-      form.append(paste,save,count,saveStatus);details.append(form);note.append(details);container.append(note);refreshCount();
-    }
-    for(const [i,p] of paragraphs.entries()){
+  function addReadingText(text,container){
+    for(const p of text.split(/\n{1,}/).filter(x=>x.trim())){
       const paragraph=el('p');let cursor=0;
       for(const m of p.matchAll(wordPattern)){
         paragraph.append(document.createTextNode(p.slice(cursor,m.index)));
         const word=el('span',m[0],'reading-word');word.setAttribute('role','button');word.tabIndex=0;word.dataset.word=m[0];paragraph.append(word);cursor=m.index+m[0].length;
       }
       paragraph.append(document.createTextNode(p.slice(cursor)));container.append(paragraph);
-      if(bilingual){
-        const slot=el('div','','reading-dhivehi');
-        function update(){
-          slot.replaceChildren();
-          if(values[i]){const translated=el('p',values[i]);translated.lang='dv';translated.dir='rtl';slot.append(translated);}
-          const actions=el('div','','reading-translation-actions');actions.lang='en';actions.dir='ltr';
-          const edit=btn(values[i]?'Edit translation':'Paste translation');
-          if(Array.from(p).length<=5000)actions.append(translateLink(p,'Google Translate'));
-          else actions.append(el('span','Copy part of the paragraph into Google Translate.','muted'));
-          actions.append(edit);slot.append(actions);
-          edit.onclick=()=>{
-            const input=el('textarea');input.lang='dv';input.dir='rtl';input.rows=3;input.value=values[i];input.setAttribute('aria-label','Dhivehi translation for paragraph '+(i+1));
-            const save=btn('Save','primary'),cancel=btn('Cancel');const controls=el('div','','reading-translation-actions');controls.append(save,cancel);
-            const form=el('div','','reading-free-form');form.append(input,controls);actions.replaceWith(form);input.focus();
-            cancel.onclick=update;
-            save.onclick=()=>{const value=input.value.trim();if(!value)return;values[i]=value;const ok=storeTranslations(book,state,values);saveStatus.textContent=ok?'Translation saved on this device.':'Translation shown, but local saving failed.';update();note.querySelector('.reading-translation-count').textContent=values.filter(x=>x.trim()).length+' / '+paragraphs.length+' paragraphs translated';};
-          };
-        }
-        slots.push({update});container.append(slot);update();
-      }
     }
     container.onclick=e=>{const word=e.target.closest('.reading-word');if(word)dictionary(word.dataset.word);};
     container.onkeydown=e=>{const word=e.target.closest('.reading-word');if(word&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dictionary(word.dataset.word);}};
@@ -431,8 +347,8 @@ export async function mountReading(root,syncProgress){
       const article=el('article','','reading-text reading-size-'+size),font=btn('Aa');
       font.setAttribute('aria-label','Change reading text size');
       font.onclick=()=>{size=sizes[(sizes.indexOf(size)+1)%sizes.length];article.className='reading-text reading-size-'+size;try{writeJson('steady-days:reading-text-size',size);}catch{}};
-      toolbar.append(font,translationButton());body.append(article);
-      const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article,book,state);else article.append(el('p','This page contains no selectable text.','muted'));
+      toolbar.append(font);body.append(article);
+      const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This page contains no selectable text.','muted'));
     }
   }
   function fullButton(){const b=btn('Full screen');b.onclick=enterFull;return b;}
@@ -467,7 +383,7 @@ export async function mountReading(root,syncProgress){
         const bar=el('progress');bar.max=state.total;bar.value=countRead(state);card.append(bar);
         const actions=el('div','','reading-actions'),open=btn('Continue reading','primary'),remove=btn('Remove');
         open.onclick=()=>{active=book;pdfZoom=false;records[book.id]=readingState(book,records);render();};
-        remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Its synced progress will remain.'))return;try{await dbWrite(null,book.id);try{writeJson(TRANSLATIONS,Object.fromEntries(Object.entries(readJson(TRANSLATIONS,{})).filter(([k])=>!k.startsWith(book.id+':'))));}catch{}books=await dbRead();render();}catch(e){status.textContent=e.message;}};
+        remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Its synced progress will remain.'))return;try{await dbWrite(null,book.id);books=await dbRead();render();}catch(e){status.textContent=e.message;}};
         actions.append(open,remove);card.append(actions);list.append(card);
       }
       panel.append(list);return;
@@ -496,10 +412,10 @@ export async function mountReading(root,syncProgress){
     }else{
     const options=el('div','','reading-actions'),font=el('select');
     font.setAttribute('aria-label','Reading text size');for(const [v,t] of [['normal','Normal text'],['large','Large text'],['xlarge','Extra large']])font.append(new Option(t,v));
-    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),translationButton(),el('p','Tap any word for its meaning.','muted'));panel.append(options);
+    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),el('p','Tap any word for its meaning.','muted'));panel.append(options);
     const article=el('article','','reading-text reading-size-'+font.value);
     font.onchange=()=>{article.className='reading-text reading-size-'+font.value;try{writeJson('steady-days:reading-text-size',font.value);}catch{}};
-    const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article,book,state);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
+    const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
     panel.append(article);
     }
     if(state.read[state.page-1]==='1')panel.append(el('p','Page read ✓','muted'));
