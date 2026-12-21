@@ -2146,3 +2146,12 @@ body.reading-fullscreen-active{overflow:hidden}
 .reading-full-body .reading-text{box-sizing:border-box;padding:16px;max-width:740px;margin-inline:auto}
 .reading-full-footer{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);padding-bottom:max(8px,env(safe-area-inset-bottom))}
 @media(max-width:360px){.reading-full-toolbar{gap:4px}.reading-full-toolbar button{padding:7px;font-size:.75rem}.reading-full-count{font-size:.75rem}}
+
+/* Reading text selection: keep the native selection handles and Translate menu. */
+#reading-root .reading-panel{-webkit-user-select:none;user-select:none}
+#reading-root .reading-text,#reading-root .reading-text p,#reading-root .reading-text .reading-word{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+#reading-root .reading-text{touch-action:auto}
+#reading-root .reading-panel input,#reading-root .reading-panel textarea{-webkit-user-select:text;user-select:text}
+#reading-root .reading-full-toolbar,#reading-root .reading-full-footer{-webkit-user-select:none;user-select:none}
+body.reading-fullscreen-active{-webkit-user-select:none;user-select:none}
+body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fullscreen-active #reading-root .reading-dictionary input{-webkit-user-select:text;user-select:text}

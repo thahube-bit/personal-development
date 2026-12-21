@@ -321,8 +321,32 @@ export async function mountReading(root,syncProgress){
       }
       paragraph.append(document.createTextNode(p.slice(cursor)));container.append(paragraph);
     }
-    container.onclick=e=>{const word=e.target.closest('.reading-word');if(word)dictionary(word.dataset.word);};
-    container.onkeydown=e=>{const word=e.target.closest('.reading-word');if(word&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dictionary(word.dataset.word);}};
+    // Leave long-press, drag selection and the native Android action menu alone.
+    // Only an ordinary short tap should open the word dictionary.
+    let gesture=null,suppressClickUntil=0;
+    container.addEventListener('pointerdown',e=>{
+      gesture={id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),moved:false};
+      suppressClickUntil=0;
+    },{passive:true});
+    container.addEventListener('pointermove',e=>{
+      if(gesture?.id===e.pointerId&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>10)gesture.moved=true;
+    },{passive:true});
+    container.addEventListener('pointerup',e=>{
+      if(gesture?.id!==e.pointerId)return;
+      if(gesture.moved||performance.now()-gesture.started>=400)suppressClickUntil=performance.now()+900;
+      gesture=null;
+    },{passive:true});
+    container.addEventListener('pointercancel',()=>{gesture=null;suppressClickUntil=performance.now()+900;},{passive:true});
+    container.onclick=e=>{
+      const selection=window.getSelection();
+      if(performance.now()<suppressClickUntil||(selection&&!selection.isCollapsed&&selection.toString().trim()))return;
+      const word=e.target.closest('.reading-word');if(word)dictionary(word.dataset.word);
+    };
+    container.onkeydown=e=>{
+      const selection=window.getSelection();
+      if(selection&&!selection.isCollapsed&&selection.toString().trim())return;
+      const word=e.target.closest('.reading-word');if(word&&(e.key==='Enter'||e.key===' ')){e.preventDefault();dictionary(word.dataset.word);}
+    };
   }
   function renderFull(ticket){
     const book=active,state=readingState(book,records);
@@ -412,7 +436,7 @@ export async function mountReading(root,syncProgress){
     }else{
     const options=el('div','','reading-actions'),font=el('select');
     font.setAttribute('aria-label','Reading text size');for(const [v,t] of [['normal','Normal text'],['large','Large text'],['xlarge','Extra large']])font.append(new Option(t,v));
-    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),el('p','Tap any word for its meaning.','muted'));panel.append(options);
+    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),el('p','Tap a word for its meaning. Hold and highlight text to use your phone’s Translate menu.','muted'));panel.append(options);
     const article=el('article','','reading-text reading-size-'+font.value);
     font.onchange=()=>{article.className='reading-text reading-size-'+font.value;try{writeJson('steady-days:reading-text-size',font.value);}catch{}};
     const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
