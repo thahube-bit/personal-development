@@ -2153,3 +2153,14 @@ body.reading-fullscreen-active{overflow:hidden}
 .reading-dhivehi a{display:inline-block;font:inherit;font-size:.8em}
 #reading-root.reading-fullscreen .reading-full-toolbar{flex-wrap:wrap}
 #reading-root.reading-fullscreen .reading-full-toolbar button{flex-shrink:0}
+
+/* Free bilingual reader: external Google Translate and locally saved text. */
+.reading-free-form{display:grid;gap:8px;width:100%;min-width:0}
+.reading-free-form textarea{width:100%;min-width:0;resize:vertical;box-sizing:border-box;font-family:'Noto Sans Thaana','MV Boli',Tahoma,sans-serif;font-size:1rem;line-height:1.9}
+.reading-text .reading-dhivehi{direction:rtl;text-align:right;font-family:'Noto Sans Thaana','MV Boli',Tahoma,sans-serif;font-size:1.08em;line-height:2;margin:-.35em 0 1.3em;padding:10px 12px;background:color-mix(in srgb,var(--paper) 90%,var(--ink));border-inline-start:3px solid var(--line);border-radius:7px;overflow-wrap:anywhere}
+.reading-text .reading-dhivehi p{margin:0 0 .5em}
+.reading-translation-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:8px;font-size:.78rem;font-family:system-ui,sans-serif;direction:ltr}
+.reading-google-link{color:var(--accent,var(--ink));text-decoration:underline;font-size:.85rem;line-height:1.5;display:inline-block;padding:6px 0}
+.reading-translation-actions button{font-size:.78rem;min-height:32px;padding:5px 9px}
+.reading-translation-status:empty{display:none}
+.reading-translation-note .reading-free-form p{margin:0}

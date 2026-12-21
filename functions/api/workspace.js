@@ -1,7 +1,6 @@
 import { validate } from '../../public/ledger.js';
 import { pushSettings } from '../../push.js';
 import { workspacePasskeys } from './passkeys.js';
-import { translateEpubPage } from './reader-translate.js';
 
 const json = (body, status = 200, headers = {}) => Response.json(body, {
   status, headers: { 'Cache-Control': 'no-store', ...headers }
@@ -131,10 +130,6 @@ export async function onRequest({ request, env }) {
     }
   }
   if(passkeyAction)return runPasskeys();
-  if(action==='reader-translate'){
-    if(request.method!=='POST')return json({error:'Unsupported method.'},405);
-    return translateEpubPage(await readJSON(request,65536),env);
-  }
   if(action?.startsWith('push-')){
     try{return await pushSettings(request,DB);}
     catch{console.error('Notification request failed:',action);return json({error:'The notification service could not complete the request. Try again shortly.'},502);}

@@ -1,4 +1,4 @@
-import { mountReading, mergeReadingProgress } from './reader.js?v=20261221-dhivehi';
+import { mountReading, mergeReadingProgress } from './reader.js?v=20261221-free-dhivehi';
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
@@ -839,7 +839,7 @@ function renderEnglish(){
   </div>`;
   if(englishSection==='by-heart'){renderByHeart();return;}
   if(englishSection==='grammar'){renderGrammar();return;}
-  if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace,async paragraphs=>(await api('POST',{paragraphs},'reader-translate')).translations);return;}
+  if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace);return;}
   if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay);return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const {finished,last,ready,streak}=englishPlan();

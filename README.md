@@ -58,8 +58,6 @@ The sign-in screen has **Forgot password?** once Gmail sign-in is set up. It ema
 
 The reset table is created automatically on first use.
 
-## EPUB Dhivehi translation
+## EPUB Dhivehi translation (free, no API key)
 
-In **English Practice → Reading**, open an EPUB and select **Dhivehi**. Each English paragraph is followed by its Google Translate Dhivehi translation. The mode works in normal and full-screen reading; select **English only** to turn it off. Only pages you view while enabled are sent for translation, and recent translated pages are cached on your device.
-
-Automatic translations use the official Google Cloud Translation Basic API. Enable the Cloud Translation API in your own Google Cloud project, configure billing and quotas, create an API key restricted to the Cloud Translation API, then add it as a **runtime secret** named `GOOGLE_TRANSLATE_API_KEY` in Cloudflare Worker Settings → Variables and Secrets. Never commit the key. In local development use the same environment variable. The authenticated endpoint limits usage to 50,000 requested source characters per Maldives calendar day, including failed upstream attempts. Google Cloud charges may apply independently of this limit. When automatic translation is unavailable, the reader offers per-paragraph links to Google Translate.
+In **English Practice → Reading**, open an EPUB and select **Dhivehi**. Select **Translate this page in Google** to open the free Google Translate website with numbered English paragraphs. Copy the resulting Dhivehi text, return to Steady Days, paste it into the page box, and select **Save translated page**. Alternatively use the Google Translate and Paste translation controls under individual paragraphs. The reader displays the saved right-to-left translation immediately beneath each original English paragraph. Translations are stored locally, including in full-screen mode. No Google Cloud key, server-side translation API, or billing setup is needed. The translation website cannot automatically send the result back into Steady Days, so copying and pasting is required.
