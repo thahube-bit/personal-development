@@ -2,7 +2,7 @@ import { mountReading, mergeReadingProgress } from './reader.js?v=20261221-nativ
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=e4b86ff15e26';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261222-habit-grace';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -600,7 +600,7 @@ function renderHabitProgress(habits){
           </li>`;
         }).join('')}
       </ol>
-      <p class="habit-footnote muted">Last ${count} days. Today counts after you check in. On time means checking in by the scheduled minute. Earlier check-ins without a recorded time count toward consistency.</p>
+      <p class="habit-footnote muted">Last ${count} days. Today counts after you check in. On time means checking in by one hour after the scheduled time. Earlier check-ins without a recorded time count toward consistency.</p>
     </section>
     ${records.length?`<section><h2>By habit</h2><div class="habit-grid">${records.map(({h,period,prior})=>consistencyCard(h,period,prior)).join('')}</div></section>`:''}
   </div>`;

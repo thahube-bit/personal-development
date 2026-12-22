@@ -247,7 +247,8 @@ export function scheduled(h,day) {
 }
 export function checkinStatus(entry) {
   if(!entry?.due)return 'completed';
-  return entry.at<=entry.due?'on-time':'late';
+  const minutes=time=>Number(time.slice(0,2))*60+Number(time.slice(3,5));
+  return minutes(entry.at)<=minutes(entry.due)+60?'on-time':'late';
 }
 export function habitPeriod(h,today,count,offset=0) {
   const logs=new Set(h.logs);
