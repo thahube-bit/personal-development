@@ -467,3 +467,602 @@ export async function mountReading(root,syncProgress){
   }
   try{books=await dbRead();await sync();render();}catch(e){status.className='warning';status.textContent=e.message;}
 }
+
+
+/* Career dictionary: local plain-English study vocabulary, with shared online lookup. */
+const careerGlossary={
+  "ai": {
+    "definition": "Artificial intelligence: computer systems that perform tasks that usually require human intelligence.",
+    "example": "AI can help write a daily work report."
+  },
+  "system": {
+    "definition": "A group of connected parts that work together.",
+    "example": "The water supply system has pumps and pipes."
+  },
+  "perform": {
+    "definition": "To do or carry out a task.",
+    "example": "The technician performs a daily check."
+  },
+  "task": {
+    "definition": "A piece of work that needs to be done.",
+    "example": "My first task is to check the report."
+  },
+  "recognition": {
+    "definition": "Identifying something you have seen or heard.",
+    "example": "Face recognition identifies a person in a picture."
+  },
+  "prediction": {
+    "definition": "A statement about what may happen in the future.",
+    "example": "The model makes a prediction about tomorrow's demand."
+  },
+  "generation": {
+    "definition": "The process of producing or creating something.",
+    "example": "Text generation creates a new paragraph."
+  },
+  "learned": {
+    "definition": "Gained knowledge or skill from experience or study.",
+    "example": "She learned how to write better prompts."
+  },
+  "pattern": {
+    "definition": "Something that repeats or follows a recognizable arrangement.",
+    "example": "I noticed a pattern in the daily readings."
+  },
+  "programmed": {
+    "definition": "Given instructions through computer code.",
+    "example": "The timer was programmed to start at six."
+  },
+  "method": {
+    "definition": "A particular way of doing something.",
+    "example": "We use a simple method to record jobs."
+  },
+  "automated": {
+    "definition": "Done by a machine or software with little human effort.",
+    "example": "An automated reminder appears every morning."
+  },
+  "rule": {
+    "definition": "An instruction that tells you what to do in a situation.",
+    "example": "The rule says overdue jobs must be checked."
+  },
+  "assistant": {
+    "definition": "A person or tool that helps with a task.",
+    "example": "An AI assistant helps me draft an email."
+  },
+  "organize": {
+    "definition": "To put things in a useful or orderly arrangement.",
+    "example": "I organize my work notes by date."
+  },
+  "fictional": {
+    "definition": "Invented for a story or example; not real.",
+    "example": "The lesson uses a fictional resort."
+  },
+  "maintenance": {
+    "definition": "Work that keeps equipment or buildings in good condition.",
+    "example": "The pump needs regular maintenance."
+  },
+  "request": {
+    "definition": "An act of asking for something.",
+    "example": "I sent a request for a spare part."
+  },
+  "scenario": {
+    "definition": "A possible situation used as an example.",
+    "example": "We discussed a scenario in which a pump stops."
+  },
+  "prompt": {
+    "definition": "An instruction or question given to an AI model.",
+    "example": "My prompt asks AI to summarize a report."
+  },
+  "relevant": {
+    "definition": "Connected to the subject and useful for it.",
+    "example": "Include only relevant details in your email."
+  },
+  "context": {
+    "definition": "Background information that helps explain a situation.",
+    "example": "Give the AI some context about your task."
+  },
+  "checkable": {
+    "definition": "Able to be checked or verified.",
+    "example": "The report includes a checkable total."
+  },
+  "result": {
+    "definition": "What happens or is produced after an action.",
+    "example": "The result of the calculation is 24."
+  },
+  "available": {
+    "definition": "Ready or able to be used.",
+    "example": "A spare pump is available."
+  },
+  "review": {
+    "definition": "To look at something carefully to check or improve it.",
+    "example": "I review the report before sending it."
+  },
+  "response": {
+    "definition": "An answer or reaction to a request.",
+    "example": "The AI gave a clear response."
+  },
+  "otherwise": {
+    "definition": "If not; in a different situation.",
+    "example": "Call me if needed; otherwise, send an email."
+  },
+  "sketch": {
+    "definition": "To make a quick drawing or outline.",
+    "example": "I sketch the layout before building it."
+  },
+  "expected": {
+    "definition": "Thought likely to happen or be produced.",
+    "example": "The expected total is ten jobs."
+  },
+  "verify": {
+    "definition": "To check that something is correct or true.",
+    "example": "Please verify the total before submitting it."
+  },
+  "evidence": {
+    "definition": "Information that helps show whether something is true.",
+    "example": "The inspection record provides evidence."
+  },
+  "outcome": {
+    "definition": "The final result of an action or situation.",
+    "example": "The outcome was a clearer report."
+  },
+  "assumption": {
+    "definition": "Something accepted as true without enough proof.",
+    "example": "The delivery date is an assumption."
+  },
+  "constraint": {
+    "definition": "A limit or condition that must be followed.",
+    "example": "Our budget is a constraint."
+  },
+  "criteria": {
+    "definition": "The standards used to judge or decide something.",
+    "example": "We compare suppliers using three criteria."
+  },
+  "accurate": {
+    "definition": "Correct and free from significant mistakes.",
+    "example": "The meter reading must be accurate."
+  },
+  "accuracy": {
+    "definition": "How correct something is.",
+    "example": "We checked the accuracy of the report."
+  },
+  "clarity": {
+    "definition": "The quality of being easy to understand.",
+    "example": "Short sentences improve clarity."
+  },
+  "concise": {
+    "definition": "Giving the necessary information in few words.",
+    "example": "Please write a concise update."
+  },
+  "ambiguity": {
+    "definition": "A situation in which something has more than one possible meaning.",
+    "example": "The unclear instruction created ambiguity."
+  },
+  "ambiguous": {
+    "definition": "Having more than one possible meaning.",
+    "example": "The request was ambiguous, so I asked a question."
+  },
+  "uncertainty": {
+    "definition": "A lack of complete knowledge or confidence.",
+    "example": "There is uncertainty about the delivery date."
+  },
+  "reliable": {
+    "definition": "Able to be trusted to work or give correct results.",
+    "example": "We need a reliable source of information."
+  },
+  "validation": {
+    "definition": "Checking that information or a result meets requirements.",
+    "example": "Validation catches missing fields."
+  },
+  "inference": {
+    "definition": "Using an AI model to produce an answer, or drawing a conclusion from information.",
+    "example": "The trained model performs inference when I ask a question."
+  },
+  "training": {
+    "definition": "The process of teaching a person or fitting a model using examples.",
+    "example": "Training helps a model learn patterns."
+  },
+  "model": {
+    "definition": "A simplified representation; in AI, a system that uses learned patterns to produce results.",
+    "example": "The AI model generates text."
+  },
+  "parameter": {
+    "definition": "A value that affects how a system works; in AI, a learned numerical value.",
+    "example": "Training adjusts the model parameters."
+  },
+  "token": {
+    "definition": "A small unit of text processed by a language model.",
+    "example": "A word may contain several tokens."
+  },
+  "embedding": {
+    "definition": "A numerical representation of information that can help compare meaning.",
+    "example": "An embedding helps find similar sentences."
+  },
+  "attention": {
+    "definition": "In AI, a mechanism that helps a model use relationships between parts of its input.",
+    "example": "Attention helps the model connect words in a sentence."
+  },
+  "generative": {
+    "definition": "Able to create new content.",
+    "example": "Generative AI can produce a draft email."
+  },
+  "hallucination": {
+    "definition": "An AI-generated claim that sounds convincing but is unsupported or false.",
+    "example": "The AI invented a date, which was a hallucination."
+  },
+  "grounding": {
+    "definition": "Connecting an AI answer to reliable information or supplied sources.",
+    "example": "Grounding helps the assistant answer from the manual."
+  },
+  "retrieval": {
+    "definition": "Finding and bringing back information.",
+    "example": "Document retrieval finds the relevant procedure."
+  },
+  "rag": {
+    "definition": "Retrieval-augmented generation: finding relevant source material before generating an AI answer.",
+    "example": "RAG helps an assistant answer from a company handbook."
+  },
+  "api": {
+    "definition": "Application programming interface: a way for software to request information or actions from another system.",
+    "example": "The app uses an API to request data."
+  },
+  "llm": {
+    "definition": "Large language model: an AI model trained to process and generate language.",
+    "example": "An LLM can help summarize a document."
+  },
+  "json": {
+    "definition": "A text format for organizing data in objects and lists.",
+    "example": "The app stores a job's name and status in JSON."
+  },
+  "algorithm": {
+    "definition": "A set of steps for solving a problem or completing a task.",
+    "example": "An algorithm sorts jobs by date."
+  },
+  "software": {
+    "definition": "Programs and instructions that make a computer work.",
+    "example": "We use software to track maintenance."
+  },
+  "hardware": {
+    "definition": "The physical parts of a computer or machine.",
+    "example": "A keyboard is computer hardware."
+  },
+  "runtime": {
+    "definition": "The environment in which a program runs.",
+    "example": "The JavaScript runtime executes the code."
+  },
+  "function": {
+    "definition": "A reusable part of a program that performs a task.",
+    "example": "A function adds two numbers."
+  },
+  "variable": {
+    "definition": "A named place or binding for a value in a program.",
+    "example": "A variable stores the job count."
+  },
+  "constant": {
+    "definition": "A value or binding intended not to change.",
+    "example": "The program uses a constant for the number of days."
+  },
+  "array": {
+    "definition": "An ordered collection of values.",
+    "example": "An array stores a list of jobs."
+  },
+  "object": {
+    "definition": "A collection of related values or properties in programming.",
+    "example": "A job object contains its title and status."
+  },
+  "database": {
+    "definition": "An organized collection of stored information.",
+    "example": "The database stores maintenance records."
+  },
+  "deployment": {
+    "definition": "Making software available for use.",
+    "example": "The new app deployment is ready."
+  },
+  "debug": {
+    "definition": "To find and fix problems in software.",
+    "example": "I debug the function to find the error."
+  },
+  "iteration": {
+    "definition": "One repetition of a process, often with an improvement.",
+    "example": "Each iteration makes the prompt clearer."
+  },
+  "workflow": {
+    "definition": "A sequence of steps used to complete work.",
+    "example": "Our workflow starts with a job request."
+  },
+  "automation": {
+    "definition": "Using technology to carry out tasks automatically.",
+    "example": "Automation sends a daily reminder."
+  },
+  "agent": {
+    "definition": "A software system that can work toward a goal using actions and tools.",
+    "example": "An AI agent searches documents before drafting an answer."
+  },
+  "evaluation": {
+    "definition": "Checking how well something works against standards.",
+    "example": "Evaluation helps us compare two prompts."
+  },
+  "rubric": {
+    "definition": "A set of rules or criteria used to score work.",
+    "example": "The teacher uses a rubric to mark answers."
+  },
+  "baseline": {
+    "definition": "An initial measurement or simple reference for comparison.",
+    "example": "We record the baseline before making changes."
+  },
+  "bias": {
+    "definition": "An unfair or systematic preference or tendency.",
+    "example": "We check the model for bias."
+  },
+  "privacy": {
+    "definition": "Keeping personal information protected from unwanted access.",
+    "example": "We protect privacy by removing guest names."
+  },
+  "confidential": {
+    "definition": "Private and intended only for authorized people.",
+    "example": "Do not upload confidential records."
+  },
+  "anonymized": {
+    "definition": "Changed so that information does not identify a person.",
+    "example": "The exercise uses anonymized work notes."
+  },
+  "compliance": {
+    "definition": "Following rules or requirements.",
+    "example": "The team checks compliance with approved procedures."
+  },
+  "supervision": {
+    "definition": "Watching or guiding someone's work to ensure it is done correctly.",
+    "example": "New staff work under supervision."
+  },
+  "asset": {
+    "definition": "Something valuable that a person or organization owns or uses.",
+    "example": "The generator is a resort asset."
+  },
+  "preventive": {
+    "definition": "Intended to stop a problem before it happens.",
+    "example": "Preventive maintenance helps avoid breakdowns."
+  },
+  "downtime": {
+    "definition": "Time when equipment or a service is not working.",
+    "example": "The pump repair caused two hours of downtime."
+  },
+  "inspection": {
+    "definition": "A careful examination to check condition or quality.",
+    "example": "The team completed the inspection."
+  },
+  "utility": {
+    "definition": "An essential supply or service, such as water or electricity.",
+    "example": "Electricity is an important utility."
+  },
+  "reliability": {
+    "definition": "The ability to work consistently without failure.",
+    "example": "Regular checks improve equipment reliability."
+  },
+  "resilience": {
+    "definition": "The ability to recover from difficulties or disruptions.",
+    "example": "Backup plans improve the team's resilience."
+  },
+  "escalate": {
+    "definition": "To refer a problem to someone with more authority or expertise.",
+    "example": "Escalate the unresolved issue to the manager."
+  },
+  "procurement": {
+    "definition": "The process of obtaining goods or services.",
+    "example": "Procurement arranges spare parts."
+  },
+  "inventory": {
+    "definition": "A list or stock of items available.",
+    "example": "The storekeeper updates the inventory."
+  },
+  "expenditure": {
+    "definition": "Money spent on something.",
+    "example": "We record monthly expenditure."
+  },
+  "budget": {
+    "definition": "A plan for how much money can be spent.",
+    "example": "The project has a fixed budget."
+  },
+  "efficiency": {
+    "definition": "Achieving a result with less wasted time, energy or resources.",
+    "example": "A better schedule improves efficiency."
+  },
+  "competent": {
+    "definition": "Having the required knowledge and skills to do something.",
+    "example": "A competent technician checks the equipment."
+  },
+  "priority": {
+    "definition": "Something that is more important than other things.",
+    "example": "Guest safety is our first priority."
+  },
+  "mitigation": {
+    "definition": "An action that reduces a risk or its impact.",
+    "example": "A backup plan is a mitigation measure."
+  },
+  "portfolio": {
+    "definition": "A collection of work that shows your skills and experience.",
+    "example": "I added my sample app to my portfolio."
+  },
+  "capstone": {
+    "definition": "A final project that demonstrates what you have learned.",
+    "example": "The capstone project combines the year's lessons."
+  },
+  "recall": {
+    "definition": "To remember information that you learned earlier.",
+    "example": "I recall the meaning without reading the lesson."
+  },
+  "apply": {
+    "definition": "To use knowledge or a method in a real or example situation.",
+    "example": "I apply what I learned to my work."
+  },
+  "implementation": {
+    "definition": "Putting a plan or design into practice.",
+    "example": "Implementation begins after the plan is approved."
+  },
+  "stakeholder": {
+    "definition": "A person or group affected by a project or interested in it.",
+    "example": "The manager is a project stakeholder."
+  },
+  "latency": {
+    "definition": "The time between a request and its response.",
+    "example": "Short latency makes an app feel faster."
+  },
+  "quota": {
+    "definition": "A fixed amount or limit that may be used.",
+    "example": "The service has a daily request quota."
+  },
+  "fallback": {
+    "definition": "An alternative used when the main option fails.",
+    "example": "The blank template is our fallback."
+  },
+  "idempotency": {
+    "definition": "The property of an operation producing the same effect when repeated.",
+    "example": "Idempotency prevents the same form from being saved twice."
+  },
+  "throughput": {
+    "definition": "How much work a system processes in a given time.",
+    "example": "The system's throughput is ten requests per second."
+  },
+  "regression": {
+    "definition": "A return of a problem or a decline in performance; also a method for predicting numeric values.",
+    "example": "The test caught a regression after the update."
+  },
+  "overfitting": {
+    "definition": "Learning details of training examples too closely, so a model performs poorly on new examples.",
+    "example": "Overfitting can make a model fail on new data."
+  },
+  "classification": {
+    "definition": "Putting things into categories.",
+    "example": "Classification sorts jobs into urgent or routine."
+  },
+  "extraction": {
+    "definition": "Taking specific information from a larger source.",
+    "example": "Extraction finds dates in a report."
+  },
+  "metadata": {
+    "definition": "Information describing other data, such as its date or title.",
+    "example": "Metadata records the document version."
+  },
+  "provenance": {
+    "definition": "Information about where something originally came from.",
+    "example": "The report records the provenance of each figure."
+  },
+  "abstain": {
+    "definition": "To choose not to answer or take an action.",
+    "example": "The model should abstain when evidence is missing."
+  },
+  "intermediate": {
+    "definition": "Between beginner and advanced levels.",
+    "example": "I reached the intermediate level."
+  },
+  "advanced": {
+    "definition": "At a higher or more developed level of knowledge or skill.",
+    "example": "The advanced lesson covers AI evaluation."
+  }
+};
+export function localCareerEntry(word){
+ const normalized=normalizeWord(word);
+ for(const candidate of wordCandidates(normalized)){
+   if(Object.hasOwn(careerGlossary,candidate))return {word,base:candidate,meanings:[careerGlossary[candidate]]};
+ }
+ return null;
+}
+export async function lookupCareerWord(word){
+ const entry=localCareerEntry(word);
+ if(entry)return entry;
+ return lookup(word);
+}
+export function mountCareerDictionary(root){
+ if(!root)return;
+ const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
+ const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
+ // Preserve paragraph layout and whitespace exactly.
+ const targetSelector='.career-reading-prose p, .career-reflect p, .career-recall p, #career-lesson-title, .career-chapter';
+ for(const p of root.querySelectorAll(targetSelector)){
+   const original=p.textContent;
+   const fragment=document.createDocumentFragment();let cursor=0;
+   for(const m of original.matchAll(wordPattern)){
+     fragment.append(document.createTextNode(original.slice(cursor,m.index)));
+     const span=el('span',m[0],'reading-word career-word');
+     span.dataset.word=m[0];span.setAttribute('role','button');span.tabIndex=0;
+     fragment.append(span);cursor=m.index+m[0].length;
+   }
+   fragment.append(document.createTextNode(original.slice(cursor)));p.replaceChildren(fragment);
+ }
+ const bar=el('div','','career-dictionary-bar'),hint=el('span','Tap any word for its meaning and example.','career-dictionary-hint'),searchButton=btn('Dictionary');
+ bar.append(hint,searchButton);root.querySelector('.career-reading-time')?.after(bar);
+ let gesture=null,suppressClickUntil=0;
+ root.addEventListener('pointerdown',e=>{
+   gesture={id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),moved:false};suppressClickUntil=0;
+ },{passive:true});
+ root.addEventListener('pointermove',e=>{
+   if(gesture?.id===e.pointerId&&Math.hypot(e.clientX-gesture.x,e.clientY-gesture.y)>10)gesture.moved=true;
+ },{passive:true});
+ root.addEventListener('pointerup',e=>{
+   if(gesture?.id!==e.pointerId)return;
+   if(gesture.moved||performance.now()-gesture.started>=400)suppressClickUntil=performance.now()+900;
+   gesture=null;
+ },{passive:true});
+ root.addEventListener('pointercancel',()=>{gesture=null;suppressClickUntil=performance.now()+900;},{passive:true});
+ function selectionActive(){const s=window.getSelection();return s&&!s.isCollapsed&&s.toString().trim();}
+ function openWord(span){
+   const word=span.dataset.word,p=span.closest(targetSelector),text=p?.textContent||'';
+   const sentences=text.match(/[^.!?]+[.!?]*/g)||[text];
+   const normalized=normalizeWord(word);
+   const context=sentences.find(s=>Array.from(s.matchAll(wordPattern),m=>normalizeWord(m[0])).includes(normalized))?.trim()||text;
+   dictionary(word,context);
+ }
+ root.addEventListener('click',e=>{
+   const span=e.target.closest('.career-word');
+   if(span&&performance.now()>=suppressClickUntil&&!selectionActive())openWord(span);
+ });
+ root.addEventListener('keydown',e=>{
+   const span=e.target.closest('.career-word');
+   if(span&&(e.key==='Enter'||e.key===' ')&&!selectionActive()){e.preventDefault();openWord(span);}
+ });
+ searchButton.onclick=()=>dictionary('');
+ function dictionary(word,context=''){
+   root.querySelector('.career-dictionary')?.remove();
+   const dialog=el('dialog','','reading-dictionary career-dictionary');
+   const header=el('div','','section-head'),title=el('h2',word||'Dictionary'),close=btn('Close');
+   header.append(title,close);dialog.append(header);dialog.setAttribute('aria-label','Career dictionary');
+   const form=el('form','','reading-dict-search'),input=el('input'),search=el('button','Search','primary');
+   input.type='search';input.value=word;input.placeholder='Enter an English word';input.required=true;input.maxLength=50;input.setAttribute('aria-label','Dictionary word');
+   search.type='submit';form.append(input,search);
+   const result=el('div','','reading-dict-result');result.setAttribute('aria-live','polite');
+   dialog.append(form,result,el('p','Study vocabulary works offline. Other words use the online dictionary; only the word is sent.','career-dict-note'));
+   root.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();
+   dialog.addEventListener('close',()=>dialog.remove());
+   let generation=0;
+   async function show(term,lessonExample=''){
+     const request=++generation;
+     title.textContent=term;
+     result.replaceChildren(el('p','Looking up '+term+'…','muted'));
+     try{
+       const entry=await lookupCareerWord(term);
+       if(request!==generation||!dialog.open||!dialog.isConnected)return;
+       title.textContent=term;
+       const pronounce=btn('Hear word');pronounce.hidden=!('speechSynthesis' in window);
+       pronounce.onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(entry.word);u.lang='en-GB';speechSynthesis.speak(u);};
+       result.replaceChildren();
+       if(entry.phonetic)result.append(el('p',entry.phonetic,'muted'));
+       if(entry.base&&entry.base!==normalizeWord(term))result.append(el('p','Base word: '+entry.base,'muted'));
+       result.append(pronounce);
+       // Prefer a short existing dictionary example. If it is missing, show the actual lesson sentence, not an invented definition.
+       const meanings=entry.meanings.slice(0,3);
+       for(const m of meanings){
+         const section=el('section','','reading-definition');
+         section.append(el('strong',m.part||'Meaning'),el('p',m.definition));
+         if(m.example)section.append(el('p','Example: '+m.example,'career-dict-example'));
+         result.append(section);
+       }
+       if(!meanings.some(m=>m.example)){
+         if(lessonExample)result.append(el('p','From your lesson: '+lessonExample,'career-dict-example'));
+         else result.append(el('p','No example sentence available for this word.','career-dict-note'));
+       }
+     }catch(error){
+       if(request!==generation||!dialog.open||!dialog.isConnected)return;
+       result.replaceChildren(el('p',error.message||'Dictionary is unavailable. Try again.','warning'));
+       if(lessonExample)result.append(el('p','From your lesson: '+lessonExample,'career-dict-example'));
+     }
+   }
+   form.onsubmit=e=>{e.preventDefault();const term=input.value.trim();if(term)void show(term,normalizeWord(term)===normalizeWord(word)?context:'');};
+   if(word)void show(word,context);
+ }
+}

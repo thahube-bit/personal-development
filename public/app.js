@@ -1,4 +1,4 @@
-import { mountReading, mergeReadingProgress } from './reader.js?v=20261223-book-style';
+import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261223-career-dictionary';
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
@@ -1414,6 +1414,7 @@ function renderCareer(trackId){
     </article>
     ${track.resources.length?`<details class="career-year-resources"><summary>Further reading</summary><ul>${track.resources.map(([title,url])=>`<li><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(title)} ↗</a></li>`).join('')}${trackId==='chief'?'<li><a href="https://www.energy.gov/sites/default/files/2020/04/f74/omguide_complete_w-eo-disclaimer.pdf" target="_blank" rel="noopener noreferrer">Operations &amp; maintenance best practices ↗</a></li>':''}</ul></details>`:''}
   </div>`);
+  mountCareerDictionary(main.querySelector('.career-year-page'));
   const move=next=>{
     careerSelection[trackId]={day:today,index:next};
     render();

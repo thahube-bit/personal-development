@@ -2292,3 +2292,18 @@ body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fu
 .self-history p{margin-top:12px}
 
 .icon-ai::before{inset:3px;border:1.7px solid;border-radius:5px}.icon-ai::after{inset:7px;border:1.7px solid;border-radius:50%}
+
+/* Inline career dictionary keeps reading text naturally selectable. */
+.career-word{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.career-word:active,.career-word:focus-visible{background:#eadcc7;outline-color:var(--course-accent)}
+.career-dictionary-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px;border-bottom:1px solid var(--course-rule)}
+.career-dictionary-hint{font-size:.75rem;line-height:1.45;color:var(--course-muted)}
+.career-dictionary-bar button{flex-shrink:0;min-height:38px;padding:6px 10px}
+.career-dictionary{background:var(--course-paper);color:var(--course-ink);border-color:var(--course-rule);font-family:system-ui,sans-serif;max-height:82dvh}
+.career-year-page .career-dictionary h2{font-family:system-ui,sans-serif;font-size:1.45rem;font-weight:700;text-align:left;margin:0;overflow-wrap:anywhere}
+.career-dictionary .section-head{flex-wrap:nowrap;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.career-dictionary .reading-definition p{font-size:1rem;line-height:1.55}
+.career-dictionary .reading-definition strong{font-size:.8rem;color:var(--course-accent)}
+.career-dict-example{background:#f1e7d5;border-radius:8px;padding:9px 11px;line-height:1.5;color:var(--course-ink);font-size:.94rem}
+.career-dict-note{font-size:.75rem;color:var(--course-muted);margin-top:12px;line-height:1.5}
+.career-dictionary .reading-dict-result>button{justify-self:start}
