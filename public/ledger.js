@@ -206,9 +206,17 @@ function validCareerProgress(progress){
   });
 }
 
+function validCareerDailyProgress(progress){
+  if(progress===undefined)return true;
+  if(!progress||typeof progress!=='object'||Array.isArray(progress))return false;
+  return Object.entries(progress).every(([track,dates])=>
+    ['software','chief'].includes(track)&&Array.isArray(dates)&&dates.length<=365&&
+    dates.every((day,index)=>date(day)&&(index===0||dates[index-1]<day)));
+}
+
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {

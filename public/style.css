@@ -2201,3 +2201,47 @@ body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fu
 #reading-root.reading-fullscreen .reading-full-body .reading-text{padding:20px clamp(18px,5.3vw,44px);max-width:720px}
 #reading-root.reading-fullscreen .reading-full-body .reading-pdf-host{padding:0}
 @media(max-width:360px){#reading-root .reading-open .secondary,#reading-root .reading-open .primary{padding-inline:7px;font-size:.75rem}#reading-root .reading-book-toolbar{padding-inline:8px}#reading-root .reading-compact-nav{padding-inline:7px;gap:4px}#reading-root .reading-compact-nav>button{min-width:32px}#reading-root .reading-compact-nav input{width:42px}}
+
+/* Daily career reading courses */
+.career-year-layout{max-width:800px;width:100%;display:grid;gap:12px;--course-paper:#fcf8ef;--course-ink:#342b22;--course-muted:#74634e;--course-rule:#e5dac6;--course-accent:#805244;color:var(--course-ink)}
+.career-year-cover,.career-year-page,.career-year-resources{background:var(--course-paper);border:1px solid var(--course-rule);border-radius:14px;box-shadow:0 4px 16px #35261d10;min-width:0}
+.career-year-cover{padding:14px 16px;display:grid;gap:10px}
+.career-year-kicker,.career-running-head,.career-year-progress{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.8rem;color:var(--course-muted)}
+.career-year-cover h2{font-family:Georgia,'Noto Serif',serif;font-size:clamp(1.35rem,5vw,1.95rem);line-height:1.17;font-weight:500;letter-spacing:-.025em}
+.career-year-progress strong{color:var(--course-ink);font-variant-numeric:tabular-nums}
+.career-year-cover progress{height:6px;accent-color:var(--course-accent)}
+.career-levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.career-levels>div{display:grid;gap:3px;padding:7px 4px;text-align:center;background:#f3ebdc;border:1px solid var(--course-rule);border-radius:6px;font-size:.72rem;color:var(--course-muted)}
+.career-levels>div.active{background:#e9dcc5;color:var(--course-ink);border-color:#c7aa86}
+.career-levels strong{font-size:.76rem;overflow-wrap:anywhere}
+.career-contents,.career-year-resources{font-size:.8rem;color:var(--course-muted)}
+.career-contents summary,.career-year-resources summary{cursor:pointer;font-weight:650;padding:5px 0;color:var(--course-accent)}
+.career-contents label{margin-top:9px;color:var(--course-ink);font-size:.8rem}
+.career-contents select{background:var(--course-paper);color:var(--course-ink);min-width:0}
+.career-syllabus{margin:10px 0 0;padding-left:20px;max-height:280px;overflow:auto}
+.career-syllabus li{padding:7px 0;border-bottom:1px solid var(--course-rule)}
+.career-syllabus li span,.career-syllabus li strong{display:block}
+.career-syllabus li span{font-size:.71rem}
+.career-syllabus li strong{color:var(--course-ink);font-weight:600}
+.career-year-page{padding:0 0 14px;overflow:hidden}
+.career-running-head{padding:12px 16px;border-bottom:1px solid var(--course-rule);font-variant-numeric:tabular-nums}
+.career-chapter{margin:20px 18px 7px;text-align:center;color:var(--course-muted);font-size:.8rem}
+.career-year-page h2{font-family:Georgia,'Noto Serif',serif;font-size:clamp(1.55rem,5.9vw,2.45rem);font-weight:500;text-align:center;line-height:1.22;color:var(--course-ink);margin:0 16px;overflow-wrap:anywhere;scroll-margin-top:18px}
+.career-reading-time{font-size:.72rem;text-align:center;color:var(--course-muted);padding:10px 12px 14px;border-bottom:1px solid var(--course-rule)}
+.career-reading-prose,.career-reflect,.career-recall{padding:16px clamp(18px,5vw,38px) 0;font-family:Georgia,'Noto Serif','Times New Roman',serif;font-size:1.14rem;line-height:1.75;color:var(--course-ink);overflow-wrap:break-word;-webkit-user-select:text;user-select:text}
+.career-reading-prose p{margin:0 0 .9em}
+.career-reading-prose p+p{text-indent:1em}
+.career-reflect,.career-recall{margin:8px clamp(12px,3vw,24px) 0;padding:13px 14px;border-top:1px solid var(--course-rule)}
+.career-reflect h3,.career-recall h3{font-family:Georgia,serif;font-size:1.05rem;color:var(--course-accent);margin-bottom:6px}
+.career-recall details{font:inherit;font-size:.95rem;color:var(--course-muted);margin-top:10px}
+.career-recall details p{white-space:pre-line;margin-top:6px}
+.career-recall summary{font-family:system-ui,sans-serif;font-size:.79rem;color:var(--course-accent);cursor:pointer}
+.career-safety-note{font-size:.75rem;color:var(--course-muted);margin:12px 18px 0;line-height:1.5}
+.career-book-bottom{padding:12px 15px 0;margin-top:12px;border-top:1px solid var(--course-rule)}
+.career-day-status{font-size:.8rem;color:var(--course-muted);text-align:center;line-height:1.45;margin-bottom:12px}
+.career-book-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:7px}
+.career-year-layout button{min-height:44px;border-radius:7px;white-space:normal;font-size:.82rem;line-height:1.25}
+.career-year-layout button.primary{background:var(--course-accent);color:white;border-color:var(--course-accent)}
+.career-year-layout button.secondary{background:transparent;color:var(--course-accent);border-color:var(--course-rule)}
+.career-year-resources{padding:10px 16px}
+.career-year-resources ul{padding-left:18px;line-height:1.7}
