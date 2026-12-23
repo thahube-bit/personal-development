@@ -1,4 +1,4 @@
-import { mountReading, mergeReadingProgress } from './reader.js?v=20261221-native-selection';
+import { mountReading, mergeReadingProgress } from './reader.js?v=20261223-book-style';
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers, careerStudy, careerDrills } from './careers.js?v=d82781b7df74';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';

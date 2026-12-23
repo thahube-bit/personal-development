@@ -2155,3 +2155,49 @@ body.reading-fullscreen-active{overflow:hidden}
 #reading-root .reading-full-toolbar,#reading-root .reading-full-footer{-webkit-user-select:none;user-select:none}
 body.reading-fullscreen-active{-webkit-user-select:none;user-select:none}
 body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fullscreen-active #reading-root .reading-dictionary input{-webkit-user-select:text;user-select:text}
+
+/* Reading room — compact controls outside a warm, typeset book page. */
+#reading-root{width:100%;min-width:0}
+#reading-root .reading-panel.reading-open{--book-paper:#fcf8ef;--book-ink:#342b22;--book-muted:#756753;--book-rule:#e5dbc8;--book-action:#805244;--book-accent:#a07853;display:grid;gap:0;width:100%;max-width:850px;padding:0;overflow:hidden;background:var(--book-paper);color:var(--book-ink);border:1px solid var(--book-rule);border-radius:15px;box-shadow:0 5px 18px #351f1510}
+#reading-root .reading-open .muted{color:var(--book-muted)}
+#reading-root .reading-open .reading-book-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:10px 12px;border-bottom:1px solid var(--book-rule)}
+#reading-root .reading-book-tools{display:flex;align-items:center;gap:5px}
+#reading-root .reading-open .secondary,#reading-root .reading-open .primary{font-size:.8rem;line-height:1.2;min-height:38px;padding:7px 10px;border-radius:7px;white-space:nowrap;box-shadow:none}
+#reading-root .reading-open .secondary{background:transparent;color:var(--book-action);border-color:var(--book-rule)}
+#reading-root .reading-open .primary{background:var(--book-action);color:#fff;border-color:var(--book-action)}
+#reading-root .reading-book-toolbar>.secondary{border-color:transparent;padding-inline:4px}
+#reading-root .reading-book-identity{padding:15px 16px 10px;text-align:center}
+#reading-root .reading-book-title{font-family:Georgia,'Noto Serif','Times New Roman',serif;font-size:clamp(1.35rem,4.8vw,2rem);line-height:1.2;letter-spacing:-.025em;font-weight:500;overflow-wrap:anywhere;color:var(--book-ink)}
+#reading-root .reading-book-author{font-family:Georgia,'Noto Serif',serif;font-size:.9rem;font-style:italic;margin-top:5px;color:var(--book-muted)}
+#reading-root .reading-book-progress{margin-top:13px;display:grid;gap:3px;text-align:left}
+#reading-root .reading-open progress{height:4px;appearance:none;-webkit-appearance:none;border:0;border-radius:10px;overflow:hidden;background:var(--book-rule);accent-color:var(--book-accent)}
+#reading-root .reading-open progress::-webkit-progress-bar{background:var(--book-rule)}
+#reading-root .reading-open progress::-webkit-progress-value{background:var(--book-accent);border-radius:10px}
+#reading-root .reading-open progress::-moz-progress-bar{background:var(--book-accent)}
+#reading-root .reading-progress-line{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--book-muted);font-size:.77rem;font-variant-numeric:tabular-nums}
+#reading-root .reading-progress-line button{min-height:30px;padding:3px 7px;border-color:transparent}
+#reading-root .reading-sync-caption{font-size:.72rem;line-height:1.2;overflow-wrap:anywhere}
+#reading-root .reading-compact-nav{display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 12px;border-top:1px solid var(--book-rule);border-bottom:1px solid var(--book-rule);background:#f1e9da}
+#reading-root .reading-compact-nav .reading-page-form{flex:1;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:5px;font-size:.78rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+#reading-root .reading-compact-nav input{width:48px;min-height:36px;padding:4px;border:1px solid var(--book-rule);background:var(--book-paper);color:var(--book-ink);font-size:.9rem;text-align:center;border-radius:5px}
+#reading-root .reading-compact-nav>button{min-width:36px;background:var(--book-paper)}
+#reading-root .reading-compact-nav>button:first-child,#reading-root .reading-compact-nav>button:nth-child(3){font-size:1.25rem;line-height:1}
+#reading-root .reading-open .reading-text{font-family:Georgia,'Noto Serif','Times New Roman',serif;color:var(--book-ink);font-size:1.17rem;line-height:1.72;letter-spacing:.005em;max-width:710px;width:100%;margin-inline:auto;padding:22px clamp(18px,5vw,42px) 20px;text-align:start;overflow-wrap:break-word;hyphens:none;background:var(--book-paper)}
+#reading-root .reading-open .reading-text p{margin:0 0 .82em}
+#reading-root .reading-open .reading-text p+p{text-indent:1em}
+#reading-root .reading-open .reading-text.reading-size-large{font-size:1.36rem}
+#reading-root .reading-open .reading-text.reading-size-xlarge{font-size:1.57rem}
+#reading-root .reading-open .reading-word:active,#reading-root .reading-open .reading-word:focus-visible{background:#eadcc7;outline-color:var(--book-accent)}
+#reading-root .reading-book-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--book-rule)}
+#reading-root .reading-page-note{grid-column:1/-1;text-align:center;font-family:Georgia,serif;font-size:.82rem;color:var(--book-muted);padding-bottom:3px}
+#reading-root .reading-open .reading-pdf-host{padding:8px}
+#reading-root .reading-open>.warning:not(:empty){padding:10px 15px}
+#reading-root.reading-fullscreen .reading-panel.reading-open{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:100%;max-width:none;height:100%;padding:0;border:0;border-radius:0;box-shadow:none;background:var(--book-paper)}
+#reading-root.reading-fullscreen .reading-full-toolbar,#reading-root.reading-fullscreen .reading-full-footer{background:var(--book-paper);border-color:var(--book-rule)}
+#reading-root .reading-running-title{flex:1;min-width:0;display:grid;gap:2px;text-align:center}
+#reading-root .reading-running-book{font-family:Georgia,'Noto Serif',serif;font-size:.79rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--book-muted)}
+#reading-root .reading-running-title .reading-full-count{font-size:.76rem;color:var(--book-ink)}
+#reading-root.reading-fullscreen .reading-full-body{background:var(--book-paper)}
+#reading-root.reading-fullscreen .reading-full-body .reading-text{padding:20px clamp(18px,5.3vw,44px);max-width:720px}
+#reading-root.reading-fullscreen .reading-full-body .reading-pdf-host{padding:0}
+@media(max-width:360px){#reading-root .reading-open .secondary,#reading-root .reading-open .primary{padding-inline:7px;font-size:.75rem}#reading-root .reading-book-toolbar{padding-inline:8px}#reading-root .reading-compact-nav{padding-inline:7px;gap:4px}#reading-root .reading-compact-nav>button{min-width:32px}#reading-root .reading-compact-nav input{width:42px}}

@@ -354,7 +354,8 @@ export async function mountReading(root,syncProgress){
     const toolbar=el('div','','reading-full-toolbar');
     const exit=btn('Exit'),counter=el('span',state.page+' / '+state.total,'reading-full-count'),dict=btn('Dictionary');
     exit.setAttribute('aria-label','Exit full screen');exit.onclick=exitFull;dict.onclick=()=>dictionary('');
-    toolbar.append(exit,counter,dict);
+    const running=el('div','','reading-running-title');running.append(el('span',book.title,'reading-running-book'),counter);
+    toolbar.append(exit,running,dict);
     const body=el('div','','reading-full-body'),footer=el('div','','reading-full-footer');
     const prev=btn('Previous'),next=btn(state.page===state.total?'Mark page read':'Read & next','primary');
     prev.disabled=state.page===1;next.disabled=state.page===state.total&&state.read[state.page-1]==='1';
@@ -381,11 +382,13 @@ export async function mountReading(root,syncProgress){
     const ticket=++pdfTicket;if(pdfRenderTask){try{pdfRenderTask.cancel();}catch{}pdfRenderTask=null;}
     if(!active||active.type!=='PDF'||!active.source)closePdf();
     panel.replaceChildren();status.textContent='';status.className='warning';
+    panel.classList.toggle('reading-open',!!active);
+    panel.classList.toggle('reading-epub',active?.type==='EPUB');
     if(fullScreen&&active){renderFull(ticket);return;}
     const head=el('div','','section-head');
-    head.append(el('h2',active?'Reading':'Reading Library'));
-    const dictionaryButton=btn('Dictionary');dictionaryButton.onclick=()=>dictionary('');head.append(dictionaryButton);panel.append(head);
     if(!active){
+      head.append(el('h2','My books'));
+      const dictionaryButton=btn('Dictionary');dictionaryButton.onclick=()=>dictionary('');head.append(dictionaryButton);panel.append(head);
       const picker=el('input');picker.type='file';picker.accept='.epub,.pdf,application/epub+zip,application/pdf';picker.id='reading-book-file';picker.className='visually-hidden';
       const upload=el('label','Import EPUB or PDF','reading-import primary');upload.htmlFor=picker.id;
       panel.append(upload,picker,el('p','Books stay on this device. Import the same book on another device to resume your synced progress.','muted'),syncControls(),status);
@@ -412,38 +415,55 @@ export async function mountReading(root,syncProgress){
       }
       panel.append(list);return;
     }
-    const book=active,state=readingState(book,records),back=btn('My books');
-    back.onclick=()=>{active=null;pdfZoom=false;render();};panel.append(back,el('h3',book.title),el('p',book.type+' · '+progressText(state),'muted'));
-    progressBar=el('progress');progressBar.max=state.total;progressBar.value=countRead(state);panel.append(progressBar,syncControls());
-    const nav=el('div','','reading-nav'),prev=btn('Previous'),next=btn(state.page===state.total?'Mark page read':'Read & next','primary');
+    const book=active,state=readingState(book,records);
+    const back=btn('‹ My books'),dict=btn('Dictionary'),full=fullButton();
+    back.onclick=()=>{active=null;pdfZoom=false;render();};dict.onclick=()=>dictionary('');
+    const toolbar=el('div','','reading-book-toolbar'),right=el('div','','reading-book-tools');
+    right.append(dict);if(book.type!=='PDF'||book.source)right.append(full);
+    toolbar.append(back,right);panel.append(toolbar);
+    const identity=el('header','','reading-book-identity');
+    identity.append(el('h2',book.title,'reading-book-title'));
+    if(book.author)identity.append(el('p',book.author,'reading-book-author'));
+    const progress=el('div','','reading-book-progress');
+    const progressLine=el('div','','reading-progress-line'),readCount=el('span',progressText(state),'reading-read-count'),syncButton=btn('Sync');
+    syncButton.setAttribute('aria-label','Sync reading progress');
+    syncButton.onclick=async()=>{syncButton.disabled=true;await sync();if(root.isConnected)render();};
+    progressBar=el('progress');progressBar.max=state.total;progressBar.value=countRead(state);progressBar.setAttribute('aria-label','Reading progress');
+    syncLabel=el('p',syncStatus||'Progress saved on this device.','reading-sync-caption muted');
+    progressLine.append(readCount,syncButton);
+    progress.append(progressBar,progressLine,syncLabel);identity.append(progress);panel.append(identity);
+    if(book.type==='PDF'&&!book.source){
+      panel.append(el('p','This PDF was imported with the old text-only reader. Reimport the same original PDF to show its pages correctly. Your synced reading progress will stay.','warning'));
+      const reimport=btn('Reimport original PDF','primary');
+      reimport.onclick=()=>{active=null;render();root.querySelector('#reading-book-file')?.click();};
+      panel.append(reimport,status);return;
+    }
+    const nav=el('div','','reading-compact-nav'),prev=btn('‹'),next=btn('›'),bottomPrev=btn('Previous'),bottomNext=btn(state.page===state.total?'Mark page read':'Read & next','primary');
+    prev.setAttribute('aria-label','Previous page');prev.title='Previous page';
+    next.setAttribute('aria-label',state.page===state.total?'Mark page read':'Read and next page');next.title=next.getAttribute('aria-label');
     const pageForm=el('form','','reading-page-form'),input=el('input'),go=el('button','Go','secondary');go.type='submit';input.type='number';input.min='1';input.max=String(state.total);input.value=String(state.page);input.required=true;input.setAttribute('aria-label','Go to page');pageForm.append(input,el('span','/ '+state.total),go);
-    prev.disabled=state.page===1;next.disabled=state.page===state.total&&state.read[state.page-1]==='1';
+    prev.disabled=bottomPrev.disabled=state.page===1;next.disabled=bottomNext.disabled=state.page===state.total&&state.read[state.page-1]==='1';
     function move(target,mark=false){records[book.id]=advanceReading(readingState(book,records),target,mark);saveLocal();render();void sync();panel.scrollIntoView({block:'start'});}
-    prev.onclick=()=>move(state.page-1);next.onclick=()=>move(state.page+1,true);
+    prev.onclick=bottomPrev.onclick=()=>move(state.page-1);next.onclick=bottomNext.onclick=()=>move(state.page+1,true);
     pageForm.onsubmit=e=>{e.preventDefault();move(Number(input.value));};
     nav.append(prev,pageForm,next);panel.append(nav);
     if(book.type==='PDF'){
-      if(!book.source){
-        panel.append(el('p','This PDF was imported with the old text-only reader. Reimport the same original PDF to show its pages correctly. Your synced reading progress will stay.','warning'));
-        const reimport=btn('Reimport original PDF','primary');
-        reimport.onclick=()=>{active=null;render();root.querySelector('#reading-book-file')?.click();};
-        panel.append(reimport,status);return;
-      }
-      const options=el('div','','reading-actions'),zoom=btn(pdfZoom?'Fit page':'Zoom page');
-      zoom.onclick=()=>{pdfZoom=!pdfZoom;zoom.textContent=pdfZoom?'Fit page':'Zoom page';panel.querySelector('.reading-pdf-scroller')?.classList.toggle('zoomed',pdfZoom);};
-      options.append(zoom,fullButton(),el('p','Original PDF layout · tap a word for its meaning.','muted'));panel.append(options);
+      const zoom=btn(pdfZoom?'Fit':'Zoom');zoom.setAttribute('aria-label',pdfZoom?'Fit page':'Zoom page');
+      zoom.onclick=()=>{pdfZoom=!pdfZoom;zoom.textContent=pdfZoom?'Fit':'Zoom';zoom.setAttribute('aria-label',pdfZoom?'Fit page':'Zoom page');panel.querySelector('.reading-pdf-scroller')?.classList.toggle('zoomed',pdfZoom);};
+      nav.append(zoom);
       const host=el('div','','reading-pdf-host');panel.append(host);void showPdf(book,state.page,host,ticket);
     }else{
-    const options=el('div','','reading-actions'),font=el('select');
-    font.setAttribute('aria-label','Reading text size');for(const [v,t] of [['normal','Normal text'],['large','Large text'],['xlarge','Extra large']])font.append(new Option(t,v));
-    font.value=readJson('steady-days:reading-text-size','normal');options.append(font,fullButton(),el('p','Tap a word for its meaning. Hold and highlight text to use your phone’s Translate menu.','muted'));panel.append(options);
-    const article=el('article','','reading-text reading-size-'+font.value);
-    font.onchange=()=>{article.className='reading-text reading-size-'+font.value;try{writeJson('steady-days:reading-text-size',font.value);}catch{}};
-    const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This PDF page contains no selectable text. It may be an image or blank page.','muted'));
-    panel.append(article);
+      const sizes=['normal','large','xlarge'];let size=readJson('steady-days:reading-text-size','normal');if(!sizes.includes(size))size='normal';
+      const article=el('article','','reading-text reading-size-'+size),font=btn('Aa');
+      const labelSize=()=>{const label='Text size: '+(size==='xlarge'?'extra large':size)+'. Tap to change';font.setAttribute('aria-label',label);font.title=label;};labelSize();
+      font.onclick=()=>{size=sizes[(sizes.indexOf(size)+1)%sizes.length];article.className='reading-text reading-size-'+size;labelSize();try{writeJson('steady-days:reading-text-size',size);}catch{}};
+      nav.append(font);
+      const page=book.pages[state.page-1];if(page?.trim())addReadingText(page,article);else article.append(el('p','This page contains no selectable text.','muted'));
+      panel.append(article);
     }
-    if(state.read[state.page-1]==='1')panel.append(el('p','Page read ✓','muted'));
-    const bottom=btn(state.page===state.total?'Mark page read':'Mark read & next page','primary');bottom.disabled=next.disabled;bottom.onclick=()=>move(state.page+1,true);panel.append(bottom,status);
+    const footer=el('div','','reading-book-footer');
+    const pageNote=el('span','Page '+state.page+' of '+state.total+(state.read[state.page-1]==='1'?' · Read ✓':''),'reading-page-note');
+    footer.append(pageNote,bottomPrev,bottomNext);panel.append(footer,status);
   }
   try{books=await dbRead();await sync();render();}catch(e){status.className='warning';status.textContent=e.message;}
 }
