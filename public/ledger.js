@@ -198,7 +198,7 @@ function validCareerProgress(progress){
   if(progress===undefined)return true;
   if(!progress||typeof progress!=='object'||Array.isArray(progress))return false;
   return Object.entries(progress).every(([track,records])=>{
-    if(!['software','chief'].includes(track)||!records||typeof records!=='object'||Array.isArray(records))return false;
+    if(!['software','chief','ai'].includes(track)||!records||typeof records!=='object'||Array.isArray(records))return false;
     const entries=Object.entries(records);
     return entries.length<=150&&entries.every(([id,record])=>/^[a-z0-9-]{1,48}$/.test(id)
       &&record&&typeof record.complete==='boolean'&&typeof record.notes==='string'&&record.notes.length<=1500
@@ -210,7 +210,7 @@ function validCareerDailyProgress(progress){
   if(progress===undefined)return true;
   if(!progress||typeof progress!=='object'||Array.isArray(progress))return false;
   return Object.entries(progress).every(([track,dates])=>
-    ['software','chief'].includes(track)&&Array.isArray(dates)&&dates.length<=365&&
+    ['software','chief','ai'].includes(track)&&Array.isArray(dates)&&dates.length<=365&&
     dates.every((day,index)=>date(day)&&(index===0||dates[index-1]<day)));
 }
 

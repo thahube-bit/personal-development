@@ -6,6 +6,7 @@ function lessons(source){
 }
 
 export const careers={
+  ai:{intro:'Learn prompt engineering and artificial intelligence through practical examples, from fundamentals to reliable AI applications.',resources:[],lessons:[]},
   software:{
     intro:'Learn software engineering through web applications. Build a maintenance tracker with sample data as your portfolio project.',
     resources:[

@@ -1,10 +1,10 @@
 import { mountReading, mergeReadingProgress } from './reader.js?v=20261223-book-style';
 import { mountDailyStory } from './daily-story.js?v=20261219';
-import { careers } from './careers.js?v=d82781b7df74';
-import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-sample-answers';
+import { careers } from './careers.js?v=20261223-ai-course';
+import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-self-development';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-ai-course';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -92,11 +92,11 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', ai:'Artificial Intelligence', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','self','journal']],
   ['Practice',['english','youtube','zikr']],
-  ['Career',['software','chief']],
+  ['Career',['software','chief','ai']],
   ['Tools',['money','countdowns','nakaiy','tides']]
 ];
 const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
@@ -1384,7 +1384,7 @@ function renderCareer(trackId){
   main.insertAdjacentHTML('beforeend',`<div class="career-year-layout">
     <section class="career-year-cover">
       <div class="career-year-kicker"><span>365-day course</span><span>${DAILY_MINUTES} min / day</span></div>
-      <h2>${trackId==='software'?'Software Engineering':'Resort Chief Engineering'}</h2>
+      <h2>${trackId==='ai'?'Artificial Intelligence':trackId==='software'?'Software Engineering':'Resort Chief Engineering'}</h2>
       <div class="career-year-progress"><strong>${state.done} / ${CAREER_DAYS} lessons</strong><span>${state.percent}% complete</span></div>
       <progress value="${state.done}" max="${CAREER_DAYS}" aria-label="Course progress"></progress>
       <div class="career-levels">${stageProgress.map(p=>`<div class="${p.stage===lesson.level?'active':''}"><strong>${p.stage}</strong><span>${p.complete}/${p.total}</span></div>`).join('')}</div>
@@ -1412,7 +1412,7 @@ function renderCareer(trackId){
         <p id="career-error" class="warning" role="alert"></p>
       </div>
     </article>
-    <details class="career-year-resources"><summary>Further reading</summary><ul>${track.resources.map(([title,url])=>`<li><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(title)} ↗</a></li>`).join('')}${trackId==='chief'?'<li><a href="https://www.energy.gov/sites/default/files/2020/04/f74/omguide_complete_w-eo-disclaimer.pdf" target="_blank" rel="noopener noreferrer">Operations &amp; maintenance best practices ↗</a></li>':''}</ul></details>
+    ${track.resources.length?`<details class="career-year-resources"><summary>Further reading</summary><ul>${track.resources.map(([title,url])=>`<li><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(title)} ↗</a></li>`).join('')}${trackId==='chief'?'<li><a href="https://www.energy.gov/sites/default/files/2020/04/f74/omguide_complete_w-eo-disclaimer.pdf" target="_blank" rel="noopener noreferrer">Operations &amp; maintenance best practices ↗</a></li>':''}</ul></details>`:''}
   </div>`);
   const move=next=>{
     careerSelection[trackId]={day:today,index:next};

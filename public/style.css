@@ -2290,3 +2290,5 @@ body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fu
 .self-history li{border-top:1px solid var(--self-rule);padding:9px 0;display:grid;gap:4px}
 .self-history small{color:var(--self-muted)}
 .self-history p{margin-top:12px}
+
+.icon-ai::before{inset:3px;border:1.7px solid;border-radius:5px}.icon-ai::after{inset:7px;border:1.7px solid;border-radius:50%}
