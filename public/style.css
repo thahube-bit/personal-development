@@ -2245,3 +2245,8 @@ body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fu
 .career-year-layout button.secondary{background:transparent;color:var(--course-accent);border-color:var(--course-rule)}
 .career-year-resources{padding:10px 16px}
 .career-year-resources ul{padding-left:18px;line-height:1.7}
+
+/* Optional worked answers accompany the daily application exercises. */
+.career-application-example{margin-top:12px;padding:10px 12px;background:#f2e9d9;border:1px solid var(--course-rule);border-radius:7px}
+.career-application-example summary{cursor:pointer;font-family:system-ui,sans-serif;font-size:.82rem;font-weight:650;color:var(--course-accent);line-height:1.45}
+.career-application-example p{margin-top:10px;font-family:Georgia,'Noto Serif',serif;font-size:1rem;line-height:1.65;color:var(--course-ink)}

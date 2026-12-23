@@ -1,7 +1,7 @@
 import { mountReading, mergeReadingProgress } from './reader.js?v=20261223-book-style';
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers } from './careers.js?v=d82781b7df74';
-import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-daily';
+import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-sample-answers';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-career-course';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
@@ -1352,7 +1352,7 @@ function renderCareer(trackId){
       <h2 id="career-lesson-title" tabindex="-1">${esc(lesson.title)}</h2>
       <div class="career-reading-time">5 min reading · 7 min application · 3 min recall</div>
       <div class="career-reading-prose">${lesson.reading.map(p=>`<p>${esc(p)}</p>`).join('')}</div>
-      <section class="career-reflect"><h3>Apply it</h3><p>${esc(lesson.application)}</p></section>
+      <section class="career-reflect"><h3>Apply it</h3><p>${esc(lesson.application)}</p><details class="career-application-example"><summary>Show sample answer</summary>${lesson.sample.split(/\n\n/).map(p=>`<p>${esc(p)}</p>`).join('')}</details></section>
       <section class="career-recall"><h3>Remember it</h3><p>${esc(lesson.recall)}</p><details><summary>Review key points</summary><p>${esc(lesson.answer)}</p></details></section>
       ${trackId==='chief'?'<p class="career-safety-note">Study only. Actual technical work must follow site-approved procedures and qualified supervision.</p>':''}
       <div class="career-book-bottom"><p class="career-day-status" role="status">${esc(message)}${completionDate?' · '+esc(completionDate):''}</p>
