@@ -2250,3 +2250,43 @@ body.reading-fullscreen-active #reading-root .reading-dictionary,body.reading-fu
 .career-application-example{margin-top:12px;padding:10px 12px;background:#f2e9d9;border:1px solid var(--course-rule);border-radius:7px}
 .career-application-example summary{cursor:pointer;font-family:system-ui,sans-serif;font-size:.82rem;font-weight:650;color:var(--course-accent);line-height:1.45}
 .career-application-example p{margin-top:10px;font-family:Georgia,'Noto Serif',serif;font-size:1rem;line-height:1.65;color:var(--course-ink)}
+
+/* Self development */
+.icon-self::before{inset:2px;border:1.7px solid;border-radius:50%}
+.icon-self::after{width:7px;height:7px;left:6px;top:7px;border-left:1.7px solid;border-top:1.7px solid;transform:rotate(45deg)}
+.self-layout{--self-ink:#302c25;--self-muted:#72685c;--self-accent:#6b342d;--self-paper:#fffdf6;--self-rule:#e3d9c9;display:grid;gap:14px;max-width:760px;margin-inline:auto}
+.self-overview,.self-task,.self-history{border:1px solid var(--self-rule);border-radius:16px;color:var(--self-ink);background:var(--self-paper);box-shadow:0 8px 22px #4534160a;overflow:hidden}
+.self-overview{padding:clamp(18px,4vw,28px);background:#f6eddb}
+.self-eyebrow,.self-task-heading,.self-theme{font-size:.76rem;letter-spacing:.035em;color:var(--self-muted);font-weight:650}
+.self-overview h2,.self-task h2{font-family:Georgia,'Noto Serif',serif;font-weight:500;line-height:1.22;letter-spacing:-.025em}
+.self-overview h2{font-size:clamp(1.5rem,5.5vw,2.15rem);margin:8px 0 20px}
+.self-progress-label{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:.83rem;color:var(--self-muted)}
+.self-progress-label strong{color:var(--self-ink)}
+.self-overview progress{display:block;width:100%;height:7px;margin:9px 0 18px;accent-color:var(--self-accent)}
+.self-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.self-stats>div{border-top:1px solid var(--self-rule);padding-top:11px;display:grid;gap:5px}
+.self-stats strong{font-family:Georgia,serif;font-size:1.3rem;font-weight:600;color:var(--self-accent)}
+.self-stats span{font-size:.72rem;line-height:1.3;color:var(--self-muted)}
+.self-task-heading{padding:13px 18px;display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--self-rule)}
+.self-task-body{padding:clamp(18px,5vw,32px)}
+.self-theme{margin-bottom:8px;color:var(--self-accent)}
+.self-task h2{font-size:clamp(1.7rem,6.2vw,2.5rem);margin:0 0 24px;overflow-wrap:anywhere;scroll-margin-top:18px}
+.self-task h3{font-size:.86rem;color:var(--self-accent);margin-bottom:9px}
+.self-action{font-family:Georgia,'Noto Serif',serif;line-height:1.75;font-size:1.16rem;margin-bottom:22px;user-select:text;-webkit-user-select:text}
+.self-reflection{display:grid;gap:7px;font-size:.8rem;font-weight:600;color:var(--self-muted);margin:0 0 16px}
+.self-reflection textarea,.self-history select{background:#fffef9;color:var(--self-ink);border-color:var(--self-rule);width:100%;min-width:0}
+.self-completed{border:1px solid #cad8c6;border-radius:10px;padding:13px;background:#eef3e9;font-size:.85rem;color:#34553c;margin-bottom:16px}
+.self-completed p{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px;color:var(--self-ink);line-height:1.5}
+.self-status{font-size:.8rem;line-height:1.45;color:var(--self-muted);margin-bottom:12px}
+.self-complete-btn{width:100%;margin-bottom:10px}
+.self-layout button{min-height:44px;white-space:normal;font-size:.85rem}
+.self-layout button.primary{background:var(--self-accent);border-color:var(--self-accent);color:white}
+.self-layout button.secondary{background:transparent;border-color:var(--self-rule);color:var(--self-accent)}
+.self-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.self-history{padding:16px 18px;font-size:.85rem}
+.self-history summary{cursor:pointer;font-weight:650;color:var(--self-accent)}
+.self-history label{display:grid;gap:6px;margin-top:14px}
+.self-history ul{list-style:none;padding:0;margin:10px 0 0}
+.self-history li{border-top:1px solid var(--self-rule);padding:9px 0;display:grid;gap:4px}
+.self-history small{color:var(--self-muted)}
+.self-history p{margin-top:12px}

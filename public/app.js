@@ -2,8 +2,9 @@ import { mountReading, mergeReadingProgress } from './reader.js?v=20261223-book-
 import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers } from './careers.js?v=d82781b7df74';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-sample-answers';
+import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
 import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-career-course';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-self-development';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -91,9 +92,9 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', settings:'Settings' };
 const navGroups = [
-  ['Daily',['dashboard','goals','habits','journal']],
+  ['Daily',['dashboard','goals','habits','self','journal']],
   ['Practice',['english','youtube','zikr']],
   ['Career',['software','chief']],
   ['Tools',['money','countdowns','nakaiy','tides']]
@@ -123,6 +124,7 @@ let data, revision, currentDay = dateKey(), filter = {month:currentDay.slice(0,7
 let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
 let careerSelection={};
+let selfSelection=null;
 let englishSection='blanks', byHeartId='';
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
@@ -216,6 +218,7 @@ async function load(){
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
   careerSelection={};
+  selfSelection=null;
   zikr.clear();
   nakaiyDate='';
   data=null;
@@ -1316,6 +1319,52 @@ const workspaceAlerts = () => `<dialog id="dashboard-alert-dialog" aria-labelled
       <div id="dashboard-alert-list"></div>
     </dialog>`;
 
+function renderSelfDevelopment(){
+ const records=data.selfDevelopmentProgress||[],today=currentDay,state=selfDayState(records,today);
+ const index=selfSelection?.day===today&&Number.isInteger(selfSelection.index)&&selfSelection.index>=0&&selfSelection.index<=state.available?selfSelection.index:state.available;
+ const task=selfTasks[index],record=records[index];
+ const canComplete=!record&&!state.completedToday&&!state.finished&&index===state.done;
+ const status=state.finished?'You have completed all 365 tasks.':state.completedToday?'Today’s task is complete. Your next task will be ready tomorrow.':record?'This task is complete. Return to today’s task when ready.':'Complete the action, then mark it done.';
+ main.insertAdjacentHTML('beforeend',`<div class="self-layout">
+ <section class="self-overview">
+ <p class="self-eyebrow">365-day program · 10–15 min / day</p>
+ <h2>Small steps, lasting change.</h2>
+ <div class="self-progress-label"><strong>${state.done} of ${SELF_DAYS} tasks</strong><span>${state.percent}% complete</span></div>
+ <progress value="${state.done}" max="${SELF_DAYS}" aria-label="Completed self development tasks"></progress>
+ <div class="self-stats"><div><strong>${state.streak}</strong><span>Day streak</span></div><div><strong>${state.remaining}</strong><span>Tasks remaining</span></div><div><strong>${state.completedToday||state.finished?'Done':'Open'}</strong><span>Today</span></div></div>
+ </section>
+ <article class="self-task" aria-labelledby="self-task-title">
+ <div class="self-task-heading"><span>${task.week===53?'Final reflection':'Week '+task.week}</span><span>Day ${task.day} / ${SELF_DAYS}</span></div>
+ <div class="self-task-body"><p class="self-theme">${esc(task.theme)}</p><h2 id="self-task-title" tabindex="-1">${esc(task.title)}</h2>
+ <h3>Take action</h3><p class="self-action">${esc(task.action)}</p>
+ ${canComplete?`<label class="self-reflection">Reflection (optional)<textarea id="self-reflection" maxlength="${SELF_NOTE_MAX}" rows="3" placeholder="What did you learn or change today?"></textarea></label>`:''}
+ ${record?`<div class="self-completed"><strong>✓ Completed · ${esc(record.date)}</strong>${record.reflection?`<p>${esc(record.reflection)}</p>`:''}</div>`:''}
+ <p class="self-status" role="status">${esc(status)}</p>
+ ${canComplete?'<button class="primary self-complete-btn" type="button" id="self-complete">Mark task complete</button>':''}
+ <div class="self-controls"><button type="button" class="secondary" id="self-prev" ${index===0?'disabled':''}>‹ Previous</button><button type="button" class="secondary" id="self-today" ${index===state.available?'disabled':''}>${state.finished?'Final task':'Today’s task'} ›</button></div>
+ <p id="self-error" class="warning" role="alert"></p></div></article>
+ <details class="self-history"><summary>Completed tasks (${state.done})</summary>
+ ${state.done?`<label>Review a completed day<select id="self-review"><option value="">Choose a task</option>${records.map((r,i)=>`<option value="${i}">Day ${i+1} · ${esc(selfTasks[i].title)}</option>`).reverse().join('')}</select></label>
+ <ul>${records.slice(-7).map((r,i)=>{const j=state.done-Math.min(7,state.done)+i;return `<li><span>Day ${j+1} · ${esc(selfTasks[j].title)}</span><small>${esc(r.date)}</small></li>`;}).reverse().join('')}</ul>`:'<p>No completed tasks yet.</p>'}
+ </details></div>`);
+ const move=next=>{selfSelection={day:today,index:next};render();$('self-task-title')?.focus({preventScroll:true});$('self-task-title')?.scrollIntoView({block:'start',behavior:'auto'});};
+ $('self-prev').onclick=()=>{if(index>0)move(index-1);};
+ $('self-today').onclick=()=>move(state.available);
+ const review=$('self-review');if(review)review.onchange=e=>{if(e.target.value!=='')move(Number(e.target.value));};
+ const complete=$('self-complete');if(complete)complete.onclick=async()=>{
+   if(saving||complete.disabled)return;
+   complete.disabled=true;
+   const reflection=$('self-reflection').value;
+   try{
+     const actualDay=dateKey();
+     if(actualDay!==today)throw Error('A new day has started. Refresh the page and continue.');
+     selfSelection={day:today,index};
+     await modify(workspace=>{workspace.selfDevelopmentProgress=recordSelfDay(workspace.selfDevelopmentProgress||[],actualDay,index,reflection);});
+     if(route()==='self')toast('Self development task completed.');
+   }catch(error){const warning=$('self-error');if(warning)warning.textContent=error.message;if(complete.isConnected)complete.disabled=false;}
+ };
+}
+
 function renderCareer(trackId){
   const course=careerCourses[trackId],track=careers[trackId];
   const dates=data.careerDailyProgress?.[trackId]||[];
@@ -1422,6 +1471,7 @@ function render(){
   if(page==='english')renderEnglish();
   if(page==='youtube')renderYouTube();
   if(Object.hasOwn(careers,page))renderCareer(page);
+  if(page==='self')renderSelfDevelopment();
   if(page==='countdowns')renderCountdowns();
   if(page==='nakaiy')renderNakaiy();
   if(page==='tides')renderTides();
