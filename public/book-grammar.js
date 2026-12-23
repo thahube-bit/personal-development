@@ -273,3 +273,102 @@ export async function mountBookGrammar(root,today,syncScores){
   try{meta=await get(META);if(meta){progress=readProgress(meta);await sync();if(!unit)throw Error('The book is incomplete. Import it again.');}repaint();}
   catch(e){error(e.message);}
 }
+
+export function grammarMistakeQueue(scores,state,today){
+  const attempts=state?.day===today?state.attempts||{}:{};
+  const all=[];let unavailable=0;
+  for(const [unit,score] of Object.entries(scoreSummaries(scores))){
+    if(!score.markCodes){unavailable+=score.wrong;continue;}
+    for(let i=0;i<score.markCodes.length;i++)if(score.markCodes[i]==='W')all.push({unit:Number(unit),index:i,key:unit+':'+i,length:score.markCodes.length});
+  }
+  const mastered=all.filter(x=>state?.mastered?.[x.unit]?.[x.index]==='1').length;
+  const pending=all.filter(x=>state?.mastered?.[x.unit]?.[x.index]!=='1');
+  const done=Object.keys(attempts).length;
+  return {total:all.length,mastered,pending:pending.length,unavailable,done,right:Object.values(attempts).filter(x=>x==='R').length,queue:pending.filter(x=>!Object.hasOwn(attempts,x.key)).slice(0,Math.max(0,10-done))};
+}
+export function recordGrammarMistake(state,today,key,mark,scores){
+  if(!todayPattern.test(today)||!['R','W'].includes(mark)||!/^\d{1,3}:\d{1,3}$/.test(key))throw Error('Invalid review result.');
+  if(state?.day>today)throw Error('Please refresh to the current date.');
+  const [unit,index]=key.split(':').map(Number);
+  if(scoreSummaries(scores)[unit]?.markCodes?.[index]!=='W')throw Error('This question is no longer available. Refresh your practice.');
+  const attempts=state?.day===today?{...state.attempts}:{};
+  const mastered={...state?.mastered};
+  if(Object.hasOwn(attempts,key))return {day:today,attempts,mastered};
+  if(Object.keys(attempts).length>=10||mastered[unit]?.[index]==='1')throw Error('Practice has changed on another device. Refresh your practice.');
+  attempts[key]=mark;
+  if(mark==='R'){
+    const bits=(mastered[unit]||'').padEnd(index+1,'0');
+    mastered[unit]=bits.slice(0,index)+'1'+bits.slice(index+1);
+  }
+  return {day:today,attempts,mastered};
+}
+export async function mountGrammarMistakes(root,today,initialScores,initialState,syncScores,saveResult){
+  const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
+  const button=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
+  const panel=el('section','','tile book-grammar-panel');root.replaceChildren(panel);
+  panel.append(el('p','Loading your grammar mistakes…','muted'));
+  let meta,scores=initialScores||{},state=initialState,syncError="";
+  async function show(){
+    if(!root.isConnected)return;
+    const q=grammarMistakeQueue(scores,state,today);
+    panel.replaceChildren(el('h2','Practise your grammar mistakes'),el('p','Up to 10 previously incorrect questions each day.','muted'));
+    const bar=el('progress');bar.max=10;bar.value=q.done;bar.setAttribute('aria-label','Daily review progress');
+    panel.append(el('p',q.done+' / 10 reviewed today · '+q.right+' correct','book-grammar-progress-label'),bar,el('p',q.mastered+' corrected · '+q.pending+' left to practise','muted'));
+    if(syncError)panel.append(el('p','Could not sync progress: '+syncError,'warning'));
+    if(q.unavailable)panel.append(el('p',q.unavailable+' older mistakes have no saved question-level marks and cannot be identified.','muted'));
+    if(!meta){panel.append(el('p','Import your grammar book in Grammar Practice on this device to review the original questions.'));return;}
+    if(!q.queue.length){
+      panel.append(el('h3',q.done?'Today’s review complete!':q.pending?'Review paused':'No mistakes to review'),el('p',q.pending?'Remaining mistakes return tomorrow.':q.total?'You have corrected every available mistake. New mistakes from Grammar Practice will appear here.':'Complete a Grammar Practice unit first. Questions marked incorrect will appear here.','muted'));return;
+    }
+    const ref=q.queue[0],loading=el('p','Opening exercise…','muted');panel.append(loading);
+    let unit;
+    try{unit=await get(ref.unit);}catch(e){loading.textContent='Could not load the exercise: '+e.message;return;}
+    if(!root.isConnected)return;
+    const items=unit?.exercises.flatMap(section=>section.items.map(item=>({section,item})))||[];
+    if(items.length!==ref.length||!items[ref.index]){loading.textContent='The imported book does not match the saved marks. Reimport the original grammar book.';return;}
+    loading.remove();
+    const {section,item}=items[ref.index];
+    const group=el('section','','book-grammar-group');
+    group.append(el('h3','Unit '+ref.unit+' · Exercise '+section.id),el('p','Answer question '+item.number+' in the original exercise below.','muted'));
+    const wrap=el('div','','book-grammar-image'),img=el('img'),zoom=button('Zoom page');
+    img.src='data:'+meta.imageType+';base64,'+section.image;img.alt='Original exercise '+section.id;
+    zoom.onclick=()=>{zoom.textContent=wrap.classList.toggle('zoomed')?'Fit page':'Zoom page';};
+    wrap.append(zoom,img);group.append(wrap);
+    const form=el('form','','book-grammar-form'),label=el('label','Question '+item.number),input=el('textarea');
+    input.rows=2;input.maxLength=500;input.required=true;input.autocomplete='off';input.spellcheck=false;input.placeholder='Type your answer';label.append(input);
+    const check=el('button','Check answer','primary');check.type='submit';
+    const result=el('div','','book-grammar-result');result.setAttribute('aria-live','polite');
+    form.append(label,check,result);group.append(form);panel.append(group);
+    async function finish(mark){
+      check.disabled=true;input.disabled=true;result.replaceChildren(el('p','Saving review…','muted'));
+      try{
+        const saved=await saveResult(today,ref.key,mark);
+        state=saved;
+        if(!root.isConnected)return;
+        const recorded=state.attempts[ref.key];
+        const right=recorded==='R';
+        result.replaceChildren(el('strong',right?'✓ Correct!':'✕ Incorrect',right?'grammar-right':'grammar-wrong'),el('p','Correct answer: '+item.answer),el('p',right?'This question is now corrected.':'This question will return on another day.','muted'));
+        const next=button('Continue','primary');next.onclick=()=>void show();result.append(next);
+      }catch(e){result.replaceChildren(el('p','Review could not be saved: '+e.message,'warning'));const retry=button('Retry save');retry.onclick=()=>void finish(mark);result.append(retry);}
+    }
+    form.onsubmit=e=>{
+      e.preventDefault();if(check.disabled||!input.value.trim())return;
+      const mark=gradeAnswer(input.value,item);
+      if(mark==='review'){
+        check.disabled=true;input.disabled=true;
+        const yes=button('Correct'),no=button('Incorrect');
+        yes.onclick=()=>void finish('R');no.onclick=()=>void finish('W');
+        result.replaceChildren(el('p','Compare your answer with the example: '+item.answer),yes,no);
+      }else void finish(mark==='right'?'R':'W');
+    };
+  }
+  try{
+    meta=await get(META);
+    if(meta){
+      const local=scoreSummaries(readProgress(meta).scores);
+      scores=mergeBookScores(local,scores);
+      try{const synced=await syncScores(local);scores=mergeBookScores(local,synced.scores);state=synced.state;}catch(e){syncError=e.message;}
+    }
+    await show();
+  }catch(e){panel.replaceChildren(el('p','Could not open grammar review: '+e.message,'warning'));}
+}

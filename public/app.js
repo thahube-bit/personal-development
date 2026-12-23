@@ -3,8 +3,8 @@ import { mountDailyStory } from './daily-story.js?v=20261219';
 import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
-import { mountBookGrammar, mergeBookScores } from './book-grammar.js?v=20261219-sync';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-ai-course';
+import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261223-mistake-review';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength } from './ledger.js?v=20261223-mistake-review';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -846,38 +846,23 @@ function renderEnglish(){
   if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace);return;}
   if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay);return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
-  const {finished,last,ready,streak}=englishPlan();
-  const complete=finished===lessonDays;
-  const progress=`<section class="tile english-course">
-    <div><p class="eyebrow">90-day course</p><h2>${finished} of ${lessonDays} days complete</h2></div>
-    ${streak?`<span class="english-streak">${streak}-day streak</span>`:''}
-    <progress value="${finished}" max="${lessonDays}" aria-label="Course progress"></progress>
-    <div class="english-phases">
-      <span class="${finished<30?'current':''}">1–30 · Basics</span>
-      <span class="${finished>=30&&finished<60?'current':''}">31–60 · Practical English</span>
-      <span class="${finished>=60?'current':''}">61–90 · Confident writing</span>
-    </div>
-  </section>`;
   const word=dailyVocabulary(currentDay)[0];
   const wordCard=word?`<section class="word-card" aria-labelledby="word-title">
     <div class="word-card-head"><p class="eyebrow">Word of the day</p>
       <button type="button" class="word-speak" id="word-speak" aria-label="Hear ${esc(word.word)}" title="Hear it"><span aria-hidden="true">🔊</span></button></div>
     <h2 id="word-title">${esc(word.word)}</h2><p>${esc(word.meaning)}</p><blockquote>“${esc(word.example)}”</blockquote></section>`:'';
-  main.innerHTML+=`<div class="english-workspace">${wordCard}${progress}<p class="muted">Fill in the blanks with 10 questions a day. Set aside about 10 minutes.</p><div id="english-game"></div></div>`;
+  main.innerHTML+=`<div class="english-workspace">${wordCard}<div id="grammar-mistakes-root"></div></div>`;
   const speak=$('word-speak');
   if(speak){
     if(!('speechSynthesis' in window))speak.hidden=true;
     else speak.onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(word.word+'. '+word.example);u.lang='en-GB';speechSynthesis.speak(u);};
   }
-  if(englishReview||ready){renderEnglishQuestion();return;}
-  const result=last?.marks||'';
-  $('english-game').innerHTML=`<section class="tile english-finish">
-    <div class="english-medal" aria-hidden="true">✓</div>
-    <h2 id="english-feedback-title" tabindex="-1">${complete?'90-day challenge complete!':`Day ${finished} complete!`}</h2>
-    <p>${[...result].filter(mark=>mark==='F').length} right on the first try · ${[...result].filter(mark=>mark==='H').length} right after a hint</p>
-    <p class="muted">${complete?'Keep your skills fresh by reviewing your answers.':'Your next lesson will be ready tomorrow.'}</p>
-    ${button('Review practice','english-review','primary')}
-  </section>`;
+  const prior=englishPlan().finished;
+  if(prior)main.querySelector('.english-workspace').insertAdjacentHTML('beforeend',`<details class="tile"><summary>Previous 90-day course</summary><p>${prior} of ${lessonDays} days completed. Your previous results are preserved.</p></details>`);
+  void mountGrammarMistakes($('grammar-mistakes-root'),currentDay,data.grammarBookScores,data.grammarMistakePractice,async local=>{
+    const scores=await syncGrammarBookScores(local);
+    return {scores,state:data.grammarMistakePractice};
+  },saveGrammarMistakeResult);
 }
 
 function currentEnglishQuestion(){
@@ -1256,7 +1241,7 @@ function overviewUpNext(due){
 }
 function renderOverview(){
   const q=dailyQuote(currentDay);
-  const english=englishPlan();
+  const english=grammarMistakeQueue(data.grammarBookScores,data.grammarMistakePractice,currentDay);
   const due=data.habits.filter(h=>scheduled(h,currentDay));
   const completed=due.filter(h=>h.logs.includes(currentDay)).length;
   const percent=due.length?Math.round(100*completed/due.length):0;
@@ -1288,7 +1273,7 @@ function renderOverview(){
     <div class="ov-stats">
       <a class="ov-stat" href="#habits"><small>Habits</small><strong>${completed}<span> / ${due.length}</span></strong>${bar(completed,due.length,'mint')}</a>
       <a class="ov-stat" href="#zikr"><small>Zikr</small><strong>${zk.count.toLocaleString('en-GB')}<span> / ${zk.goal.toLocaleString('en-GB')}</span></strong>${bar(zk.count,zk.goal,'gold')}</a>
-      <a class="ov-stat" href="#english"><small>English lessons</small><strong>${english.finished}<span> / ${lessonDays}</span></strong><em class="tone-blue">${english.streak?english.streak+'-day streak':english.ready?'Lesson ready':'Done for today'}</em></a>
+      <a class="ov-stat" href="#english"><small>Grammar mistakes corrected</small><strong>${english.mastered}<span> / ${english.total}</span></strong><em class="tone-blue">${english.done?english.done+' reviewed today':english.pending?'Review ready':'No saved mistakes'}</em></a>
       <a class="ov-stat" href="#money"><small>Spent today</small><strong>${money(spent,'MVR').replace('MVR','').trim()}<span> MVR</span></strong><em class="tone-${budget&&monthSpent>budget?'pink':'mint'}">${esc(budgetNote)}</em></a>
     </div>
     <section class="up-next" aria-labelledby="up-next-title"><h2 id="up-next-title">Up next</h2>${overviewUpNext(due)}</section>
@@ -2331,6 +2316,24 @@ async function syncGrammarBookScores(local){
       }catch(error){
         if(error.status!==409||attempt===2)throw error;
       }
+    }
+  }finally{saving=false;}
+}
+async function saveGrammarMistakeResult(day,key,mark){
+  if(saving)throw Error('Another save is in progress. Try again.');
+  const generation=viewGeneration;saving=true;
+  try{
+    for(let attempt=0;attempt<3;attempt++){
+      const latest=await api();
+      if(generation!==viewGeneration||!data)throw Error('Please unlock or sign in again.');
+      revision=latest.revision;data=latest.data||empty();
+      const nextState=recordGrammarMistake(data.grammarMistakePractice,day,key,mark,data.grammarBookScores);
+      const next={...data,grammarMistakePractice:nextState};
+      try{
+        const response=await api('PUT',{revision,data:next});
+        if(generation!==viewGeneration)throw Error('Workspace closed during sync.');
+        revision=response.revision;data=next;return nextState;
+      }catch(error){if(error.status!==409||attempt===2)throw error;}
     }
   }finally{saving=false;}
 }

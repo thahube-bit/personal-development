@@ -182,6 +182,15 @@ function validReadingProgress(progress){
     &&Number.isInteger(v.total)&&v.total>=1&&v.total<=2500&&Number.isInteger(v.page)&&v.page>=1&&v.page<=v.total
     &&typeof v.read==='string'&&v.read.length===v.total&&/^[01]+$/.test(v.read)&&Number.isSafeInteger(v.updated)&&v.updated>=0);
 }
+function validGrammarMistakePractice(s){
+  if(s===undefined)return true;
+  const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
+  if(!obj(s)||!date(s.day)||!obj(s.attempts)||!obj(s.mastered)||Object.keys(s).some(k=>!['day','attempts','mastered'].includes(k)))return false;
+  const attempts=Object.entries(s.attempts),mastered=Object.entries(s.mastered);
+  const unit=k=>/^[1-9]\d{0,2}$/.test(k)&&Number(k)<=145;
+  return attempts.length<=10&&attempts.every(([k,v])=>{const parts=k.split(':');return parts.length===2&&unit(parts[0])&&/^(0|[1-9]\d{0,2})$/.test(parts[1])&&Number(parts[1])<150&&['R','W'].includes(v);})
+    &&mastered.length<=145&&mastered.every(([k,v])=>unit(k)&&typeof v==='string'&&/^[01]{1,150}$/.test(v));
+}
 function validGrammarBookScores(scores){
   if(scores===undefined)return true;
   if(!scores||typeof scores!=='object'||Array.isArray(scores))return false;
@@ -220,7 +229,7 @@ function validSelfDevelopment(progress){
 }
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
