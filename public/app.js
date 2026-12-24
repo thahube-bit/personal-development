@@ -1549,7 +1549,8 @@ function selectMoneyView(view){
 }
 const reportPeriods = [['week','Weekly'],['month','Monthly'],['year','Annually'],['custom','Custom dates']];
 const investmentRateLabel='Fixed rate · USD 1 = MVR 15.42';
-const reportPalette=['--action','--plum','--accent','--panel-end','--dark','--muted'];
+const reportPalette=['#d95254','#e7ad3c','#7861c5','#51a67a','#d35f97','#26a1ad','#4479c6','#e07a42','#a77853','#87a64c','#5365a8','#a45b80'];
+const reportColor=index=>reportPalette[index%reportPalette.length];
 const monthName = month => new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(month+'-01'));
 const dayName = day => new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day));
 const activityDateFormat = new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'UTC'});
@@ -1933,8 +1934,8 @@ function drawReportPie(canvas,parts,total){
   const ctx=canvas?.getContext('2d');
   if(!ctx)return;
   const size=Math.min(canvas.width,canvas.height), x=canvas.width/2, y=canvas.height/2;
-  const radius=size/2-4, inner=radius*.57;
-  const style=getComputedStyle(canvas);
+  const radius=size/2-2, inner=radius*.65;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
   let start=-Math.PI/2;
   for(const [index,[,amount]] of parts.entries()){
     const end=start+amount/total*Math.PI*2;
@@ -1942,13 +1943,8 @@ function drawReportPie(canvas,parts,total){
     ctx.arc(x,y,radius,start,end);
     ctx.arc(x,y,inner,end,start,true);
     ctx.closePath();
-    ctx.fillStyle=style.getPropertyValue(reportPalette[index%reportPalette.length]).trim()||style.getPropertyValue('--action').trim();
+    ctx.fillStyle=reportColor(index);
     ctx.fill();
-    if(parts.length>1){
-      ctx.lineWidth=2;
-      ctx.strokeStyle=style.getPropertyValue('--paper').trim();
-      ctx.stroke();
-    }
     start=end;
   }
 }
@@ -1988,27 +1984,44 @@ function renderStatistics(body,c,currencyPicker){
       <button type="submit" class="primary">Apply dates</button>
       <p id="stats-date-error" class="warning" role="alert"></p>
     </form>`:''}
-    <div class="stats-metrics" role="group" aria-label="Statistics type">
-      ${[['income','Income'],['expense','Expenses']].map(([type,title])=>
-      `<button type="button" data-action="report:${type}" aria-pressed="${type===reportType}">
-        <span>${title}</span><strong>${money(summary[type],c)}</strong>
-      </button>`).join('')}
+    <div class="insight-summary" role="group" aria-label="Period summary">
+      ${[['expense','Expenses','debit'],['income','Income','credit']].map(([type,title,tone])=>
+        `<button type="button" class="insight-metric" data-action="report:${type}" aria-pressed="${type===reportType}">
+          <span>${title}</span><strong class="${tone}">${money(summary[type],c)}</strong>
+        </button>`).join('')}
+      <div class="insight-metric insight-net"><span>Net total</span><strong class="${summary.income-summary.expense<0?'debit':'credit'}">${money(summary.income-summary.expense,c)}</strong></div>
     </div>
-    ${parts.length?`<figure class="stats-pie">
-      <div class="stats-donut"><canvas width="280" height="280" aria-hidden="true"></canvas>
-        <strong>${money(total,c)}</strong></div>
-      <figcaption>${label} by category</figcaption>
-    </figure>
-    <ul class="stats-categories" aria-label="${label} by category">
-      ${parts.map(([name,amount],index)=>`<li>
-        <button type="button" class="stats-category" data-action="category:${esc(encodeURIComponent(name))}">
-          <span class="stats-share" style="--share-color:var(${reportPalette[index%reportPalette.length]},var(--action))">${reportShare(amount/total)}</span>
-          <span class="stats-category-name">${esc(name)}</span><strong>${money(amount,c)}</strong>
-        </button>
-      </li>`).join('')}
-    </ul>`:blank(`No ${label.toLowerCase()} recorded for this period.`)}
+    <div class="insight-breakdown">
+      <div class="insight-overview-heading"><h3>${reportType==='expense'?'Expense overview':'Income overview'}</h3>
+        <label class="insight-kind"><span class="visually-hidden">Breakdown type</span><select id="insight-type">${options([['expense','Expenses'],['income','Income']],reportType)}</select></label>
+      </div>
+      ${parts.length?`<figure class="insight-figure" aria-label="${label} by category">
+        <div class="insight-ring"><canvas width="480" height="480" aria-hidden="true"></canvas>
+          <div class="insight-ring-label"><small>${label}</small><strong>${money(total,c)}</strong></div>
+        </div>
+        <figcaption class="insight-legend"><ul aria-label="Chart legend">
+          ${parts.map(([name],index)=>`<li><span class="insight-swatch" style="--category-color:${reportColor(index)}" aria-hidden="true"></span><span>${esc(name)}</span></li>`).join('')}
+        </ul></figcaption>
+      </figure>
+      <div class="insight-list-heading"><h3>Category breakdown</h3><span>${parts.length} ${parts.length===1?'category':'categories'}</span></div>
+      <ul class="insight-category-list" aria-label="${label} by category">
+        ${parts.map(([name,amount],index)=>{
+          const share=amount/total, percentage=new Intl.NumberFormat('en-MV',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2}).format(share);
+          const short=name.trim().slice(0,1).toLocaleUpperCase()||'•';
+          return `<li><button type="button" class="insight-category" data-action="category:${esc(encodeURIComponent(name))}" style="--category-color:${reportColor(index)};--category-share:${share*100}%">
+            <span class="insight-category-icon" aria-hidden="true">${esc(short)}</span>
+            <span class="insight-category-body">
+              <span class="insight-category-top"><span class="insight-category-name">${esc(name)}</span><strong class="${reportType==='expense'?'debit':'credit'}">${money(reportType==='expense'?-amount:amount,c)}</strong></span>
+              <span class="insight-track" aria-hidden="true"><span></span></span>
+            </span>
+            <span class="insight-percent">${percentage}</span>
+          </button></li>`;
+        }).join('')}
+      </ul>`:blank(`No ${label.toLowerCase()} recorded for this period.`)}
+    </div>
     <div class="stats-report-footer">${button('View transactions for this period','report-activity')}</div>
   </section>`;
+  $('insight-type').onchange=e=>{reportType=e.target.value;render();$('insight-type').focus();};
   $('stats-period').onchange=e=>{
     reportPeriod=e.target.value;
     render();
