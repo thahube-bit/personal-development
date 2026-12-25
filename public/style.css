@@ -2351,3 +2351,11 @@ button.insight-metric[aria-pressed=true]{background:var(--paper);box-shadow:0 1p
 .insight-percent{font-weight:700;font-size:.82rem;white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
 @media(min-width:700px){.money-view-stats .stats-report-header{grid-template-columns:minmax(0,1fr) auto;align-items:center}.money-view-stats .stats-report-selectors label{min-width:110px}.insight-metric{padding:16px 8px}.insight-category{grid-template-columns:42px minmax(0,1fr) 65px;gap:15px}.insight-category-icon{width:42px;height:42px}.insight-figure{max-width:650px;margin:24px auto}.insight-category-top strong,.insight-category-name,.insight-percent{font-size:.95rem}}
 @media(max-width:360px){.insight-breakdown{padding-inline:10px}.insight-category{grid-template-columns:29px minmax(0,1fr) auto;gap:6px}.insight-category-icon{width:29px;height:29px}.insight-summary{padding:4px}.insight-metric{padding-inline:3px}.insight-percent{font-size:.75rem}}
+
+/* Daily Story uses the original story layout and the shared tap-to-define dictionary. */
+.daily-story-panel{--course-paper:var(--paper);--course-ink:var(--ink);--course-rule:var(--line);--course-muted:var(--muted);--course-accent:var(--action)}
+.daily-story-panel .career-dictionary-bar{padding:4px 0 8px;border-bottom:0}
+.daily-story-panel .career-word:active,.daily-story-panel .career-word:focus-visible{background:var(--wash);outline-color:var(--action)}
+.daily-story-panel .career-dict-example{background:var(--wash);color:var(--ink)}
+.daily-story-panel .career-dictionary h2{font-size:1.4rem;overflow-wrap:anywhere}
+.daily-story-panel .daily-story-reading,.daily-story-panel .daily-story-reading .career-word{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}

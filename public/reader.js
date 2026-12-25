@@ -1,5 +1,5 @@
 import {openOriginalPdf,pdfMetadata,pdfWordBounds} from './pdf-view.js?v=20261219-original';
-import {openZip} from './daily-story.js?v=20261219-reader';
+import {openZip} from './daily-story.js?v=20261225-story-dictionary';
 const DB='steady-days-reading-v1', STORE='books', LOCAL='steady-days:reading-progress-v1', WORDS='steady-days:reading-dictionary-v1';
 const MAX_FILE=50*1024*1024,MAX_PAGES=2500,MAX_TEXT=15*1024*1024,MAX_BOOKS=30;
 const requestValue=req=>new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
@@ -956,6 +956,22 @@ const careerGlossary={
     "example": "The advanced lesson covers AI evaluation."
   }
 };
+const storyGlossary={
+ nausea:{definition:'A feeling that you might vomit.',example:'The rough boat ride caused nausea.'},
+ exhausted:{definition:'Extremely tired.',example:'I felt exhausted after a long day.'},
+ diarrhea:{definition:'A condition in which bowel movements are unusually loose or watery.',example:'He had diarrhea and stayed home.'},
+ diarrhoea:{definition:'A condition in which bowel movements are unusually loose or watery.',example:'He had diarrhoea and stayed home.'},
+ dehydrated:{definition:'Having too little water in your body.',example:'She felt dehydrated after walking in the sun.'},
+ prescribe:{definition:'To officially recommend a medicine or treatment, usually as a doctor.',example:'The doctor may prescribe a medicine.'},
+ downtown:{definition:'In or near the central part of a town or city.',example:'We went downtown to buy groceries.'},
+ examine:{definition:'To look at something or someone carefully.',example:'The technician will examine the pump.'}
+};
+function localStoryEntry(word){
+ for(const candidate of wordCandidates(normalizeWord(word))){
+   if(Object.hasOwn(storyGlossary,candidate))return {word,base:candidate,meanings:[storyGlossary[candidate]]};
+ }
+ return null;
+}
 export function localCareerEntry(word){
  const normalized=normalizeWord(word);
  for(const candidate of wordCandidates(normalized)){
@@ -968,12 +984,14 @@ export async function lookupCareerWord(word){
  if(entry)return entry;
  return lookup(word);
 }
-export function mountCareerDictionary(root){
+export function mountCareerDictionary(root,{story=false}={}){
  if(!root)return;
  const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
  // Preserve paragraph layout and whitespace exactly.
- const targetSelector='.career-reading-prose p, .career-reflect p, .career-recall p, #career-lesson-title, .career-chapter';
+ const targetSelector=story?'.daily-story-reading h3, .daily-story-reading p:not(.eyebrow)':'.career-reading-prose p, .career-reflect p, .career-recall p, #career-lesson-title, .career-chapter';
+ const anchor=root.querySelector(story?'.daily-story-reading':'.career-reading-time');
+ if(!anchor)return;
  for(const p of root.querySelectorAll(targetSelector)){
    const original=p.textContent;
    const fragment=document.createDocumentFragment();let cursor=0;
@@ -986,7 +1004,7 @@ export function mountCareerDictionary(root){
    fragment.append(document.createTextNode(original.slice(cursor)));p.replaceChildren(fragment);
  }
  const bar=el('div','','career-dictionary-bar'),hint=el('span','Tap any word for its meaning and example.','career-dictionary-hint'),searchButton=btn('Dictionary');
- bar.append(hint,searchButton);root.querySelector('.career-reading-time')?.after(bar);
+ bar.append(hint,searchButton);if(story)anchor.before(bar);else anchor.after(bar);
  let gesture=null,suppressClickUntil=0;
  root.addEventListener('pointerdown',e=>{
    gesture={id:e.pointerId,x:e.clientX,y:e.clientY,started:performance.now(),moved:false};suppressClickUntil=0;
@@ -1021,12 +1039,12 @@ export function mountCareerDictionary(root){
    root.querySelector('.career-dictionary')?.remove();
    const dialog=el('dialog','','reading-dictionary career-dictionary');
    const header=el('div','','section-head'),title=el('h2',word||'Dictionary'),close=btn('Close');
-   header.append(title,close);dialog.append(header);dialog.setAttribute('aria-label','Career dictionary');
+   header.append(title,close);dialog.append(header);dialog.setAttribute('aria-label',story?'Daily Story dictionary':'Career dictionary');
    const form=el('form','','reading-dict-search'),input=el('input'),search=el('button','Search','primary');
    input.type='search';input.value=word;input.placeholder='Enter an English word';input.required=true;input.maxLength=50;input.setAttribute('aria-label','Dictionary word');
    search.type='submit';form.append(input,search);
    const result=el('div','','reading-dict-result');result.setAttribute('aria-live','polite');
-   dialog.append(form,result,el('p','Study vocabulary works offline. Other words use the online dictionary; only the word is sent.','career-dict-note'));
+   dialog.append(form,result,el('p','Some vocabulary works offline. Other words use the online dictionary; only the word is sent.','career-dict-note'));
    root.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();
    dialog.addEventListener('close',()=>dialog.remove());
    let generation=0;
@@ -1035,7 +1053,7 @@ export function mountCareerDictionary(root){
      title.textContent=term;
      result.replaceChildren(el('p','Looking up '+term+'…','muted'));
      try{
-       const entry=await lookupCareerWord(term);
+       const entry=story?(localStoryEntry(term)||await lookupCareerWord(term)):await lookupCareerWord(term);
        if(request!==generation||!dialog.open||!dialog.isConnected)return;
        title.textContent=term;
        const pronounce=btn('Hear word');pronounce.hidden=!('speechSynthesis' in window);
@@ -1053,13 +1071,13 @@ export function mountCareerDictionary(root){
          result.append(section);
        }
        if(!meanings.some(m=>m.example)){
-         if(lessonExample)result.append(el('p','From your lesson: '+lessonExample,'career-dict-example'));
+         if(lessonExample)result.append(el('p',(story?'From your story: ':'From your lesson: ')+lessonExample,'career-dict-example'));
          else result.append(el('p','No example sentence available for this word.','career-dict-note'));
        }
      }catch(error){
        if(request!==generation||!dialog.open||!dialog.isConnected)return;
        result.replaceChildren(el('p',error.message||'Dictionary is unavailable. Try again.','warning'));
-       if(lessonExample)result.append(el('p','From your lesson: '+lessonExample,'career-dict-example'));
+       if(lessonExample)result.append(el('p',(story?'From your story: ':'From your lesson: ')+lessonExample,'career-dict-example'));
      }
    }
    form.onsubmit=e=>{e.preventDefault();const term=input.value.trim();if(term)void show(term,normalizeWord(term)===normalizeWord(word)?context:'');};

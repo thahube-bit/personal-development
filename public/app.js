@@ -1,5 +1,5 @@
-import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261223-career-dictionary';
-import { mountDailyStory } from './daily-story.js?v=20261219';
+import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261225-story-dictionary';
+import { mountDailyStory } from './daily-story.js?v=20261225-story-dictionary';
 import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
@@ -844,7 +844,7 @@ function renderEnglish(){
   if(englishSection==='by-heart'){renderByHeart();return;}
   if(englishSection==='grammar'){renderGrammar();return;}
   if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace);return;}
-  if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay);return;}
+  if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true}));return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const word=dailyVocabulary(currentDay)[0];
   const wordCard=word?`<section class="word-card" aria-labelledby="word-title">

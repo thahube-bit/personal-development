@@ -106,7 +106,7 @@ export function advanceBook(book,today){
   if(book.lastRead&&book.lastRead<today&&book.index<book.stories.length-1)return {...book,index:book.index+1,lastRead:''};
   return book;
 }
-export function mountDailyStory(root,today){
+export function mountDailyStory(root,today,mountDictionary=()=>{}){
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(label,cls='secondary')=>{const b=el('button',label,cls);b.type='button';return b;};
   function display(){
@@ -149,6 +149,7 @@ export function mountDailyStory(root,today){
     const tools=el('div','','daily-story-tools'),remove=btn('Remove book');
     remove.onclick=()=>{if(window.confirm('Remove this EPUB and its reading progress from this device?')){try{localStorage.removeItem(storageKey);display();}catch(error){status.textContent=error.message;}}};
     tools.append(add,picker,remove);panel.append(tools,status);
+    mountDictionary(panel);
   }
   display();
 }
