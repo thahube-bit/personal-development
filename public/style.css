@@ -2359,3 +2359,22 @@ button.insight-metric[aria-pressed=true]{background:var(--paper);box-shadow:0 1p
 .daily-story-panel .career-dict-example{background:var(--wash);color:var(--ink)}
 .daily-story-panel .career-dictionary h2{font-size:1.4rem;overflow-wrap:anywhere}
 .daily-story-panel .daily-story-reading,.daily-story-panel .daily-story-reading .career-word{user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+
+/* Personal vocabulary builder */
+.vocab-builder{display:grid;gap:14px}
+.vocab-builder .tile{display:grid;gap:14px}
+.vocab-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.vocab-counts>div{display:grid;gap:5px;text-align:center;padding:12px 5px;background:var(--wash);border-radius:12px}
+.vocab-counts strong{font-size:1.5rem;font-variant-numeric:tabular-nums}
+.vocab-counts small{font-size:.78rem}
+.vocab-editor form{display:grid;gap:12px}
+.vocab-editor label{display:grid;gap:6px}
+.vocab-editor textarea{resize:vertical;width:100%}
+.vocab-word-card{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:12px}
+.vocab-word-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vocab-word-head h3{font-size:1.15rem;overflow-wrap:anywhere}
+.vocab-word-card p{overflow-wrap:anywhere;white-space:pre-wrap}
+.vocab-word-card p strong{display:block;font-size:.76rem;color:var(--muted);margin-bottom:3px}
+.reading-dictionary>button.primary{width:100%;margin-top:12px}
+
+.reading-dictionary>button.primary{margin:8px 0 4px}

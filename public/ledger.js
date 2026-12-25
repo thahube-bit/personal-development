@@ -227,11 +227,53 @@ function validSelfDevelopment(progress){
  if(progress===undefined)return true;
  return Array.isArray(progress)&&progress.length<=365&&progress.every((r,i)=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>k==='date'||k==='reflection')&&date(r.date)&&typeof r.reflection==='string'&&r.reflection.length<=240&&(i===0||progress[i-1].date<r.date));
 }
+
+export function vocabularyWordKey(word){
+  return String(word||'').normalize('NFKC').trim().replace(/\s+/g,' ').replace(/[’]/g,"'").toLocaleLowerCase('en');
+}
+export function validVocabularyBuilder(entries){
+  if(entries===undefined)return true;
+  return Array.isArray(entries)&&entries.length<=1000&&entries.every(e=>e&&typeof e==='object'
+    &&Object.keys(e).every(k=>['id','word','meaning','example','learned'].includes(k))
+    &&label(e.id,48)&&label(e.word,100)&&typeof e.meaning==='string'&&e.meaning.length<=500
+    &&typeof e.example==='string'&&e.example.length<=500&&typeof e.learned==='boolean'
+    &&(!e.learned||(e.meaning.trim()&&e.example.trim())))
+    &&new Set(entries.map(e=>e.id)).size===entries.length&&new Set(entries.map(e=>vocabularyWordKey(e.word))).size===entries.length;
+}
+export function changeVocabulary(entries=[],op){
+  if(!validVocabularyBuilder(entries))throw Error('The saved vocabulary list is invalid.');
+  const list=entries.map(e=>({...e}));
+  if(op.type==='add'||op.type==='create'){
+    const word=String(op.word||'').trim().replace(/\s+/g,' ');
+    if(!label(word,100))throw Error('Enter a word or short phrase (up to 100 characters).');
+    const existing=list.find(e=>vocabularyWordKey(e.word)===vocabularyWordKey(word));
+    if(existing){if(op.type==='create')throw Error('This word is already in your vocabulary list. Edit the saved word instead.');return {list,id:existing.id};}
+    if(list.length>=1000)throw Error('Your vocabulary list contains 1,000 words.');
+    const entry={id:op.id,word,meaning:op.type==='create'?String(op.meaning||'').trim():'',example:op.type==='create'?String(op.example||'').trim():'',learned:false};
+    list.push(entry);
+    if(!validVocabularyBuilder(list))throw Error('Invalid vocabulary entry.');
+    return {list,id:entry.id};
+  }
+  const entry=list.find(e=>e.id===op.id);
+  if(!entry)throw Error('This word is no longer available.');
+  if(op.type==='edit'){
+    const word=String(op.word||'').trim().replace(/\s+/g,' '),meaning=String(op.meaning||'').trim(),example=String(op.example||'').trim();
+    if(!label(word,100)||meaning.length>500||example.length>500)throw Error('Enter a word and keep each note under 500 characters.');
+    if(list.some(e=>e.id!==entry.id&&vocabularyWordKey(e.word)===vocabularyWordKey(word)))throw Error('This word is already in your vocabulary list.');
+    Object.assign(entry,{word,meaning,example,learned:entry.learned&&!!meaning&&!!example});
+  }else if(op.type==='learned'){
+    if(op.learned&&(!entry.meaning.trim()||!entry.example.trim()))throw Error('Write your own meaning and example before marking this word complete.');
+    entry.learned=!!op.learned;
+  }else throw Error('Unknown vocabulary action.');
+  if(!validVocabularyBuilder(list))throw Error('Invalid vocabulary entry.');
+  return {list,id:entry.id};
+}
+
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
-    || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
+    || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validVocabularyBuilder(d.vocabularyBuilder) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }

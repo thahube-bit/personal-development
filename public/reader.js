@@ -167,7 +167,7 @@ async function lookup(word){
   }
   throw Error('No dictionary entry found. Try the base form of the word.');
 }
-export async function mountReading(root,syncProgress){
+export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}={}){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
   let books=[],active=null,records=sanitizeReadingProgress(readJson(LOCAL,{})),syncStatus='',syncing=false,syncAgain=false,importing=false,dictGeneration=0;
@@ -293,7 +293,26 @@ export async function mountReading(root,syncProgress){
     header.append(title,close);dialog.append(header);
     const form=el('form','','reading-dict-search'),input=el('input'),search=el('button','Search','primary');input.type='search';input.placeholder='Enter a word';input.value=word||'';input.required=true;input.maxLength=50;input.setAttribute('aria-label','Dictionary word');search.type='submit';form.append(input,search);
     const result=el('div','','reading-dict-result');result.setAttribute('aria-live','polite');dialog.append(form,result,el('p','Online dictionary · only the selected word is sent.','muted'));
-    root.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();
+
+    if(onAddWord){
+      const add=btn('Add to Vocabulary Builder','primary'),saveStatus=el('p','','warning');saveStatus.setAttribute('role','status');
+      add.disabled=!input.value.trim();input.addEventListener('input',()=>{add.disabled=!input.value.trim();});
+      add.onclick=async()=>{
+        const selected=input.value.trim();if(!selected||add.disabled)return;
+        add.disabled=true;saveStatus.textContent='Saving word…';
+        try{await onAddWord(selected,active?.id||'');if(dialog.open)dialog.close();}
+        catch(error){saveStatus.textContent=error.message;add.disabled=false;}
+      };
+      result.before(add,saveStatus);
+    }
+ 
+   if(onAddWord){
+     const add=btn('Add to Vocabulary Builder','primary'),saveStatus=el('p','','warning');saveStatus.setAttribute('role','status');
+     add.disabled=!input.value.trim();input.addEventListener('input',()=>{add.disabled=!input.value.trim();});
+     add.onclick=async()=>{const selected=input.value.trim();if(!selected||add.disabled)return;add.disabled=true;saveStatus.textContent='Saving word…';try{await onAddWord(selected);if(dialog.open)dialog.close();}catch(error){saveStatus.textContent=error.message;add.disabled=false;}};
+     result.before(add,saveStatus);
+   }
+   root.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>{dictGeneration++;dialog.remove();});
     async function show(term){
       const request=++dictGeneration;
@@ -465,7 +484,7 @@ export async function mountReading(root,syncProgress){
     const pageNote=el('span','Page '+state.page+' of '+state.total+(state.read[state.page-1]==='1'?' · Read ✓':''),'reading-page-note');
     footer.append(pageNote,bottomPrev,bottomNext);panel.append(footer,status);
   }
-  try{books=await dbRead();await sync();render();}catch(e){status.className='warning';status.textContent=e.message;}
+  try{books=await dbRead();if(resumeBookId)active=books.find(book=>book.id===resumeBookId)||null;await sync();render();}catch(e){status.className='warning';status.textContent=e.message;}
 }
 
 
@@ -984,7 +1003,7 @@ export async function lookupCareerWord(word){
  if(entry)return entry;
  return lookup(word);
 }
-export function mountCareerDictionary(root,{story=false}={}){
+export function mountCareerDictionary(root,{story=false,onAddWord}={}){
  if(!root)return;
  const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
  const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
