@@ -255,6 +255,7 @@ export function changeVocabulary(entries=[],op){
     return {list,id:entry.id};
   }
   const entry=list.find(e=>e.id===op.id);
+  if(op.type==='delete')return {list:list.filter(e=>e.id!==op.id),id:op.id};
   if(!entry)throw Error('This word is no longer available.');
   if(op.type==='edit'){
     const word=String(op.word||'').trim().replace(/\s+/g,' '),meaning=String(op.meaning||'').trim(),example=String(op.example||'').trim();

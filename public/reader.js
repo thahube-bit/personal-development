@@ -167,6 +167,14 @@ async function lookup(word){
   }
   throw Error('No dictionary entry found. Try the base form of the word.');
 }
+function showVocabularySaved(root,word){
+  if(!root.isConnected)return;
+  root.querySelector('.reading-vocab-saved')?.remove();
+  const notice=document.createElement('div');notice.className='reading-vocab-saved';notice.setAttribute('role','status');
+  notice.textContent='✓ Saved to Vocabulary Builder: '+word;
+  root.append(notice);
+  setTimeout(()=>notice.remove(),2400);
+}
 export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}={}){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
@@ -299,9 +307,9 @@ export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}
       add.disabled=!input.value.trim();input.addEventListener('input',()=>{add.disabled=!input.value.trim();});
       add.onclick=async()=>{
         const selected=input.value.trim();if(!selected||add.disabled)return;
-        add.disabled=true;saveStatus.textContent='Saving word…';
-        try{await onAddWord(selected,active?.id||'');if(dialog.open)dialog.close();}
-        catch(error){saveStatus.textContent=error.message;add.disabled=false;}
+        add.disabled=true;input.disabled=true;saveStatus.textContent='Saving word…';
+        try{await onAddWord(selected,active?.id||'');if(dialog.open)dialog.close();showVocabularySaved(root,selected);}
+        catch(error){saveStatus.textContent=error.message;input.disabled=false;add.disabled=false;}
       };
       result.before(add,saveStatus);
     }
@@ -309,7 +317,7 @@ export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}
    if(onAddWord){
      const add=btn('Add to Vocabulary Builder','primary'),saveStatus=el('p','','warning');saveStatus.setAttribute('role','status');
      add.disabled=!input.value.trim();input.addEventListener('input',()=>{add.disabled=!input.value.trim();});
-     add.onclick=async()=>{const selected=input.value.trim();if(!selected||add.disabled)return;add.disabled=true;saveStatus.textContent='Saving word…';try{await onAddWord(selected);if(dialog.open)dialog.close();}catch(error){saveStatus.textContent=error.message;add.disabled=false;}};
+     add.onclick=async()=>{const selected=input.value.trim();if(!selected||add.disabled)return;add.disabled=true;input.disabled=true;saveStatus.textContent='Saving word…';try{await onAddWord(selected);if(dialog.open)dialog.close();showVocabularySaved(root,selected);}catch(error){saveStatus.textContent=error.message;input.disabled=false;add.disabled=false;}};
      result.before(add,saveStatus);
    }
    root.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();

@@ -1,10 +1,10 @@
-import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261225-vocabulary-builder';
+import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261225-vocab-stay';
 import { mountDailyStory } from './daily-story.js?v=20261225-story-dictionary';
 import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261223-mistake-review';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261225-vocabulary-builder';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261225-vocab-stay';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=301a78a01a2a';
 import { financeReport, transactionRows, workbook } from './excel.js';
 import { dailyQuote } from './quotes.js';
@@ -126,7 +126,7 @@ let englishTurn=null, englishReview=null;
 let careerSelection={};
 let selfSelection=null;
 let englishSection='blanks', byHeartId='';
-let vocabEditId='', vocabReturn=null, readingResumeId='';
+let vocabEditId='';
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
 let pinEnabled=false, unlockToken=restoreUnlock(), viewGeneration=0;
@@ -235,7 +235,7 @@ function hidePrivateWorkspace(){
   editing=null;
   englishTurn=null;
   englishReview=null;
-  byHeartId='';vocabEditId='';vocabReturn=null;readingResumeId='';
+  byHeartId='';vocabEditId='';
   accountHistoryId='';
   activitySearch='';
   activityFiltersOpen=false;
@@ -856,27 +856,21 @@ async function saveVocabularyChange(op){
     }
   }finally{saving=false;}
 }
-async function openVocabularyWord(word,section,bookId=''){
-  const id=await saveVocabularyChange({type:'add',id:crypto.randomUUID(),word});
-  if(route()!=='english'||englishSection!==section)return;
-  vocabEditId=id;vocabReturn={section,bookId};
-  if(bookId)readingResumeId=bookId;
-  englishSection='vocab-builder';render();window.scrollTo(0,0);
-  $('vocab-meaning')?.focus({preventScroll:true});
+async function saveVocabularyWord(word){
+  return saveVocabularyChange({type:'add',id:crypto.randomUUID(),word});
 }
 function renderVocabularyBuilder(){
   const entries=data.vocabularyBuilder||[],learned=entries.filter(e=>e.learned),learning=entries.filter(e=>!e.learned);
   const active=entries.find(e=>e.id===vocabEditId);
-  const returnButton=vocabReturn?`<button type="button" class="secondary" id="vocab-return">‹ Back to ${vocabReturn.section==='reading'?'reading':'story'}</button>`:'';
   const rows=items=>items.map(e=>`<article class="vocab-word-card">
-      <div class="vocab-word-head"><h3>${esc(e.word)}</h3><button type="button" class="secondary" data-vocab-edit="${esc(e.id)}">Edit</button></div>
+      <div class="vocab-word-head"><h3>${esc(e.word)}</h3><div class="vocab-word-actions"><button type="button" class="secondary" data-vocab-edit="${esc(e.id)}">Edit</button><button type="button" class="secondary vocab-delete" data-vocab-delete="${esc(e.id)}" aria-label="Delete ${esc(e.word)}">Delete</button></div></div>
       ${e.meaning?`<p><strong>Meaning</strong> ${esc(e.meaning)}</p>`:'<p class="muted">Add your own meaning.</p>'}
       ${e.example?`<p><strong>Example</strong> ${esc(e.example)}</p>`:'<p class="muted">Add your own example.</p>'}
       <button type="button" class="${e.learned?'secondary':'primary'}" data-vocab-learn="${esc(e.id)}" ${!e.learned&&(!e.meaning.trim()||!e.example.trim())?'disabled':''}>${e.learned?'Move back to learning':'✓ Mark complete'}</button>
     </article>`).join('');
   main.innerHTML+=`<div class="english-workspace vocab-builder">
     <section class="tile vocab-summary">
-      <div class="section-head"><h2>Vocabulary Builder</h2>${returnButton}</div>
+      <div class="section-head"><h2>Vocabulary Builder</h2></div>
       <div class="vocab-counts"><div><strong>${entries.length}</strong><small>Saved</small></div><div><strong>${learning.length}</strong><small>Learning</small></div><div><strong>${learned.length}</strong><small>Completed</small></div></div>
       <progress value="${learned.length}" max="${Math.max(entries.length,1)}" aria-label="Vocabulary learning progress"></progress>
     </section>
@@ -894,10 +888,6 @@ function renderVocabularyBuilder(){
     <section class="tile vocab-list"><div class="section-head"><h2>Completed</h2><span class="muted">${learned.length}</span></div>${learned.length?rows(learned):'<p class="muted">Words you have learned will appear here.</p>'}</section>
   </div>`;
   const status=$('vocab-status'),form=$('vocab-form');
-  if($('vocab-return'))$('vocab-return').onclick=()=>{
-    const back=vocabReturn;vocabReturn=null;vocabEditId='';englishSection=back.section;
-    if(back.bookId)readingResumeId=back.bookId;render();window.scrollTo(0,0);
-  };
   if($('vocab-cancel'))$('vocab-cancel').onclick=()=>{vocabEditId='';render();};
   form.onsubmit=async e=>{
     e.preventDefault();const submit=form.querySelector('[type=submit]');if(submit.disabled)return;
@@ -914,6 +904,16 @@ function renderVocabularyBuilder(){
     }catch(error){status.textContent=error.message;submit.disabled=false;}
   };
   for(const control of main.querySelectorAll('[data-vocab-edit]'))control.onclick=()=>{vocabEditId=control.dataset.vocabEdit;render();$('vocab-word')?.focus();};
+  for(const control of main.querySelectorAll('[data-vocab-delete]'))control.onclick=async()=>{
+    const entry=entries.find(e=>e.id===control.dataset.vocabDelete);
+    if(!entry||control.disabled||!window.confirm('Delete "'+entry.word+'" and its meaning, example and progress from Vocabulary Builder?'))return;
+    control.disabled=true;
+    try{
+      await saveVocabularyChange({type:'delete',id:entry.id});
+      if(vocabEditId===entry.id)vocabEditId='';
+      if(route()==='english'&&englishSection==='vocab-builder'){render();toast('Word deleted.');}
+    }catch(error){toast(error.message);control.disabled=false;}
+  };
   for(const control of main.querySelectorAll('[data-vocab-learn]'))control.onclick=async()=>{
     const entry=entries.find(e=>e.id===control.dataset.vocabLearn);if(!entry||control.disabled)return;control.disabled=true;
     try{await saveVocabularyChange({type:'learned',id:entry.id,learned:!entry.learned});if(route()==='english'&&englishSection==='vocab-builder')render();}
@@ -929,8 +929,8 @@ function renderEnglish(){
   if(englishSection==='vocab-builder'){renderVocabularyBuilder();return;}
   if(englishSection==='by-heart'){renderByHeart();return;}
   if(englishSection==='grammar'){renderGrammar();return;}
-  if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');const resume=readingResumeId;readingResumeId='';void mountReading($('reading-root'),syncReadingWorkspace,{resumeBookId:resume,onAddWord:(word,bookId)=>openVocabularyWord(word,'reading',bookId)});return;}
-  if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true,onAddWord:word=>openVocabularyWord(word,'daily-story')}));return;}
+  if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace,{onAddWord:saveVocabularyWord});return;}
+  if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true,onAddWord:saveVocabularyWord}));return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
   const word=dailyVocabulary(currentDay)[0];
   const wordCard=word?`<section class="word-card" aria-labelledby="word-title">
