@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="A private workspace for personal development and money management."><title>Steady Days</title><meta name="theme-color" content="#241d30"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/favicon.ico?v=9defe8829d10" sizes="any"><link rel="apple-touch-icon" href="/icon-192.png?v=da35790ae28c"><link rel="stylesheet" href="/style.css?v=20261225-vocab-stay"><script type="module" src="/app.js?v=20261225-vocab-stay"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="description" content="A private workspace for personal development and money management."><title>Steady Days</title><meta name="theme-color" content="#0a1320"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/favicon.ico?v=9defe8829d10" sizes="any"><link rel="apple-touch-icon" href="/icon-192.png?v=da35790ae28c"><link rel="stylesheet" href="/style.css?v=20261227-modern"><link rel="stylesheet" href="/icons.css?v=20261227-modern"><link rel="stylesheet" href="/modern.css?v=20261227-modern"><script type="module" src="/app.js?v=20261227-modern"></script></head>
 <body>
 <div class="shell">
 <aside id="sidebar" hidden aria-label="Workspace sidebar">
@@ -12,8 +12,19 @@
 <div class="mobile-brand"><button type="button" id="open-menu" aria-label="Open navigation menu" aria-controls="mobile-menu" aria-haspopup="dialog" aria-expanded="false" hidden><span class="nav-icon icon-menu" aria-hidden="true"></span></button><a class="brand" href="#dashboard"><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="44" height="44"></a></div>
 <main id="main" tabindex="-1"><img class="launch-mark" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="96" height="96"></main>
 </div>
+<nav id="tabbar" aria-label="Main" hidden></nav>
+<dialog id="quick-add" aria-labelledby="quick-add-title">
+  <header><h2 id="quick-add-title">Add new</h2><button type="button" id="close-quick-add" class="secondary" aria-label="Close">×</button></header>
+  <div class="quick-add-grid">
+    <button type="button" data-quick="transactions"><span class="nav-icon icon-money" aria-hidden="true"></span><strong>Transaction</strong><small>Income, expense or transfer</small></button>
+    <button type="button" data-quick="journal"><span class="nav-icon icon-journal" aria-hidden="true"></span><strong>Journal entry</strong><small>Write about your day</small></button>
+    <button type="button" data-quick="habits"><span class="nav-icon icon-habits" aria-hidden="true"></span><strong>Habit</strong><small>Build a routine</small></button>
+    <button type="button" data-quick="goals"><span class="nav-icon icon-goals" aria-hidden="true"></span><strong>Goal</strong><small>Set a target</small></button>
+    <button type="button" data-quick="countdowns"><span class="nav-icon icon-countdowns" aria-hidden="true"></span><strong>Event</strong><small>Count down to a date</small></button>
+  </div>
+</dialog>
 <dialog id="mobile-menu" aria-labelledby="menu-title">
-  <header><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="40" height="40"><h2 id="menu-title">Workspace</h2><button type="button" id="close-menu" aria-label="Close menu">×</button></header>
+  <header><img src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="40" height="40"><h2 id="menu-title">All sections</h2><button type="button" id="close-menu" aria-label="Close menu">×</button></header>
   <nav id="mobile-nav" aria-label="Workspace"></nav>
 </dialog>
 <dialog id="dialog" aria-labelledby="form-title"><form id="editor"><header><h2 id="form-title"></h2><button type="button" id="close" aria-label="Close">×</button></header><div id="fields"></div><p id="form-error" role="alert"></p><footer><button type="button" id="remove" class="danger">Delete</button><button type="submit" class="primary">Save</button></footer></form></dialog>

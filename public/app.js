@@ -26,7 +26,8 @@ const sidebar = $('sidebar'), sidebarToggle = $('toggle-sidebar');
 const mobileMenu = $('mobile-menu'), menuButton = $('open-menu');
 const themePreference = 'steady-days:theme';
 const themes = {
-  macaw:{label:'Blue & Gold',color:'#0f1f33',base:'night'},
+  macaw:{label:'Blue & Gold',color:'#0a1320',base:'night'},
+  daylight:{label:'Daylight',color:'#f4f6fa'},
   night:{label:'Steady Night',color:'#241d30'},
   finch:{label:'Finch',color:'#142d26'},
   graphite:{label:'Graphite',color:'#303437'},
@@ -51,6 +52,19 @@ try{
   if(!localStorage.getItem('steady-days:macaw-intro')){localStorage.setItem('steady-days:macaw-intro','1');localStorage.setItem(themePreference,'macaw');}
   applyTheme(localStorage.getItem(themePreference));
 }catch{}
+const isDark = () => (themes[activeTheme].base||activeTheme)==='night';
+function toggleLightDark(){
+  const theme=isDark()?'daylight':'macaw';
+  applyTheme(theme);
+  try{localStorage.setItem(themePreference,theme);}catch{}
+  document.querySelectorAll('[data-theme-toggle]').forEach(control=>{control.outerHTML=themeToggle();});
+  if(data&&route()==='settings')render();
+}
+const themeToggle = () => {
+  const label=isDark()?'Light mode':'Dark mode';
+  return `<button type="button" class="nav-theme" data-theme-toggle aria-label="${label}" title="${label}">
+    <span class="nav-icon icon-${isDark()?'sun':'moon'}" aria-hidden="true"></span><span class="sidebar-label">${label}</span></button>`;
+};
 const sidebarPreference = 'steady-days:compact-sidebar';
 function setSidebarCompact(compact){
   sidebar.classList.toggle('compact',compact);
@@ -65,6 +79,31 @@ sidebarToggle.onclick=()=>{
   try{localStorage.setItem(sidebarPreference,String(compact));}catch{}
 };
 const mobileLayout = matchMedia('(max-width: 850px)');
+const tabs = [['dashboard','Home','dashboard'],['habits','Habits','habits'],['add','Add','plus'],['money','Money','money'],['all','More','all']];
+function renderTabbar(page){
+  const known=tabs.some(([id])=>id===page);
+  $('tabbar').hidden=false;
+  $('tabbar').innerHTML=tabs.map(([id,label,icon])=>{
+    const inner=`<span class="nav-icon icon-${icon}" aria-hidden="true"></span><span>${label}</span>`;
+    if(id==='add')return `<button type="button" class="tab-add" data-tab="add" aria-label="Add new" aria-haspopup="dialog">${inner}</button>`;
+    if(id==='all')return `<button type="button" id="tab-more" data-tab="all" aria-haspopup="dialog" aria-controls="mobile-menu" aria-expanded="false"${known?'':' class="active"'}>${inner}</button>`;
+    return `<a href="#${id}"${id===page?' aria-current="page"':''}>${inner}</a>`;
+  }).join('');
+}
+$('tabbar').addEventListener('click',e=>{
+  const tab=e.target.closest('[data-tab]')?.dataset.tab;
+  if(tab==='add')$('quick-add').showModal();
+  if(tab==='all')openWorkspaceMenu($('tab-more'));
+  if(e.target.closest('a[aria-current]'))window.scrollTo({top:0,behavior:'smooth'});
+});
+$('close-quick-add').onclick=()=>$('quick-add').close();
+$('quick-add').addEventListener('click',e=>{
+  if(e.target===$('quick-add')){$('quick-add').close();return;}
+  const kind=e.target.closest('[data-quick]')?.dataset.quick;
+  if(!kind||!data)return;
+  $('quick-add').close();
+  try{open(kind);}catch(err){toast(err.message);}
+});
 function openWorkspaceMenu(trigger){
   $('mobile-nav').innerHTML=workspaceNavigation(route());
   mobileMenu.showModal();
@@ -75,6 +114,7 @@ $('close-menu').onclick = () => mobileMenu.close();
 mobileMenu.addEventListener('close',()=>{
   menuButton.setAttribute('aria-expanded','false');
   $('dashboard-menu')?.setAttribute('aria-expanded','false');
+  $('tab-more')?.setAttribute('aria-expanded','false');
   main.querySelector('[data-zikr=menu]')?.removeAttribute('aria-expanded');
 });
 mobileMenu.addEventListener('click',e=>{
@@ -83,6 +123,7 @@ mobileMenu.addEventListener('click',e=>{
     if(e.clientY<bounds.top || e.clientY>=bounds.bottom || e.clientX<bounds.left || e.clientX>=bounds.right)mobileMenu.close();
     return;
   }
+  if(e.target.closest('[data-theme-toggle]')){toggleLightDark();return;}
   if(e.target.closest('[data-signout]')){mobileMenu.close();signOut();return;}
   const link=e.target.closest('a');
   if(!link)return;
@@ -106,7 +147,7 @@ function workspaceNavigation(page,desktop=false){
     <p class="sidebar-group-title" aria-hidden="true">${label}</p>
     ${ids.map(id=>navLink(id,page)+(desktop&&id==='money'&&page===id
       ?`<div class="money-subnav" role="group" aria-label="Money sections">${moneySectionButtons()}</div>`:'')).join('')}
-  </div>`).join('')+`<div class="sidebar-footer">${navLink('settings',page)}<button type="button" class="nav-signout" data-signout aria-label="Sign out" title="Sign out">
+  </div>`).join('')+`<div class="sidebar-footer">${navLink('settings',page)}${themeToggle()}<button type="button" class="nav-signout" data-signout aria-label="Sign out" title="Sign out">
     <span class="nav-icon icon-signout" aria-hidden="true"></span><span class="sidebar-label">Sign out</span></button></div>`;
 }
 async function signOut(){
@@ -114,6 +155,7 @@ async function signOut(){
   login();
 }
 $('nav').addEventListener('click',e=>{
+  if(e.target.closest('[data-theme-toggle]')){toggleLightDark();return;}
   if(e.target.closest('[data-signout]')){signOut();return;}
   const section=e.target.closest('[data-money-view]');
   if(section)selectMoneyView(section.dataset.moneyView);
@@ -227,6 +269,8 @@ function hidePrivateWorkspace(){
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
   menuButton.hidden=true;
+  $('tabbar').hidden=true;
+  if($('quick-add').open)$('quick-add').close();
   sidebar.hidden=true;
   if(mobileMenu.open)mobileMenu.close();
   if(dialog.open)dialog.close();
@@ -368,7 +412,7 @@ function login(){
   hidePrivateWorkspace();
   cigaretteDay='';
   delete main.dataset.page;
-  main.innerHTML=`<div class="login"><img class="login-brand" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="64" height="64"><h1>Welcome back</h1><form id="login" class="tile formstack">
+  main.innerHTML=`<div class="login"><img class="login-brand" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="Steady Days" width="64" height="64"><h1>Welcome back</h1><p class="login-tagline">Your habits, money and learning in one place.</p><form id="login" class="tile formstack">
     ${emailLogin?`<label>Gmail address<input required type="email" name="email" autocomplete="username" autocapitalize="none"></label>`:''}
     <div class="login-password">
       <label for="login-password">${emailLogin?'Steady Days password':'Owner passphrase'}</label>
@@ -376,6 +420,7 @@ function login(){
         <input id="login-password" required type="password" name="password" autocomplete="current-password" autocapitalize="none" spellcheck="false">
         <button type="button" id="login-password-toggle" aria-label="Show password" aria-controls="login-password"><span aria-hidden="true"></span></button>
       </div>
+      ${emailLogin?'<small class="login-hint">Use your Steady Days password, not your Google password.</small>':''}
     </div>
     <button type="submit" class="primary">Sign in</button><p id="login-error" role="alert"></p>
     ${emailLogin?'<button type="button" class="link-button" id="forgot-password">Forgot password?</button>':''}</form></div>`;
@@ -467,7 +512,7 @@ function habitCard(h,due=true){
       <p class="habit-meta">${h.time?esc(h.time)+' · ':''}${esc(status)}${h.reminder?' · Reminder on':''}</p>
       <div class="habit-week" aria-hidden="true">${week}</div>
     </div>
-    <button type="button" class="habit-edit" data-action="edit:habits:${esc(h.id)}" aria-label="Edit ${esc(h.title)}" title="Edit"><span aria-hidden="true">✎</span></button>
+    <button type="button" class="habit-edit" data-action="edit:habits:${esc(h.id)}" aria-label="Edit ${esc(h.title)}" title="Edit"><span class="nav-icon icon-pencil" aria-hidden="true"></span></button>
   </article>`;
 }
 function consistencyCard(h,period,prior){
@@ -1200,7 +1245,7 @@ function renderCountdowns(){
   const actions=event=>`<div class="countdown-actions">
           <button type="button" class="countdown-heart" data-action="countdown-favorite:${esc(event.id)}"
             aria-label="Favourite ${esc(event.title)}" aria-pressed="${event.favorite}">${event.favorite?'♥':'♡'}</button>
-          <button type="button" class="countdown-edit" data-action="edit:countdowns:${esc(event.id)}" aria-label="Edit ${esc(event.title)}" title="Edit"><span aria-hidden="true">✎</span></button>
+          <button type="button" class="countdown-edit" data-action="edit:countdowns:${esc(event.id)}" aria-label="Edit ${esc(event.title)}" title="Edit"><span class="nav-icon icon-pencil" aria-hidden="true"></span></button>
         </div>`;
   const cards=(title,id,list)=>list.length?`<section class="countdown-group" aria-labelledby="countdown-${id}">
     <h2 id="countdown-${id}">${title}</h2><div class="countdown-list">${list.map(event=>{
@@ -1339,10 +1384,18 @@ function renderOverview(){
   const month=currentDay.slice(0,7);
   const budget=data.budgets.filter(b=>b.month===month&&currencyOf(b)==='MVR').reduce((sum,b)=>sum+b.amount,0);
   const monthSpent=totals(month,'MVR').expense;
-  const budgetNote=budget?(monthSpent<=budget?'Under budget':'Over budget'):'This month '+money(monthSpent,'MVR');
   const bar=(value,max,tone)=>`<progress class="tone-${tone}" value="${Math.min(value,max||1)}" max="${max||1}" aria-hidden="true"></progress>`;
+  const entries=data.journal.filter(j=>j.date.slice(0,7)===month).length;
+  const habitItems=[...due].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99')).map(h=>{
+    const done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
+    return `<button type="button" class="today-habit" data-action="habit:${esc(h.id)}" aria-pressed="${done}">
+      <span class="today-check" aria-hidden="true"></span>
+      <span class="today-copy"><strong>${esc(h.title)}</strong><small>${h.time?esc(h.time)+' · ':''}${streak}-day streak</small></span></button>`;
+  }).join('');
+  const short=value=>money(value,'MVR').replace('MVR','').trim();
   main.innerHTML=`<div class="dashboard-content overview">
-    ${canvasHeader('dashboard','Overview',alertsButton())}
+    <header class="top canvas-top home-top">
+      <div class="top-title"><p class="eyebrow">${todayLabel()}</p><h1>Good ${period}, Ibrahim</h1></div>${alertsButton()}</header>
     <section class="quote ov-quote">
       <div class="quote-copy">
         <p class="eyebrow">Daily Islamic reflection</p>
@@ -1351,19 +1404,27 @@ function renderOverview(){
         <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
       </div>
     </section>
-    <section class="ov-hero" aria-label="Today">
-      <div class="ov-hero-copy"><p>${todayLabel()}</p><h2>Good ${period}, Ibrahim</h2>
-        <p>${due.length?(left?`${left} habit${left===1?'':'s'} left for a perfect day.`:'All habits done. A perfect day!'):'No habits scheduled today.'}</p></div>
-      <div class="ov-ring" data-progress="${percent}" role="img" aria-label="${percent} percent of today’s habits done"><span><strong>${percent}%</strong><small>today</small></span></div>
+    <section class="ov-today" aria-labelledby="ov-today-title">
+      <div class="ov-hero">
+        <div class="ov-hero-copy"><h2 id="ov-today-title">Today’s habits</h2>
+          <p>${due.length?(left?`${left} habit${left===1?'':'s'} left for a perfect day.`:'All habits done. A perfect day!'):'No habits scheduled today.'}</p></div>
+        <div class="ov-ring" data-progress="${percent}" role="img" aria-label="${percent} percent of today’s habits done"><span><strong>${completed}/${due.length}</strong></span></div>
+      </div>
+      ${habitItems?`<div class="today-list">${habitItems}</div>`:button('Add a habit','edit:habits')}
+    </section>
+    <section class="ov-money" aria-labelledby="ov-money-title">
+      <div class="ov-money-head"><h2 id="ov-money-title">Spent this month</h2><a class="text-link" href="#money">Open Money</a></div>
+      <p class="ov-money-total"><small>MVR</small> ${short(monthSpent)}</p>
+      ${budget?bar(monthSpent,budget,monthSpent>budget?'pink':'gold'):''}
+      <p class="ov-money-note">${budget?`<strong class="${monthSpent>budget?'is-over':''}">${monthSpent>budget?'Over budget':'Under budget'}</strong> · budget MVR ${short(budget)}`:'No monthly budget set'}</p>
+      <div class="ov-money-foot"><span>Today <strong>MVR ${short(spent)}</strong></span>${button('Add transaction','edit:transactions')}</div>
     </section>
     <div class="ov-stats">
-      <a class="ov-stat" href="#habits"><small>Habits</small><strong>${completed}<span> / ${due.length}</span></strong>${bar(completed,due.length,'mint')}</a>
-      <a class="ov-stat" href="#zikr"><small>Zikr</small><strong>${zk.count.toLocaleString('en-GB')}<span> / ${zk.goal.toLocaleString('en-GB')}</span></strong>${bar(zk.count,zk.goal,'gold')}</a>
+      <a class="ov-stat" href="#zikr"><small>Zikr today</small><strong>${zk.count.toLocaleString('en-GB')}<span> / ${zk.goal.toLocaleString('en-GB')}</span></strong>${bar(zk.count,zk.goal,'gold')}</a>
       <a class="ov-stat" href="#english"><small>Grammar mistakes corrected</small><strong>${english.mastered}<span> / ${english.total}</span></strong><em class="tone-blue">${english.done?english.done+' reviewed today':english.pending?'Review ready':'No saved mistakes'}</em></a>
-      <a class="ov-stat" href="#money"><small>Spent today</small><strong>${money(spent,'MVR').replace('MVR','').trim()}<span> MVR</span></strong><em class="tone-${budget&&monthSpent>budget?'pink':'mint'}">${esc(budgetNote)}</em></a>
     </div>
     <section class="up-next" aria-labelledby="up-next-title"><h2 id="up-next-title">Up next</h2>${overviewUpNext(due)}</section>
-    <button type="button" class="ov-cta" data-action="edit:journal">Write tonight’s journal <span aria-hidden="true">→</span></button>
+    <button type="button" class="ov-cta" data-action="edit:journal"><span>Write tonight’s journal<small>${entries} ${entries===1?'entry':'entries'} this month</small></span><span aria-hidden="true">→</span></button>
   </div>
   ${workspaceAlerts()}`;
   const ring=main.querySelector('.ov-ring');
@@ -1521,6 +1582,7 @@ function render(){
   $('nav').innerHTML=workspaceNavigation(page,true);
   sidebar.hidden=false;
   menuButton.hidden=false;
+  renderTabbar(page);
   main.dataset.page=page;
   const addButton=(kind,label)=>`<button type="button" class="primary add-button" data-action="edit:${kind}" aria-label="${label}" title="${label}"><span aria-hidden="true">+</span></button>`;
   const headerActions={

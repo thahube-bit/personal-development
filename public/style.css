@@ -1783,24 +1783,6 @@ button.money-list-row:hover{background:var(--wash)}
   border-radius:50%;background:var(--accent);box-shadow:inset 0 0 0 2px #0003;transform:rotate(-14deg);
 }
 
-/* Light-gray mobile workspace menu */
-:root:has(#mobile-menu[open]) #mobile-menu{
-  --sidebar-bg:#f1f3f5;--sidebar-text:#232b35;--sidebar-muted:#4a5867;
-  --sidebar-rule:#ccd3db;--sidebar-accent:#325471;
-  color-scheme:light;background:var(--sidebar-bg);color:var(--sidebar-text);
-}
-:root:has(#mobile-menu[open]) #mobile-menu header img{background:#e4e9ef}
-:root:has(#mobile-menu[open]) #mobile-menu #close-menu{background:#e4e9ef;color:var(--sidebar-text)}
-:root:has(#mobile-menu[open]) #mobile-menu :is(nav a,.nav-signout,#close-menu):hover{background:#e3e8ee}
-:root:has(#mobile-menu[open]) #mobile-menu nav a[aria-current=page]{
-  background:#dce6ef;color:var(--sidebar-text);box-shadow:inset 3px 0 var(--sidebar-accent);
-}
-:root:has(#mobile-menu[open]) #mobile-menu nav a .nav-icon{
-  color:color-mix(in srgb,var(--nav-c,var(--sidebar-accent)) 32%,var(--sidebar-text));
-  background:color-mix(in srgb,var(--nav-c,var(--sidebar-accent)) 16%,var(--sidebar-bg));
-}
-:root:has(#mobile-menu[open]) #mobile-menu :focus-visible{outline-color:var(--sidebar-accent)}
-
 /* Zikr practice */
 #zikr-root .zikr-hero{
   --practice-base:var(--dark);
