@@ -1351,6 +1351,31 @@ const alertsButton = () => `<button id="dashboard-alerts" class="secondary dashb
     aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
     <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span></button>`;
 
+const goalIdeas=[
+  ['Pray all five prayers every day','Faith','2027-12-31','Protect my Fajr streak this week.','The base for everything else.'],
+  ['Read the whole Qur’an with its meaning','Faith','2027-12-31','Read 2 pages after Fajr tomorrow.','2 pages a day finishes it in about 10 months.'],
+  ['Walk 30 minutes, 5 days a week','Health','2027-03-31','Walk for 15 minutes after work tomorrow.','More energy and better sleep.'],
+  ['Speak English for 5 minutes without stopping','Learning','2027-04-30','Speak aloud for 5 minutes tonight.','Confidence with guests and in meetings.'],
+  ['Read 12 books','Learning','2027-12-31','Choose the January book and read 10 pages.','One book a month.'],
+  ['Save one month of expenses','Finance','2027-06-30','Move a small amount to savings on payday.','Peace of mind when something goes wrong.'],
+  ['Learn one new skill for my job','Career','2027-06-30','Choose the skill and finish one lesson.','Opens the door to better work.'],
+  ['One phone-free evening with family each week','Other','2027-12-31','Choose the evening for this week.','The people who matter most get your full attention.']
+];
+const goalIdeasHidden='steady-days:goal-ideas-2027-hidden';
+const remainingGoalIdeas=()=>goalIdeas.map((idea,index)=>({idea,index})).filter(({idea})=>!data.goals.some(goal=>goal.title===idea[0]));
+function goalIdeasCard(){
+  try{if(localStorage.getItem(goalIdeasHidden))return '';}catch{}
+  const ideas=remainingGoalIdeas();
+  if(!ideas.length)return '';
+  return `<section class="tile goal-ideas" aria-labelledby="goal-ideas-title">
+    <h2 id="goal-ideas-title" tabindex="-1">Goals for 2027</h2>
+    <p class="muted">Small steps for a better year. Start with two or three. You can edit them after you add them.</p>
+    <ul>${ideas.map(({idea:[title,category,due,next,why],index})=>`<li><div><small>${category==='Other'?'Family':category} · by ${historyDate.format(new Date(due))}</small>
+      <strong>${esc(title)}</strong><span class="muted">${esc(why)}</span><span>First step: ${esc(next)}</span></div>
+      <button type="button" class="secondary" data-action="goal-idea:${index}" aria-label="Add goal: ${esc(title)}">Add</button></li>`).join('')}</ul>
+    <div class="actions">${button('Add all '+ideas.length,'goal-idea:all','primary')}${button('Hide this list','goal-ideas-hide')}</div>
+  </section>`;
+}
 const launcherLabels={self:'Self growth',english:'English',software:'Software',chief:'Engineer',ai:'AI',tides:'Sea tides'};
 function launcher(left){
   const badges={habits:left};
@@ -1570,7 +1595,7 @@ function render(){
     <header class="section-head"><div><small>${esc(g.category)}${g.archived?' · Archived':''}</small><h2>${esc(g.title)}</h2></div>${edit('goals',g.id)}</header>
     ${g.next?`<p class="goal-next">${esc(g.next)}</p>`:''}
     <div class="goal-progress"><small>${g.due?'Due '+historyDate.format(new Date(g.due)):'Progress'}</small><strong>${g.progress}%</strong></div>${meter(g.progress)}
-  </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>`;
+  </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>${goalIdeasCard()}`;
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
   if(page==='youtube')renderYouTube();
@@ -2699,6 +2724,21 @@ main.addEventListener('click',async e=>{
         });
         if(route()==='youtube')main.querySelector(`[data-action="${action}"]`)?.focus({preventScroll:true});
       }finally{control.disabled=false;}
+      return;
+    }
+    if(cmd==='goal-ideas-hide'){
+      try{localStorage.setItem(goalIdeasHidden,'1');}catch{}
+      main.querySelector('.goal-ideas')?.remove();
+      toast('List hidden on this device.');
+      return;
+    }
+    if(cmd==='goal-idea'){
+      const chosen=remainingGoalIdeas().filter(({index})=>kind==='all'||index===Number(kind));
+      if(!chosen.length)return;
+      await modify(next=>next.goals.push(...chosen.map(({idea:[title,category,due,step]})=>
+        ({id:crypto.randomUUID(),title,category,due,next:step,progress:0,archived:false}))));
+      toast(chosen.length===1?'Goal added.':chosen.length+' goals added.');
+      $('goal-ideas-title')?.focus({preventScroll:true});
       return;
     }
     if(cmd==='countdown-favorite'){

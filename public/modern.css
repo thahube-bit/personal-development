@@ -177,6 +177,17 @@
   .app-settings .launcher-icon>span{background:linear-gradient(160deg,#8a93a0,#59626f)}
   .overview .up-next>h2{color:var(--wall-ink)}
 
+  /* goal ideas */
+  .goal-card .section-head{flex-wrap:nowrap;align-items:flex-start}
+  .goal-card .section-head>div{min-width:0}
+  .goal-ideas{display:grid;gap:12px;margin-top:16px}
+  .goal-ideas ul{display:grid;margin:0;padding:0;list-style:none}
+  .goal-ideas li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+  .goal-ideas li div{display:grid;gap:3px;font-size:.92rem;line-height:1.4}
+  .goal-ideas li strong{font-size:1.02rem;font-weight:670}
+  .goal-ideas li small{color:var(--accent);font-size:.82rem;font-weight:620}
+  .goal-ideas .actions{display:flex;flex-wrap:wrap;gap:10px}
+
   /* habits, journal */
   .habit-row .habit-check{width:44px;height:44px;border-radius:50%}
   .habit-row .habit-edit{width:44px;height:44px;min-height:44px}
