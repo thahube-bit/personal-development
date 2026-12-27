@@ -12,7 +12,7 @@ import { supportsPush, currentSubscription, subscribe } from './notifications.js
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
 import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86a96fa';
 import { applyZikrBatch, initialZikr, zikrEntry } from './zikr.js?v=15a2ef9c70f8';
-import { createZikrView } from './zikr-view.js?v=0005e1391724';
+import { createZikrView } from './zikr-view.js?v=20261227-zikr';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';

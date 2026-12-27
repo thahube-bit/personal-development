@@ -7,6 +7,7 @@ const weekday = new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'}
 const shortMonth = new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'});
 const monthName = new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
 const fullDate = new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeZone:'UTC'});
+const logDate = new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'});
 const date = day => new Date(day);
 const dateLabel = day => fullDate.format(date(day));
 const clock = seconds => {
@@ -20,7 +21,7 @@ const segment = (options,value,action,label) => `<div class="segmented zikr-tabs
 const metric = (heading,value) => `<div><span>${heading}</span><strong>${value}</strong></div>`;
 
 export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getToday,openWorkspace,escape:esc}){
-  let root, selected='', page='count', range='week', history='period';
+  let root, selected='', page='count', range='week', everyPhrase=false, lastTap=0;
   let month='', chosenDay='', showArchived=false, query='';
   let pending=[], batches=[], wait, writing=false, error='', generation=0;
   let timer, audio;
@@ -118,16 +119,16 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     if(timer){
       state=preview();
       const counter=state.counters.find(c=>c.id===timer.id);
-      const reached=!counter||counter.archived||zikrEntry(state,counter,timer.day).count>=counter.goal;
+      const ended=!counter||counter.archived||(timer.auto&&now-lastTap>60000);
       const rollover=getToday()!==timer.day;
       const end=rollover?Math.min(now,Date.parse(zikrDayOffset(timer.day,1))-5*3600000):now;
       const elapsed=Math.max(0,Math.floor((end-timer.since)/1000));
-      if(elapsed&&(stop||reached||rollover||elapsed>=10)){
+      if(elapsed&&(stop||ended||rollover||elapsed>=10)){
         add({type:'time',id:timer.id,day:timer.day,seconds:elapsed});
         timer.since+=elapsed*1000;
         state=undefined;
       }
-      if(stop||reached||rollover)timer=null;
+      if(stop||ended||rollover)timer=null;
     }
     if(!root?.isConnected||page!=='count')return;
     const display=el('zikr-timer');
@@ -136,11 +137,10 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     const c=getActive(state);
     const saved=Object.values(state.days[c.id]??{}).reduce((total,entry)=>total+entry.seconds,0);
     const running=timer?.id===c.id;
-    const reached=zikrEntry(state,c,getDay()).count>=c.goal;
     display.textContent=clock(saved+(running?Math.max(0,Math.floor((now-timer.since)/1000)):0));
     const control=el('zikr-timer-button');
-    control.disabled=reached&&!running;
-    control.textContent=running?'Pause timer':reached?'Goal reached':saved?'Resume timer':'Start timer';
+    control.setAttribute('aria-pressed',String(running));
+    el('zikr-timer-label').textContent=running?'Pause timer':'Start timer';
   }
 
   function pause(){
@@ -155,7 +155,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     selected='';
     page='count';
     range='week';
-    history='period';
+    everyPhrase=false;
     month=chosenDay=query=error='';
     showArchived=false;
     pending=[];
@@ -169,63 +169,30 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     return [...order.map(id=>active.find(c=>c.id===id)).filter(Boolean),...active.filter(c=>!order.includes(c.id))];
   }
 
-  function roundCount(entry){
-    return zikrRoundProgress(entry)||((entry.count>entry.offset)?entry.size:0);
-  }
-
   function countPanel(state,c){
-    const phrases=practicePhrases(state);
-    return `<section class="zikr-hero" aria-labelledby="zikr-phrase">
-      <div class="zikr-hero-tools">
-        <h1 class="visually-hidden">Zikr counter</h1>
-        ${button('<span class="nav-icon icon-menu" aria-hidden="true"></span> Zikr menu','menu','class="zikr-quiet zikr-menu-button" aria-haspopup="dialog"')}
-        <div class="zikr-today"><strong id="zikr-today-total"></strong><span>today</span></div>
+    const phrases=practicePhrases(state), single=phrases.length<2?'disabled':'';
+    return `<section class="zk-counter" aria-labelledby="zikr-phrase">
+      <div class="zk-phrase">
+        ${button('‹','next:-1',`class="zk-step" aria-label="Previous phrase" ${single}`)}
+        <div class="zk-phrase-text">${phraseText(c,'zikr-phrase')}</div>
+        ${button('›','next:1',`class="zk-step" aria-label="Next phrase" ${single}`)}
       </div>
-      <div class="zikr-phrase">
-        ${phraseText(c,'zikr-phrase')}
-        ${button('↗','read','class="zikr-read" aria-label="Read full phrase"')}
-      </div>
-      <div class="zikr-stage">
-        <div class="zikr-ring" id="zikr-ring">
-          <button type="button" class="zikr-tap" data-zikr="tap" aria-label="Add one zikr" aria-describedby="zikr-count zikr-round-label">
-            <strong id="zikr-count"></strong>
-            <span>Tap to count</span>
-          </button>
-        </div>
-        <p class="zikr-round-label" id="zikr-round-label"></p>
+      <div class="zk-ring" id="zikr-ring">
+        <button type="button" class="zk-tap" data-zikr="tap" aria-label="Add one zikr" aria-describedby="zikr-count zikr-target">
+          <strong id="zikr-count"></strong><span id="zikr-target"></span>
+        </button>
       </div>
       <p class="visually-hidden" id="zikr-milestone" role="status"></p>
-      <div class="zikr-practice-actions">
-        ${button('Undo tap','undo','class="zikr-quiet" id="zikr-undo"')}
-        ${button('Reset round','round','class="zikr-quiet" id="zikr-round"')}
-        ${button('Next zikr','next',`class="zikr-next" ${phrases.length<2?'disabled':''}`)}
+      <div class="zk-actions">
+        ${button('Undo','undo','class="secondary" id="zikr-undo"')}
+        ${button('<span id="zikr-timer-label">Start timer</span><strong id="zikr-timer">00:00</strong>','timer','class="secondary zk-timer" id="zikr-timer-button"')}
       </div>
-      <div class="zikr-counter-footer">
-        <div class="zikr-goal">
-          <div><span>Daily goal</span><strong id="zikr-goal-number"></strong></div>
-          <progress id="zikr-goal" max="${c.goal}" value="0" aria-label="Daily goal"></progress>
-        </div>
-        <section class="zikr-session" aria-label="Total practice time for this phrase">
-          <div><span>Total time</span><strong id="zikr-timer">00:00</strong></div>
-          ${button('Start timer','timer','class="zikr-quiet" id="zikr-timer-button"')}
-        </section>
+      <div class="zikr-metrics">
+        <div><span>All zikr today</span><strong id="zikr-today-total"></strong></div>
+        <div><span>Day streak</span><strong id="zikr-streak"></strong></div>
+        <div><span>All time</span><strong id="zikr-lifetime"></strong></div>
       </div>
     </section>`;
-  }
-
-  function showCounterMenu(state,c){
-    const dialog=el('zikr-dialog');
-    dialog.innerHTML=`<header><h2 id="zikr-form-title">Zikr menu</h2>${button('×','close','class="secondary" aria-label="Close"')}</header>
-      <label>Active phrase <select id="zikr-select">
-        ${practicePhrases(state).map(phrase=>`<option value="${esc(phrase.id)}" ${phrase.id===c.id?'selected':''}>${esc(phrase.title)}</option>`).join('')}
-      </select></label>
-      <div class="zikr-menu-actions">
-        ${button('Edit phrase','edit:'+c.id,'class="secondary"')}
-        ${button('Phrases','page:phrases','class="secondary"')}
-        ${button('History','page:history','class="secondary"')}
-        ${button('Workspace','workspace','class="secondary"')}
-      </div>`;
-    dialog.showModal();
   }
 
   function phraseText(c,heading){
@@ -234,27 +201,20 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
       ${c.meaning?`<p class="zikr-meaning">${esc(c.meaning)}</p>`:''}`;
   }
 
-  function showPhrase(c){
-    const dialog=el('zikr-dialog');
-    dialog.innerHTML=`<header><p class="eyebrow">Zikr phrase</p>${button('×','close','class="secondary" aria-label="Close"')}</header>
-      <div class="zikr-full-phrase">${phraseText(c,'zikr-form-title')}</div>`;
-    dialog.showModal();
-  }
-
   function paintCount(state,c){
-    const day=getDay(), entry=zikrEntry(state,c,day);
-    const progress=roundCount(entry), rounds=zikrRounds(entry);
-    const count=el('zikr-count');
+    const day=getDay(), entry=zikrEntry(state,c,day), summary=zikrSummary(state,c.id,day);
+    const count=el('zikr-count'), reached=entry.count>=c.goal, extra=entry.count-c.goal;
     count.textContent=format(entry.count);
     count.classList.toggle('long-count',count.textContent.length>4);
+    // The ring fills once for the daily target and stays full. The count never goes back.
+    el('zikr-ring').style.setProperty('--zikr-progress',`${Math.min(100,entry.count/c.goal*100)}%`);
+    el('zikr-ring').classList.toggle('reached',reached);
+    el('zikr-target').textContent=!reached?`of ${format(c.goal)} today`:extra?`Target reached · ${format(extra)} extra`:'Target reached';
     el('zikr-today-total').textContent=format(state.counters.reduce((total,phrase)=>
       total+zikrEntry(state,phrase,day).count,0));
-    el('zikr-ring').style.setProperty('--zikr-progress',`${progress/entry.size*100}%`);
-    el('zikr-round-label').textContent=`${format(progress)} / ${format(entry.size)} this round · ${format(rounds)} completed`;
-    el('zikr-goal-number').textContent=`${format(entry.count)} / ${format(c.goal)}${entry.count>=c.goal?' · reached':''}`;
-    el('zikr-goal').value=Math.min(entry.count,c.goal);
+    el('zikr-streak').textContent=format(summary.streak);
+    el('zikr-lifetime').textContent=format(summary.lifetime);
     el('zikr-undo').disabled=entry.count===entry.offset;
-    el('zikr-round').disabled=entry.count===entry.offset;
   }
 
   function counterRows(state){
@@ -263,9 +223,10 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     return shown.map(c=>{
       const today=zikrEntry(state,c,getDay());
       return `<article class="zikr-list-row">
-        <div><h3>${esc(c.title)}</h3>
+        <div class="zk-row-copy"><h3>${esc(c.title)}</h3>
           ${c.arabic?`<p lang="ar" dir="rtl" class="zikr-list-arabic">${esc(c.arabic)}</p>`:''}
-          <p class="muted">${format(today.count)} today · ${format(c.size)} per round · goal ${format(c.goal)}</p></div>
+          <p class="muted">${format(today.count)} today · target ${format(c.goal)}</p>
+          <progress value="${Math.min(today.count,c.goal)}" max="${c.goal}" aria-hidden="true"></progress></div>
         <div class="actions">
           ${c.archived?button('History','view:'+c.id,'class="secondary"'):button('Count','use:'+c.id,'class="secondary"')}
           ${button('Edit','edit:'+c.id,`class="secondary" aria-label="Edit ${esc(c.title)}"`)}
@@ -290,33 +251,48 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     </section>`;
   }
 
-  function periodPanel(entries,today){
-    const stats=zikrPeriod(entries,today,range);
-    const maximum=Math.max(1,...stats.slots.map(s=>s.count));
+  function periodPanel(entries,today,goal){
+    const stats=zikrPeriod(entries,today,range), weekly=range==='week';
     const labels={week:'Last 7 days',month:'Last 30 days',year:'Last 12 months'};
-    return `<section class="tile zikr-history">
-      <div class="section-head"><h2>${labels[range]}</h2><strong>${format(stats.count)} total</strong></div>
-      ${segment([['week','Week'],['month','Month'],['year','Year']],range,'range','History period')}
-      ${stats.count?`<div class="zikr-bars" style="--columns:${stats.slots.length}" aria-label="Counts by ${stats.monthly?'month':'day'}">
-        ${stats.slots.map(({key,count},i)=>{
-          const d=date(stats.monthly?key+'-01':key);
-          const label=stats.monthly?shortMonth.format(d):range==='week'?weekday.format(d):d.getUTCDate();
-          const show=range==='week'||i===stats.slots.length-1||(i<stats.slots.length-2&&i%(stats.monthly?2:7)===0);
-          return `<div class="zikr-bar" title="${esc(stats.monthly?monthName.format(d):dateLabel(key))}: ${format(count)}"><span class="visually-hidden">${stats.monthly?monthName.format(d):dateLabel(key)}, ${format(count)}</span>
-            <i aria-hidden="true" style="--height:${count/maximum*100}%"></i>
-            <small aria-hidden="true">${show?label:''}</small></div>`;
-        }).join('')}
-      </div>`:'<p class="empty">Your first count will appear here.</p>'}
-      <div class="zikr-metrics zikr-period-metrics">
-        ${metric('Average per day',number.format(Math.round(stats.count/stats.days*10)/10))}
-        ${metric('Active days',format(stats.activeDays))}
-        ${metric('Rounds',format(stats.rounds))}
-        ${metric('Timed practice',clock(stats.seconds))}
-      </div>
-    </section>`;
+    const before=stats.monthly?0:zikrPeriod(entries,zikrDayOffset(today,-stats.slots.length),range).count;
+    const change=before?Math.round((stats.count-before)/before*100):0;
+    const highest=Math.max(1,...stats.slots.map(slot=>slot.count),goal&&!stats.monthly?goal:0);
+    const unit=10**Math.floor(Math.log10(highest));
+    const top=[1,2,4,6,8,10].map(step=>step*unit).find(value=>value>=highest);
+    const best=Object.entries(entries).filter(([day])=>day<=today&&day>=(stats.monthly?stats.slots[0].key+'-01':stats.slots[0].key))
+      .reduce((most,[,entry])=>Math.max(most,entry.count),0);
+    const name=key=>stats.monthly?monthName.format(date(key+'-01')):dateLabel(key);
+    return `<section class="tile zk-chart-card" aria-labelledby="zk-chart-title">
+      <div class="zk-chart-head"><div><h2 id="zk-chart-title">${labels[range]}</h2><strong>${format(stats.count)}</strong></div>
+        ${before?`<span class="zk-change ${change<0?'down':''}">${change<0?'↓':'↑'} ${Math.abs(change)}% <small>vs previous ${stats.slots.length} days</small></span>`:''}</div>
+      ${stats.count?`<div class="zk-chart">
+        <div class="zk-axis" aria-hidden="true"><span>${format(top)}</span><span>${format(top/2)}</span><span>0</span></div>
+        <div class="zk-plot" data-columns="${stats.slots.length}">
+          ${goal&&!stats.monthly?`<div class="zk-goal-line" data-height="${goal/top*100}" aria-hidden="true"></div>`:''}
+          ${stats.slots.map(({key,count},i)=>{
+            const d=date(stats.monthly?key+'-01':key), last=i===stats.slots.length-1;
+            const label=stats.monthly?shortMonth.format(d).slice(0,1):weekly?weekday.format(d):d.getUTCDate();
+            const show=weekly||stats.monthly||last||(i%7===0&&i<stats.slots.length-3);
+            return `<div class="zk-bar${last?' current':''}${goal&&!stats.monthly&&count>=goal?' met':''}"><span class="visually-hidden">${name(key)}, ${format(count)}</span>
+              <div aria-hidden="true">${weekly&&count?`<b>${format(count)}</b>`:''}<i data-height="${count/top*100}"></i></div>
+              <small aria-hidden="true">${show?label:''}</small></div>`;
+          }).join('')}
+        </div></div>
+        ${goal&&!stats.monthly?`<p class="zk-legend"><i class="met"></i>Target reached <i></i>Below target <span>Daily target ${format(goal)}</span></p>`:''}`
+      :'<p class="empty">Your first count will appear here.</p>'}
+    </section>
+    <section class="tile" aria-label="Summary for ${labels[range].toLowerCase()}"><dl class="zk-facts">
+      <div><dt>Average per day</dt><dd>${number.format(Math.round(stats.count/stats.days*10)/10)}</dd></div>
+      <div><dt>Active days</dt><dd>${format(stats.activeDays)} of ${format(stats.days)}</dd></div>
+      <div><dt>Best day</dt><dd>${format(best)}</dd></div>
+      <div><dt>Time in zikr</dt><dd>${clock(stats.seconds)}</dd></div></dl></section>
+    ${weekly?`<section class="tile" aria-labelledby="zk-log-title"><h2 id="zk-log-title">Daily log</h2><ul class="zk-log">
+      ${[...stats.slots].reverse().map(({key,count})=>`<li><div><strong>${key===today?'Today':key===zikrDayOffset(today,-1)?'Yesterday':logDate.format(date(key))}</strong>
+        <small>${!count?'No zikr counted':entries[key].seconds?clock(entries[key].seconds)+' timed':'Not timed'}</small></div>
+        <span>${goal&&count>=goal?'<em>Target reached</em>':''}<b>${format(count)}</b></span></li>`).join('')}</ul></section>`:''}`;
   }
 
-  function calendarPanel(entries,today){
+  function calendarPanel(entries,today,goal){
     const todayMonth=today.slice(0,7);
     if(!month)month=todayMonth;
     if(!chosenDay)chosenDay=today;
@@ -340,38 +316,51 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
           return button(i+1,'day:'+day,`class="level-${level}" aria-label="${dateLabel(day)}, ${format(total)} counts" aria-pressed="${day===chosenDay}" ${day>today?'disabled':''} ${day===today?'aria-current="date"':''}`);
         }).join('')}
       </div>
-      <div class="zikr-day-detail"><strong>${dateLabel(chosenDay)}</strong><span>${format(selectedEntry?.count??0)} counts · ${format(selectedEntry?zikrRounds(selectedEntry):0)} rounds · ${clock(selectedEntry?.seconds??0)}</span></div>
+      <div class="zikr-day-detail"><strong>${dateLabel(chosenDay)}</strong><span>${format(selectedEntry?.count??0)} counted · ${clock(selectedEntry?.seconds??0)} timed${goal&&selectedEntry?.count>=goal?' · target reached':''}</span></div>
     </section>`;
   }
 
+  function allEntries(state){
+    const merged={};
+    for(const days of Object.values(state.days))for(const [day,entry] of Object.entries(days)){
+      const total=merged[day]??={count:0,seconds:0,offset:0,banked:0,size:1};
+      total.count+=entry.count;total.seconds+=entry.seconds;
+      total.banked+=zikrRounds(entry);total.offset=total.count;
+    }
+    return merged;
+  }
+
   function stats(state,c,today){
-    const summary=zikrSummary(state,c.id,today);
-    const entry=zikrEntry(state,c,today);
+    const summary=everyPhrase?zikrSummary({days:{all:allEntries(state)}},'all',today):zikrSummary(state,c.id,today);
+    const goal=everyPhrase?0:c.goal;
     return `<section class="tile zikr-stat-summary">
       <label>Phrase <select id="zikr-select">
-        ${state.counters.map(x=>`<option value="${esc(x.id)}" ${x.id===c.id?'selected':''}>${esc(x.title)}${x.archived?' (archived)':''}</option>`).join('')}
+        <option value="*" ${everyPhrase?'selected':''}>All phrases</option>
+        ${state.counters.map(x=>`<option value="${esc(x.id)}" ${!everyPhrase&&x.id===c.id?'selected':''}>${esc(x.title)}${x.archived?' (archived)':''}</option>`).join('')}
       </select></label>
       <div class="zikr-metrics">
-        ${metric('Today',format(entry.count))}
+        ${metric('Today',format(summary.entries[today]?.count??0))}
         ${metric('Day streak',format(summary.streak))}
-        ${metric('All-time count',format(summary.lifetime))}
+        ${metric('All time',format(summary.lifetime))}
       </div>
     </section>
-    ${segment([['period','Period'],['calendar','Calendar']],history,'history','History view')}
-    ${history==='calendar'?calendarPanel(summary.entries,today):periodPanel(summary.entries,today)}`;
+    ${segment([['week','Week'],['month','Month'],['year','Year'],['calendar','Calendar']],range,'range','History period')}
+    ${range==='calendar'?calendarPanel(summary.entries,today,goal):periodPanel(summary.entries,today,goal)}`;
   }
 
   function render(focusAction){
     if(!root?.isConnected)return;
     const state=preview(), c=getActive(state), today=getDay();
-    root.classList.toggle('zikr-counter-screen',page==='count');
     root.innerHTML=`<div class="zikr-module">
-      ${page==='count'?'':segment([['count','Counter'],['phrases','Phrases'],['history','History']],page,'page','Zikr sections')}
+      ${segment([['count','Counter'],['phrases','Phrases'],['history','History']],page,'page','Zikr sections')}
       ${page==='count'?countPanel(state,c):page==='phrases'?library(state):stats(state,c,today)}
       <div class="zikr-save"><p id="zikr-status" role="status"></p><button type="button" data-zikr="retry" id="zikr-retry" class="secondary" hidden>Retry save</button></div>
       <dialog id="zikr-dialog" aria-labelledby="zikr-form-title"></dialog>
     </div>`;
     if(page==='count'){paintCount(state,c);timerTick();}
+    // Sizes are set from script because the site's security policy blocks inline style attributes.
+    root.querySelectorAll('[data-height]').forEach(node=>node.style.setProperty('--height',node.dataset.height+'%'));
+    root.querySelectorAll('[data-columns]').forEach(node=>node.style.setProperty('--columns',node.dataset.columns));
     showSave();
     if(focusAction)root.querySelector(`[data-zikr="${CSS.escape(focusAction)}"]`)?.focus({preventScroll:true});
   }
@@ -384,8 +373,8 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
       <label>Arabic <small>(optional)</small><textarea name="arabic" dir="rtl" rows="2" maxlength="250">${esc(c?.arabic??'')}</textarea></label>
       <label>English meaning <small>(optional)</small><input name="meaning" value="${esc(c?.meaning??'')}" maxlength="240"></label>
       <div class="zikr-form-goals">
-        <label>Count per round<input name="size" type="number" min="1" max="10000" value="${c?.size??33}" required></label>
-        <label>Daily goal<input name="goal" type="number" min="1" max="1000000" value="${c?.goal??100}" required></label>
+        <label>Signal every<input name="size" type="number" min="1" max="10000" value="${c?.size??33}" required></label>
+        <label>Daily target<input name="goal" type="number" min="1" max="1000000" value="${c?.goal??100}" required></label>
       </div>
       ${c?`<label class="check"><input name="archived" type="checkbox" ${c.archived?'checked':''}> Archive phrase and keep its history</label>`:''}
       <p id="zikr-form-error" class="warning" role="alert"></p>
@@ -402,7 +391,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
         el('zikr-form-error').textContent=counter.title?'Keep at least one active counter.':'Enter a phrase name.';
         return;
       }
-      if(timer?.id===counter.id&&(counter.archived||zikrEntry(state,counter,getToday()).count>=counter.goal))pause();
+      if(timer?.id===counter.id&&counter.archived)pause();
       add({type:'counter',day:getToday(),counter});
       dialog.close();
       if(!c){select(counter.id,true);page='count';}
@@ -420,7 +409,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     if(command==='close'){el('zikr-dialog')?.close();return;}
     const today=getToday();
     const state=preview(), c=getActive(state);
-    if(command==='tap'||command==='undo'||command==='round'){
+    if(command==='tap'||command==='undo'){
       if(today!==getDay())return;
       if(timer&&timer.day!==today)pause();
       const before=zikrEntry(state,c,today);
@@ -428,14 +417,11 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
       add({type:command,id:c.id,day:today});
       const next=preview(), entry=zikrEntry(next,c,today);
       if(command==='tap'){
-        if(entry.count>=c.goal){
-          if(timer)pause();
-        }else if(!timer){
-          timer={id:c.id,day:today,since:Date.now()};
-        }
+        lastTap=Date.now();
+        if(!timer)timer={id:c.id,day:today,since:lastTap,auto:true};
         const round=zikrRounds(entry)>zikrRounds(before);
-        signal(next.preferences,round);
-        el('zikr-milestone').textContent=entry.count===c.goal?'Daily goal reached.':round?`${format(zikrRounds(entry))} rounds complete.`:'';
+        signal(next.preferences,round||entry.count===c.goal);
+        el('zikr-milestone').textContent=entry.count===c.goal?'Daily target reached. Keep going.':round?`${format(zikrRounds(entry))} rounds complete.`:'';
       }
       paintCount(next,c);
       timerTick();
@@ -444,21 +430,14 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     }
     if(command==='next'){
       const phrases=practicePhrases(state);
-      const next=phrases[(phrases.indexOf(c)+1)%phrases.length].id;
-      if(next!==c.id){select(next,true);render('tap');}
+      const next=phrases[(phrases.indexOf(c)+Number(value)+phrases.length)%phrases.length].id;
+      if(next!==c.id){select(next,true);render(action);}
       return;
     }
-    if(command==='menu'){showCounterMenu(state,c);return;}
-    if(command==='workspace'){
-      el('zikr-dialog').close();
-      openWorkspace(root.querySelector('[data-zikr="menu"]'));
-      return;
-    }
-    if(command==='read'){showPhrase(c);return;}
     if(command==='edit'||command==='add'){openEditor(state.counters.find(x=>x.id===value));return;}
     if(command==='timer'){
       if(timer)pause();
-      else if(zikrEntry(state,c,today).count<c.goal){
+      else{
         timer={id:c.id,day:today,since:Date.now()};
         timerTick();
       }
@@ -472,8 +451,7 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     }
     if(command==='library')showArchived=value==='archived';
     if(command==='range')range=value;
-    if(command==='history')history=value;
-    if(command==='use'||command==='view'){select(value,command==='use');page=command==='use'?'count':'history';}
+    if(command==='use'||command==='view'){everyPhrase=false;select(value,command==='use');page=command==='use'?'count':'history';}
     if(command==='month'){
       month=zikrMonthOffset(month,Number(value));
       chosenDay=month===today.slice(0,7)?today:month+'-01';
@@ -503,14 +481,10 @@ export function createZikrView({getWorkspace,saveWorkspace,canSave,getDay,getTod
     };
     root.onchange=event=>{
       if(event.target.id==='zikr-select'){
-        select(event.target.value,page==='count');
-        if(page==='count'){
-          el('zikr-dialog').close();
-          render('tap');
-        }else{
-          render();
-          el('zikr-select')?.focus({preventScroll:true});
-        }
+        everyPhrase=event.target.value==='*';
+        if(!everyPhrase)select(event.target.value,false);
+        render();
+        el('zikr-select')?.focus({preventScroll:true});
       }
       if(event.target.dataset.zikrPreference)add({type:'preferences',
         key:event.target.dataset.zikrPreference,enabled:event.target.checked});
