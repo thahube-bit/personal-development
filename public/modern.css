@@ -129,6 +129,47 @@
   .ov-cta{min-height:64px;border-radius:var(--radius);color:var(--on-action,#fff);text-align:left;font-weight:690}
   .ov-cta small{display:block;margin-top:2px;font-size:.84rem;font-weight:550}
 
+  /* home: phone-style launcher */
+  --wall:#6d6f7b;--wall-dark:#4a4c58;--wall-glow:#bdbcbe;--wall-ink:#fff;--ring:#3f4049;--ring-line:#17181c;--search:#121317;--search-ink:#f3f4f6;--search-muted:#a7abb4;
+  &[data-theme=daylight]{--wall:#dfe3ec;--wall-dark:#ccd3e0;--wall-glow:#fbf6ee;--wall-ink:#0f1f33;--ring:#fff;--ring-line:#c0c9d6;--search:#fff;--search-ink:#0f1f33;--search-muted:#52637a}
+  &:has(#main[data-page=dashboard]){background:var(--wall)}
+  body:has(#main[data-page=dashboard]){background:none}
+  body:has(#main[data-page=dashboard])::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+    background:radial-gradient(ellipse 68% 34% at 26% 66%,var(--wall-glow),transparent 72%),radial-gradient(ellipse 70% 40% at 96% 92%,var(--wall-dark),transparent 75%),linear-gradient(170deg,var(--wall-dark),var(--wall) 45%)}
+  .home-top{color:var(--wall-ink)}
+  .home-top .eyebrow{color:var(--wall-ink)}
+  .launcher{display:grid;gap:26px;padding:10px 0 18px}
+  .launcher-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 6px}
+  .launcher-app{position:relative;display:grid;justify-items:center;align-content:start;gap:8px;min-width:0;border-radius:18px;color:var(--wall-ink);text-decoration:none}
+  .launcher-app[hidden]{display:none}
+  .launcher-icon{display:grid;place-items:center;width:66px;height:66px;border:2px solid var(--ring-line);border-radius:23px;background:var(--ring);transition:transform .15s}
+  .launcher-icon>span{display:grid;place-items:center;width:46px;height:46px;border-radius:15px;color:#fff}
+  .launcher-icon .nav-icon{width:25px;height:25px}
+  .launcher-app:active .launcher-icon{transform:scale(.93)}
+  .launcher-label{max-width:100%;font-size:.84rem;font-weight:550;line-height:1.2;text-align:center;overflow-wrap:break-word;text-shadow:0 1px 3px var(--wall-dark)}
+  .launcher-badge{position:absolute;top:-5px;left:calc(50% + 17px);display:grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border-radius:12px;background:#c9302c;color:#fff;font-size:.78rem;font-weight:700}
+  .launcher-empty{margin:0;text-align:center;color:var(--wall-ink)}
+  .launcher-search{display:flex;align-items:center;gap:12px;width:min(100%,320px);height:56px;margin:0 auto;padding:0 20px;border-radius:28px;background:var(--search);color:var(--search-muted)}
+  .launcher-search:focus-within{outline:2px solid var(--action);outline-offset:3px}
+  .launcher-search input{flex:1;min-width:0;height:100%;min-height:0;padding:0;border:0;background:none;box-shadow:none;outline:0;color:var(--search-ink);font-size:1.05rem}
+  .launcher-search input::placeholder{color:var(--search-muted);opacity:1}
+  .app-goals .launcher-icon>span{background:linear-gradient(160deg,#e2564a,#b8322f)}
+  .app-habits .launcher-icon>span{background:linear-gradient(160deg,#2f8df0,#1561c4)}
+  .app-self .launcher-icon>span{background:linear-gradient(160deg,#34a86b,#1b7a4a)}
+  .app-journal .launcher-icon>span{background:linear-gradient(160deg,#f08a3c,#c65a15)}
+  .app-english .launcher-icon>span{background:linear-gradient(160deg,#5a7df5,#3650cf)}
+  .app-youtube .launcher-icon>span{background:linear-gradient(160deg,#e5484d,#a81f2c)}
+  .app-zikr .launcher-icon>span{background:linear-gradient(160deg,#1d2440,#0f1428)}
+  .app-software .launcher-icon>span{background:linear-gradient(160deg,#31363f,#14171c)}
+  .app-chief .launcher-icon>span{background:linear-gradient(160deg,#f0b429,#c98208)}
+  .app-ai .launcher-icon>span{background:linear-gradient(160deg,#8b5cf6,#5b2fd0)}
+  .app-money .launcher-icon>span{background:linear-gradient(160deg,#18a58c,#0c7564)}
+  .app-countdowns .launcher-icon>span{background:linear-gradient(160deg,#e4568f,#ad2c63)}
+  .app-nakaiy .launcher-icon>span{background:linear-gradient(160deg,#4ab4e6,#1f7fb8)}
+  .app-tides .launcher-icon>span{background:linear-gradient(160deg,#1f6fb5,#0d4478)}
+  .app-settings .launcher-icon>span{background:linear-gradient(160deg,#8a93a0,#59626f)}
+  .overview .up-next>h2{color:var(--wall-ink)}
+
   /* habits, journal */
   .habit-row .habit-check{width:44px;height:44px;border-radius:50%}
   .habit-row .habit-edit{width:44px;height:44px;min-height:44px}
@@ -165,10 +206,11 @@
 
   @media(min-width:1100px){
     .overview{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start;max-width:1080px;gap:18px}
-    .overview :is(.home-top,.ov-quote){grid-column:1/-1}
-    .ov-today{grid-column:1;grid-row:3/span 2}
-    .ov-money{grid-column:2;grid-row:3}
-    .ov-stats{grid-column:2;grid-row:4}
+    .overview :is(.home-top,.launcher,.ov-quote){grid-column:1/-1}
+    .launcher-grid{grid-template-columns:repeat(8,minmax(0,1fr))}
+    .ov-today{grid-column:1;grid-row:4/span 2}
+    .ov-money{grid-column:2;grid-row:4}
+    .ov-stats{grid-column:2;grid-row:5}
     .up-next{grid-column:1/-1}
     .ov-cta{grid-column:1/-1}
   }

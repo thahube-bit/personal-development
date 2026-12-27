@@ -1370,6 +1370,36 @@ function overviewUpNext(due){
       <span class="up-next-copy"><strong>${esc(i.title)}</strong><small>${esc(i.sub)}</small></span>
       <span class="up-next-value">${esc(i.value)}</span></a>`).join('')||'<p class="empty">Nothing coming up. Add a goal, habit or countdown.</p>';
 }
+const launcherLabels={self:'Self growth',english:'English',software:'Software',chief:'Engineer',ai:'AI',tides:'Sea tides'};
+function launcher(left){
+  const badges={habits:left};
+  const ids=[...navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard'),'settings'];
+  return `<section class="launcher" aria-label="All sections">
+    <div class="launcher-grid">${ids.map(id=>`<a class="launcher-app app-${id}" href="#${id}" data-search="${esc((pages[id]+' '+(launcherLabels[id]||'')).toLowerCase())}">
+      <span class="launcher-icon" aria-hidden="true"><span><span class="nav-icon icon-${id}"></span></span></span>
+      ${badges[id]?`<span class="launcher-badge"><span aria-hidden="true">${badges[id]}</span><span class="visually-hidden">${badges[id]} left today, </span></span>`:''}
+      <span class="launcher-label">${launcherLabels[id]||pages[id]}</span></a>`).join('')}</div>
+    <p class="launcher-empty" role="status" hidden>No section with that name.</p>
+    <form class="launcher-search" role="search"><span class="nav-icon icon-search" aria-hidden="true"></span>
+      <input type="search" placeholder="Search" aria-label="Search sections" autocomplete="off" enterkeyhint="go"></form>
+  </section>`;
+}
+function connectLauncher(){
+  const form=main.querySelector('.launcher-search'), input=form.querySelector('input');
+  const apps=[...main.querySelectorAll('.launcher-app')];
+  const filter=()=>{
+    const text=input.value.trim().toLowerCase();
+    apps.forEach(app=>{app.hidden=!app.dataset.search.includes(text);});
+    main.querySelector('.launcher-empty').hidden=apps.some(app=>!app.hidden);
+    main.querySelector('.launcher').scrollIntoView({block:'nearest'});
+  };
+  input.oninput=filter;
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const match=input.value.trim()&&apps.find(app=>!app.hidden);
+    if(match)location.hash=match.hash;
+  };
+}
 function renderOverview(){
   const q=dailyQuote(currentDay);
   const english=grammarMistakeQueue(data.grammarBookScores,data.grammarMistakePractice,currentDay);
@@ -1396,6 +1426,7 @@ function renderOverview(){
   main.innerHTML=`<div class="dashboard-content overview">
     <header class="top canvas-top home-top">
       <div class="top-title"><p class="eyebrow">${todayLabel()}</p><h1>Good ${period}, Ibrahim</h1></div>${alertsButton()}</header>
+    ${launcher(left)}
     <section class="quote ov-quote">
       <div class="quote-copy">
         <p class="eyebrow">Daily Islamic reflection</p>
@@ -1427,6 +1458,7 @@ function renderOverview(){
     <button type="button" class="ov-cta" data-action="edit:journal"><span>Write tonight’s journal<small>${entries} ${entries===1?'entry':'entries'} this month</small></span><span aria-hidden="true">→</span></button>
   </div>
   ${workspaceAlerts()}`;
+  connectLauncher();
   const ring=main.querySelector('.ov-ring');
   ring.style.setProperty('--progress',percent+'%');
   updateDashboardAlerts();
