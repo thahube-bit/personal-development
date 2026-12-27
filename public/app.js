@@ -1351,25 +1351,6 @@ const alertsButton = () => `<button id="dashboard-alerts" class="secondary dashb
     aria-label="Notifications" aria-haspopup="dialog" aria-controls="dashboard-alert-dialog">
     <span class="nav-icon icon-bell" aria-hidden="true"></span><span id="dashboard-alert-count" class="dashboard-alert-count" aria-hidden="true" hidden></span></button>`;
 
-function zikrToday(){
-  const state=data.zikr||initialZikr();
-  const active=state.counters.filter(c=>!c.archived);
-  return {count:active.reduce((sum,c)=>sum+zikrEntry(state,c,currentDay).count,0),goal:active.reduce((sum,c)=>sum+c.goal,0)};
-}
-function overviewUpNext(due){
-  const items=[];
-  const event=[...(data.countdowns||[])].filter(e=>e.date>=currentDay).sort((a,b)=>a.date.localeCompare(b.date))[0];
-  if(event){const days=countdownDays(currentDay,event.date);
-    items.push({href:'countdowns',tone:'pink',icon:'countdowns',title:event.title,sub:'Countdown',value:days===0?'Today':days+(days===1?' day':' days')});}
-  const habit=due.filter(h=>!h.logs.includes(currentDay)).sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'))[0];
-  if(habit)items.push({href:'habits',tone:'mint',icon:'habits',title:habit.title,sub:'Habit · not done yet',value:habit.time||'Today'});
-  const goal=data.goals.filter(g=>!g.archived&&g.progress<100).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'))[0];
-  if(goal)items.push({href:'goals',tone:'gold',icon:'goals',title:goal.title,sub:goal.due?'Goal · due '+historyDate.format(new Date(goal.due)):'Goal',value:goal.progress+'%'});
-  return items.map(i=>`<a class="up-next-row tone-${i.tone}" href="#${i.href}">
-      <span class="up-next-icon" aria-hidden="true"><span class="nav-icon icon-${i.icon}"></span></span>
-      <span class="up-next-copy"><strong>${esc(i.title)}</strong><small>${esc(i.sub)}</small></span>
-      <span class="up-next-value">${esc(i.value)}</span></a>`).join('')||'<p class="empty">Nothing coming up. Add a goal, habit or countdown.</p>';
-}
 const launcherLabels={self:'Self growth',english:'English',software:'Software',chief:'Engineer',ai:'AI',tides:'Sea tides'};
 function launcher(left){
   const badges={habits:left};
@@ -1402,65 +1383,22 @@ function connectLauncher(){
 }
 function renderOverview(){
   const q=dailyQuote(currentDay);
-  const english=grammarMistakeQueue(data.grammarBookScores,data.grammarMistakePractice,currentDay);
-  const due=data.habits.filter(h=>scheduled(h,currentDay));
-  const completed=due.filter(h=>h.logs.includes(currentDay)).length;
-  const percent=due.length?Math.round(100*completed/due.length):0;
-  const left=due.length-completed;
+  const left=data.habits.filter(h=>scheduled(h,currentDay)&&!h.logs.includes(currentDay)).length;
   const hour=Number(habitClock().slice(0,2));
   const period=hour<12?'morning':hour<18?'afternoon':'evening';
-  const zk=zikrToday();
-  const spent=data.transactions.filter(t=>t.type==='expense'&&t.date===currentDay&&accountCurrency(t.account)==='MVR').reduce((sum,t)=>sum+t.amount,0);
-  const month=currentDay.slice(0,7);
-  const budget=data.budgets.filter(b=>b.month===month&&currencyOf(b)==='MVR').reduce((sum,b)=>sum+b.amount,0);
-  const monthSpent=totals(month,'MVR').expense;
-  const bar=(value,max,tone)=>`<progress class="tone-${tone}" value="${Math.min(value,max||1)}" max="${max||1}" aria-hidden="true"></progress>`;
-  const entries=data.journal.filter(j=>j.date.slice(0,7)===month).length;
-  const habitItems=[...due].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99')).map(h=>{
-    const done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
-    return `<button type="button" class="today-habit" data-action="habit:${esc(h.id)}" aria-pressed="${done}">
-      <span class="today-check" aria-hidden="true"></span>
-      <span class="today-copy"><strong>${esc(h.title)}</strong><small>${h.time?esc(h.time)+' · ':''}${streak}-day streak</small></span></button>`;
-  }).join('');
-  const short=value=>money(value,'MVR').replace('MVR','').trim();
   main.innerHTML=`<div class="dashboard-content overview">
     <header class="top canvas-top home-top">
       <div class="top-title"><p class="eyebrow">${todayLabel()}</p><h1>Good ${period}, Ibrahim</h1></div>${alertsButton()}</header>
+    <section class="home-reflection" aria-labelledby="reflection-title">
+      <header><h2 id="reflection-title">Daily Islamic reflection</h2>
+        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Qur’an ${q.ref} <span aria-hidden="true">↗</span></a></header>
+      <blockquote>${esc(q.text)}</blockquote>
+      <p>${esc(q.reflection)}</p>
+    </section>
     ${launcher(left)}
-    <section class="quote ov-quote">
-      <div class="quote-copy">
-        <p class="eyebrow">Daily Islamic reflection</p>
-        <blockquote>${esc(q.text)}</blockquote>
-        <p class="quote-reflection">${esc(q.reflection)}</p>
-        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a>
-      </div>
-    </section>
-    <section class="ov-today" aria-labelledby="ov-today-title">
-      <div class="ov-hero">
-        <div class="ov-hero-copy"><h2 id="ov-today-title">Today’s habits</h2>
-          <p>${due.length?(left?`${left} habit${left===1?'':'s'} left for a perfect day.`:'All habits done. A perfect day!'):'No habits scheduled today.'}</p></div>
-        <div class="ov-ring" data-progress="${percent}" role="img" aria-label="${percent} percent of today’s habits done"><span><strong>${completed}/${due.length}</strong></span></div>
-      </div>
-      ${habitItems?`<div class="today-list">${habitItems}</div>`:button('Add a habit','edit:habits')}
-    </section>
-    <section class="ov-money" aria-labelledby="ov-money-title">
-      <div class="ov-money-head"><h2 id="ov-money-title">Spent this month</h2><a class="text-link" href="#money">Open Money</a></div>
-      <p class="ov-money-total"><small>MVR</small> ${short(monthSpent)}</p>
-      ${budget?bar(monthSpent,budget,monthSpent>budget?'pink':'gold'):''}
-      <p class="ov-money-note">${budget?`<strong class="${monthSpent>budget?'is-over':''}">${monthSpent>budget?'Over budget':'Under budget'}</strong> · budget MVR ${short(budget)}`:'No monthly budget set'}</p>
-      <div class="ov-money-foot"><span>Today <strong>MVR ${short(spent)}</strong></span>${button('Add transaction','edit:transactions')}</div>
-    </section>
-    <div class="ov-stats">
-      <a class="ov-stat" href="#zikr"><small>Zikr today</small><strong>${zk.count.toLocaleString('en-GB')}<span> / ${zk.goal.toLocaleString('en-GB')}</span></strong>${bar(zk.count,zk.goal,'gold')}</a>
-      <a class="ov-stat" href="#english"><small>Grammar mistakes corrected</small><strong>${english.mastered}<span> / ${english.total}</span></strong><em class="tone-blue">${english.done?english.done+' reviewed today':english.pending?'Review ready':'No saved mistakes'}</em></a>
-    </div>
-    <section class="up-next" aria-labelledby="up-next-title"><h2 id="up-next-title">Up next</h2>${overviewUpNext(due)}</section>
-    <button type="button" class="ov-cta" data-action="edit:journal"><span>Write tonight’s journal<small>${entries} ${entries===1?'entry':'entries'} this month</small></span><span aria-hidden="true">→</span></button>
   </div>
   ${workspaceAlerts()}`;
   connectLauncher();
-  const ring=main.querySelector('.ov-ring');
-  ring.style.setProperty('--progress',percent+'%');
   updateDashboardAlerts();
 }
 
