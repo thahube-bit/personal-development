@@ -1,4 +1,4 @@
-import { accountsBalance, monthly, shift } from './ledger.js';
+import { accountsBalance, totalFlow, netFlow, shift } from './ledger.js?v=20261228-transfers';
 
 export function monthOffset(month, offset){
   const d=new Date(month+'-01T00:00:00Z');
@@ -6,18 +6,18 @@ export function monthOffset(month, offset){
   return d.toISOString().slice(0,7);
 }
 
-export function cashTimeline(transactions,month,range,today){
+export function cashTimeline(transactions,month,range,today,separate){
   const end=today.startsWith(month)?today:shift(monthOffset(month,1)+'-01',-1);
   const days=range==='week'?7:Number(end.slice(8));
   if(range==='year'){
     return Array.from({length:12},(_,i)=>{
-      const m=monthOffset(month,i-11), {income,expense}=monthly(transactions,m);
-      return {label:m,value:income-expense};
+      const m=monthOffset(month,i-11);
+      return {label:m,value:totalFlow(transactions.filter(t=>t.date.startsWith(m)),separate)};
     });
   }
   const amounts=new Map();
   for(const t of transactions){
-    if(t.type!=='transfer')amounts.set(t.date,(amounts.get(t.date)||0)+(t.type==='income'?t.amount:-t.amount));
+    amounts.set(t.date,(amounts.get(t.date)||0)+netFlow(t,separate));
   }
   let value=0;
   return Array.from({length:days},(_,i)=>{
