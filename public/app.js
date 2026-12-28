@@ -1622,7 +1622,7 @@ function render(){
         <header><h2 id="money-more-title">More money tools</h2>
           <button type="button" class="secondary" data-action="money-more-close" aria-label="Close money tools">×</button>
         </header>
-        <div class="money-more-links">${extraMoneyViews.map(key=>moneySectionButton(key,moneyViews[key],true)).join('')}</div>
+        <div class="money-more-links">${extraMoneyViews.map(moneyToolTile).join('')}</div>
       </dialog>
       ${workspaceAlerts()}`);
     renderMoney();
@@ -1679,6 +1679,8 @@ const moneySectionButton=(key,label,mobile,extra=false)=>
     ${extra?'class="money-extra-tab"':''} aria-pressed="${route()==='money'&&key===moneyView}">
     <span class="nav-icon icon-${moneyIcons[key]}" aria-hidden="true"></span><span>${label}</span>
   </button>`;
+const moneyTools={planning:['target','Limits and savings',3],investments:['invest','Your portfolio',6],ask:['ask','Tips to spend less',7],settings:['gear','Categories and exports',8]};
+const moneyToolTile=key=>`<button type="button" data-action="money:${key}" aria-pressed="${key===moneyView}"><span class="mm-badge tone-${moneyTools[key][2]} icon-c-${moneyTools[key][0]}" aria-hidden="true"><i></i></span><b>${moneyViews[key]}</b><small>${moneyTools[key][1]}</small></button>`;
 const moneySectionButtons = (mobile=false) =>
   Object.entries(moneyViews).map(([key,label])=>moneySectionButton(key,mobile&&key==='planning'?'Planning':!mobile&&key==='transactions'?'Transactions':label,mobile,mobile&&extraMoneyViews.includes(key))).join('')+
   (mobile?`<button type="button" class="money-more-tab" data-action="money-more" aria-haspopup="dialog" aria-controls="money-more-dialog"
@@ -1975,54 +1977,146 @@ function renderInvestments(body){
   body.querySelector('.portfolio-bar')?.style.setProperty('--usd-share',share+'%');
   if(accounts.length)moneyChart(body.querySelector('canvas'),combined);
 }
+const moneyQuestions={
+  safe:['Spend less','How much can I spend each day?','wallet',2],
+  buy:['Spend less','Should I buy this?','shop',0],
+  cut:['Spend less','Where can I cut spending?','target',3],
+  small:['Spend less','How much do small purchases cost me?','food',7],
+  days:['Spend less','Which day do I spend the most?','bill',1],
+  nospend:['Spend less','How many no-spend days did I have?','health',5],
+  cash:['My money','How much did I have left?','salary',6],
+  spending:['My money','Where did I spend the most?','shop',4],
+  change:['My money','How did spending change?','transfer',9],
+  recurring:['My money','How much did I spend on recurring expenses?','phone',10],
+  savings:['My money','How much have I saved toward my goals?','piggy',3]
+};
+let buyPrice='';
+const answerBar=(name,value,max,note,tone=3)=>`<div class="mm-line"><div><span>${esc(name)}</span><b>${note}</b></div><progress class="tone-${tone}" max="${Math.max(1,max)}" value="${Math.max(0,value)}" aria-hidden="true"></progress></div>`;
+// Everyday money shared over the days until the next salary (or the end of the month).
+function spendingAllowance(c){
+  const ids=everydayIds(data.accounts,c), soFar=data.transactions.filter(t=>t.date<=currentDay);
+  const balance=data.accounts.filter(a=>ids.has(a.id)&&!a.archived).reduce((sum,a)=>sum+accountsBalance(a,soFar),0);
+  const paid=soFar.filter(t=>t.type==='income'&&accountCurrency(t.account)===c&&/salary|wage|payroll/i.test(t.category)).map(t=>t.date).sort().at(-1);
+  const month=paid&&monthOffset(paid.slice(0,7),1), last=month&&monthEnd(month);
+  let next=paid?(month+paid.slice(7)>last?last:month+paid.slice(7)):'';
+  const salary=next>currentDay;
+  if(!salary)next=shift(monthEnd(currentDay.slice(0,7)),1);
+  const days=countdownDays(currentDay,next);
+  return {balance,days,next,salary,daily:Math.floor(Math.max(0,balance)/days)};
+}
+function moneyAnswer(key,m,c){
+  const month=filter.month, name=monthName(month), list=byCurrency(c).filter(t=>t.date.startsWith(month)&&t.date<=currentDay);
+  const expenses=list.filter(t=>t.type==='expense'), cats=[...m.categories].sort((a,b)=>b[1]-a[1]), none={value:'Nothing yet',text:`No expenses recorded in ${name}.`};
+  const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
+  if(key==='safe'){
+    const a=spendingAllowance(c), until=a.salary?`your next salary, around ${dayName(a.next)}`:'the end of this month';
+    if(a.balance<=0)return {value:money(0,c),text:`Your everyday ${c} accounts have no money left to spend.`,tip:'Buy only what you need until more money comes in.'};
+    return {value:money(a.daily,c),label:'a day',text:`You have ${money(a.balance,c)} in your everyday accounts for ${plural(a.days,'day')}, until ${until}.`,
+      tip:'Keep money for bills first. If you spend less than this today, tomorrow’s amount goes up.'};
+  }
+  if(key==='buy'){
+    const a=spendingAllowance(c), price=Math.round(Number(buyPrice)*100);
+    const form=`<form id="money-buy-form"><label>Price (${c})<input name="price" type="number" inputmode="decimal" min="0.01" max="1000000000" step="0.01" required value="${esc(buyPrice)}" placeholder="0.00"></label><button type="submit" class="primary">Check</button></form>`;
+    if(!(price>0))return {value:'Check before you buy',text:'Type the price. You will see what it does to your daily money.',form};
+    if(price>a.balance)return {value:'Not now',bad:true,text:`This costs more than the ${money(Math.max(0,a.balance),c)} in your everyday accounts.`,form,tip:'Save for it first. You can add it as a savings goal in Goals & budgets.'};
+    const after=Math.floor((a.balance-price)/a.days), used=a.daily?price/a.daily:0;
+    return {value:used<1?'Less than 1 day':plural(Math.round(used),'day'),label:'of your spending money',form,
+      rows:answerBar('Now, each day',a.daily,a.daily,money(a.daily,c),3)+answerBar('After buying, each day',after,a.daily,money(after,c),7),
+      text:`This price is ${reportShare(price/a.balance)} of the ${money(a.balance,c)} you have for ${plural(a.days,'day')}.`,
+      tip:'Ask yourself: Do I need it? Do I already have something like it? Will I still want it tomorrow? If you are not sure, wait 24 hours.'};
+  }
+  if(key==='cut'){
+    if(!expenses.length)return none;
+    const easy=cats.filter(([category])=>['shop','food','car'].includes(categoryIcons.find(([,match])=>match.test(category.toLowerCase()))?.[0])||moneyCategoryKey(category)==='other').slice(0,4);
+    if(!easy.length)return {value:'Already careful',text:`I found no shopping, food or transport spending in ${name}.`};
+    const total=easy.reduce((sum,[,amount])=>sum+amount,0), saved=Math.round(total*.1);
+    return {value:money(saved,c),label:'less each month',text:`That is 10% less on these. In one year it is ${money(saved*12,c)}.`,
+      rows:easy.map(([category,amount])=>answerBar(category,amount,easy[0][1],`${money(amount,c)} → ${money(Math.round(amount*.9),c)}`,categoryTone(category))).join(''),
+      tip:`Start with ${easy[0][0]} only. Set a monthly budget for it, so you can see when you are close to the limit.`,action:['Set a budget','money:planning']};
+  }
+  if(key==='small'){
+    const limit=c==='USD'?1500:20000, small=expenses.filter(t=>t.amount<=limit), total=small.reduce((sum,t)=>sum+t.amount,0);
+    if(!small.length)return {value:money(0,c),text:`No purchases of ${money(limit,c)} or less in ${name}.`};
+    return {value:money(total,c),label:`from ${plural(small.length,'small purchase')}`,text:`Purchases of ${money(limit,c)} or less were ${reportShare(total/m.expense)} of your spending in ${name}.`,
+      rows:[...Map.groupBy(small,t=>t.category||'Other')].map(([category,items])=>[category,items.reduce((sum,t)=>sum+t.amount,0),items.length]).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([category,amount,count],_,all)=>answerBar(`${category} (${count})`,amount,all[0][1],money(amount,c),categoryTone(category))).join(''),
+      tip:'Write a list before you go to the shop, and buy only what is on it.'};
+  }
+  if(key==='days'){
+    const recent=byCurrency(c).filter(t=>t.type==='expense'&&t.date<=currentDay&&t.date>shift(currentDay,-90));
+    if(!recent.length)return {value:'Nothing yet',text:'No expenses recorded in the last 90 days.'};
+    const totals=Array(7).fill(0);
+    for(const t of recent)totals[new Date(t.date).getUTCDay()]+=t.amount;
+    const names=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'], peak=Math.max(...totals), top=totals.indexOf(peak);
+    return {value:names[top],text:`You spent ${money(peak,c)} on ${names[top]}s in the last 90 days. That is ${reportShare(peak/totals.reduce((a,b)=>a+b,0))} of your spending.`,
+      rows:totals.map((amount,i)=>answerBar(names[i],amount,peak,money(amount,c),i===top?7:3)).join(''),tip:`Before each ${names[top]}, decide how much you will spend that day.`};
+  }
+  if(key==='nospend'){
+    if(month>currentDay.slice(0,7))return {value:'Not started',text:`${name} has not started yet.`};
+    const last=month===currentDay.slice(0,7)?Number(currentDay.slice(8)):Number(monthEnd(month).slice(8)), spent=new Set(expenses.map(t=>t.date));
+    let free=0, run=0, best=0;
+    for(let i=0;i<last;i++){if(spent.has(shift(month+'-01',i)))run=0;else{free++;run++;best=Math.max(best,run);}}
+    return {value:plural(free,'day'),label:'without spending',text:`That is out of ${plural(last,'day')} in ${name}, counting ${c} only. Your longest run was ${plural(best,'day')}.`,
+      rows:answerBar('No-spend days',free,last,`${free} of ${last}`,3),tip:'Choose two no-spend days each week. Days you forgot to record also count here, so add every expense.'};
+  }
+  if(key==='cash'){
+    const flow=flowTotals(byCurrency(c).filter(t=>t.date.startsWith(month)),c), moved=flow.total-flow.income+flow.expense, max=Math.max(flow.income,flow.expense);
+    return {value:money(flow.total,c),bad:flow.total<0,text:`This is your net cash flow in ${name}.${moved?` It includes ${moved>0?'+':'−'}${money(Math.abs(moved),c)} from transfers.`:''}`,
+      rows:answerBar('Income',flow.income,max,money(flow.income,c),3)+answerBar('Expenses',flow.expense,max,money(flow.expense,c),0)};
+  }
+  if(key==='spending'){
+    if(!cats.length)return none;
+    return {value:cats[0][0],text:`${money(cats[0][1],c)}, which is ${reportShare(cats[0][1]/m.expense)} of your spending in ${name}.`,rows:cats.slice(0,5).map(([category,amount])=>answerBar(category,amount,cats[0][1],money(amount,c),categoryTone(category))).join('')};
+  }
+  if(key==='change'){
+    const before=monthOffset(month,-1), prior=totals(before,c), delta=m.expense-prior.expense;
+    if(!prior.expense)return {value:'No comparison yet',text:`No expenses are recorded in ${monthName(before)}.`};
+    const up=cats.map(([category,amount])=>[category,amount-(prior.categories.get(category)||0)]).filter(([,more])=>more>0).sort((a,b)=>b[1]-a[1]).slice(0,4);
+    return {value:delta===0?'No change':money(Math.abs(delta),c),label:delta?(delta>0?'more than last month':'less than last month'):'',bad:delta>0,text:`${name}: ${money(m.expense,c)}. ${monthName(before)}: ${money(prior.expense,c)}.${up.length?' These went up the most:':''}`,
+      rows:up.map(([category,more])=>answerBar(category,more,up[0][1],'+'+money(more,c),categoryTone(category))).join('')};
+  }
+  if(key==='recurring'){
+    const recurring=expenses.filter(t=>t.recurring), total=recurring.reduce((sum,t)=>sum+t.amount,0);
+    return {value:money(total,c),text:recurring.length?`${plural(recurring.length,'expense')} marked recurring in ${name}. In one year this is about ${money(total*12,c)}.`:`No expenses in ${name} are marked recurring.`,
+      rows:recurring.sort((a,b)=>b.amount-a.amount).slice(0,5).map(t=>answerBar(t.merchant||t.note||t.category,t.amount,recurring[0].amount,money(t.amount,c),categoryTone(t.category))).join(''),tip:recurring.length?'Stop any subscription you did not use this month.':''};
+  }
+  const goals=data.savings.filter(g=>currencyOf(g)===c), saved=goals.map(g=>savedFor(g.id,data.transactions));
+  if(!goals.length)return {value:'No goals yet',text:`You have no savings goals in ${c}.`,action:['Add a savings goal','money:planning']};
+  const plans=goals.map((g,i)=>savingsPlan(g,saved[i],currentDay)), first=plans.findIndex(plan=>plan.status==='monthly');
+  return {value:money(saved.reduce((a,b)=>a+b,0),c),label:`of ${money(goals.reduce((sum,g)=>sum+g.amount,0),c)}`,text:'Your savings so far:',
+    rows:goals.map((g,i)=>answerBar(g.title,saved[i],g.amount,`${money(saved[i],c)} · ${reportShare(saved[i]/g.amount)}`,3)).join(''),
+    tip:first<0?'':`Save ${money(plans[first].amount,c)} each month to reach “${goals[first].title}” on time.`,action:['Open goals','money:planning']};
+}
 function renderMoneyQuestions(body,m,c){
-  const questions={
-    cash:'How much did I have left?',
-    spending:'Where did I spend the most?',
-    change:'How did spending change?',
-    recurring:'How much did I spend on recurring expenses?',
-    savings:'How much have I saved toward my goals?'
-  };
-  const prior=totals(monthOffset(filter.month,-1),c);
-  const recurring=byCurrency(c).filter(t=>t.type==='expense'&&t.recurring&&t.date.startsWith(filter.month)).reduce((sum,t)=>sum+t.amount,0);
-  const biggest=[...m.categories].sort((a,b)=>b[1]-a[1])[0];
-  const goals=data.savings.filter(g=>currencyOf(g)===c);
-  const delta=m.expense-prior.expense;
-  const monthList=byCurrency(c).filter(t=>t.date.startsWith(filter.month));
-  const moved=movedToSeparate(monthList,c).reduce((sum,{amount})=>sum+amount,0), exchanged=exchangeFlow(monthList,c);
-  const answers={
-    cash:`Income was ${money(m.income,c)} and expenses were ${money(m.expense,c)}.${moved?` You moved ${money(Math.abs(moved),c)} ${moved>0?'to':'back from'} separate accounts.`:''}${exchanged?` Currency exchange ${exchanged>0?'added':'took out'} ${money(Math.abs(exchanged),c)}.`:''} Your net cash flow was ${money(totalFlow(monthList,everydayIds(data.accounts,c)),c)}.`,
-    spending:biggest?`Your largest spending category was ${biggest[0]} at ${money(biggest[1],c)}.`:'There are no recorded expenses in this month.',
-    change:delta===0?`Expenses were unchanged from the previous month at ${money(m.expense,c)}.`:`You spent ${money(Math.abs(delta),c)} ${delta>0?'more':'less'} than the previous month.`,
-    recurring:`Expenses marked recurring totaled ${money(recurring,c)} this month.`,
-    savings:goals.length?goals.map(g=>`${g.title}: ${money(savedFor(g.id,data.transactions),c)} of ${money(g.amount,c)} saved.`).join(' '):'There are no savings goals in this currency.'
-  };
-  const selected=Object.hasOwn(questions,moneyQuestion)?moneyQuestion:'spending';
-  body.innerHTML=`<section class="money-feature money-ask-card">
-      <p class="eyebrow">Your money insights</p><h2>${questions[selected]}</h2>
-      ${selected==='spending'&&biggest?`<div class="money-answer" role="status"><span>${esc(biggest[0])}</span>
-        <strong>${money(biggest[1],c)}</strong><small>${reportShare(biggest[1]/m.expense)} of expenses</small></div>`:
-        `<p class="money-answer" role="status">${esc(answers[selected])}</p>`}
-    </section>`+
-    section('Try asking about…',null,`<div class="money-questions">${Object.entries(questions).map(([key,q],i)=>
-      `<button type="button" class="money-list-row" data-action="money-question:${key}">
-        ${moneyGlyph(['money','money-insights','money-investments','journal','goals'][i])}<span>${q}</span><span aria-hidden="true">›</span>
-      </button>`).join('')}</div>
-      <form id="money-ask-form" class="activity-search-bar">
-        <label><span class="visually-hidden">Ask about your money</span><input name="question" placeholder="Ask about your money…" required></label>
-        <button type="submit" class="primary">Ask</button>
-      </form>
-      <p id="money-ask-feedback" role="status"></p>`);
+  const selected=Object.hasOwn(moneyQuestions,moneyQuestion)?moneyQuestion:'safe';
+  const badge=key=>`<span class="mm-badge tone-${moneyQuestions[key][3]} icon-c-${moneyQuestions[key][2]}" aria-hidden="true"><i></i></span>`;
+  const a=moneyAnswer(selected,m,c);
+  body.innerHTML=`<section class="mm-card mm-answer" aria-labelledby="money-answer-title">
+      <header>${badge(selected)}<h2 id="money-answer-title" tabindex="-1">${moneyQuestions[selected][1]}</h2></header>
+      ${a.form||''}<div role="status"><p class="mm-value ${a.bad?'mm-out':''}"><strong>${esc(a.value)}</strong>${a.label?` <span>${esc(a.label)}</span>`:''}</p>
+      <p>${esc(a.text)}</p>${a.rows?`<div class="mm-lines">${a.rows}</div>`:''}
+      ${a.tip?`<p class="mm-tip"><b>Try this</b>${esc(a.tip)}</p>`:''}</div>
+      ${a.action?button(a.action[0],a.action[1]):''}
+    </section>
+    ${['Spend less','My money'].map(group=>`<section class="mm-group"><h3><span>${group}</span></h3><div class="mm-card">${Object.entries(moneyQuestions).filter(([,q])=>q[0]===group).map(([key,q])=>
+      `<button type="button" class="mm-question" data-action="money-question:${key}" aria-pressed="${key===selected}">${badge(key)}<span>${q[1]}</span><span aria-hidden="true">›</span></button>`).join('')}</div></section>`).join('')}
+    <form id="money-ask-form" class="mm-ask"><label><span class="visually-hidden">Ask about your money</span><input name="question" placeholder="Type a question…" required></label>
+      <button type="submit" class="primary">Ask</button><p id="money-ask-feedback" role="status"></p></form>`;
+  if($('money-buy-form'))$('money-buy-form').onsubmit=e=>{e.preventDefault();buyPrice=e.currentTarget.elements.price.value;render();$('money-answer-title').focus({preventScroll:true});};
   $('money-ask-form').onsubmit=e=>{
     e.preventDefault();
-    const question=e.currentTarget.elements.question.value.trim().toLocaleLowerCase();
-    const key=Object.keys(questions).find(key=>questions[key].toLocaleLowerCase().replace(/[?]/g,'')===question.replace(/[?]/g,''))||
-      (/recurring|subscriptions/.test(question)?'recurring':/sav(e|ed|ings)|goals/.test(question)?'savings':
-        /change|previous|last month/.test(question)?'change':/most|largest|biggest/.test(question)?'spending':
-          /left|cash flow|income/.test(question)?'cash':'');
-    if(key){moneyQuestion=key;render();main.querySelector('.money-ask-card')?.scrollIntoView({block:'nearest'});}
-    else $('money-ask-feedback').textContent='Try one of the suggested questions above.';
+    const question=e.currentTarget.elements.question.value.trim().toLocaleLowerCase(), clean=text=>text.toLocaleLowerCase().replace(/[?]/g,'').trim();
+    const key=Object.keys(moneyQuestions).find(key=>clean(moneyQuestions[key][1])===clean(question))||
+      [['buy',/\bbuy\b|afford|price|worth/],['nospend',/no.?spend|without spending/],['small',/small|little|snack/],['days',/which day|weekday|weekend/],['recurring',/recurring|subscription/],
+        ['cut',/cut|reduce|decrease|less|save money|stop spending/],['safe',/each day|per day|daily|a day|can i spend/],['savings',/saved|savings|goal/],['change',/change|previous|last month|more than/],
+        ['spending',/most|largest|biggest|where/],['cash',/left|cash flow|income|balance/]].find(([,match])=>match.test(question))?.[0];
+    if(key)showMoneyQuestion(key);
+    else $('money-ask-feedback').textContent='I can’t answer that one. Please choose a question above.';
   };
+}
+function showMoneyQuestion(key){
+  moneyQuestion=key;render();
+  window.scrollTo(0,0);
+  $('money-answer-title').focus({preventScroll:true});
 }
 
 function renderMoneySettings(){
@@ -2937,7 +3031,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='report-activity')openReportActivity();
     if(cmd==='money-range'){flowRange=kind;render();}
-    if(cmd==='money-question'){moneyQuestion=kind;render();}
+    if(cmd==='money-question')showMoneyQuestion(kind);
     if(cmd==='ledger'&&Object.hasOwn(ledgerTabs,kind)){
       ledgerTab=kind;
       if(kind==='monthly')openMonth=filter.month;
