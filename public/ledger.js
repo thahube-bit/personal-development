@@ -239,6 +239,11 @@ function validSelfDevelopment(progress){
  return Array.isArray(progress)&&progress.length<=365&&progress.every((r,i)=>r&&typeof r==='object'&&!Array.isArray(r)&&Object.keys(r).every(k=>k==='date'||k==='reflection')&&date(r.date)&&typeof r.reflection==='string'&&r.reflection.length<=240&&(i===0||progress[i-1].date<r.date));
 }
 
+function validYearPlan(done){
+ if(done===undefined)return true;
+ return !!done&&typeof done==='object'&&!Array.isArray(done)&&Object.entries(done).every(([id,day])=>/^([1-9]|1[0-2])-([1-4]-[1-6]|goal)$/.test(id)&&date(day));
+}
+
 export function vocabularyWordKey(word){
   return String(word||'').normalize('NFKC').trim().replace(/\s+/g,' ').replace(/[’]/g,"'").toLocaleLowerCase('en');
 }
@@ -287,7 +292,7 @@ const validExchange = (t,exchange) => exchange
 
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress) || !validYearPlan(d.yearPlan2027)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validVocabularyBuilder(d.vocabularyBuilder) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {

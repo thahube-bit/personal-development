@@ -2,7 +2,7 @@ import { mountReading, mergeReadingProgress, mountCareerDictionary } from './rea
 import { mountDailyStory, storyStatus } from './daily-story.js?v=20261228-english';
 import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
-import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
+import { selfTasks, planMonths, planLevels, planPosition, planWeekDates, monthTasks, setPlanTask, PLAN_YEAR, PLAN_TOTAL } from './self-development.js?v=20261228-plan';
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261228-english';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
@@ -1501,50 +1501,78 @@ const workspaceAlerts = () => `<dialog id="dashboard-alert-dialog" aria-labelled
       <div id="dashboard-alert-list"></div>
     </dialog>`;
 
+const planAreas={Goal:['goals',1],Faith:['zikr',5],Health:['e-heart',0],Family:['e-home',4],Money:['money',3],Mind:['e-brain',2],
+  Engineering:['chief',6],Leadership:['e-team',7],English:['english',10],Digital:['ai',11]};
+function planTaskRow(task,done){
+  const [icon,tone]=planAreas[task.area], date=done[task.id];
+  return `<li class="yp-task ${date?'done':''}"><label><input type="checkbox" data-plan-task="${task.id}" ${date?'checked':''}>
+      <span><strong>${esc(task.title)}</strong><span>${esc(task.how)}</span></span></label>
+    <p><span class="yp-area tone-${tone}"><i class="icon-${icon}" aria-hidden="true"></i>${task.area==='Goal'?'Month goal':task.area}</span>
+      ${date?`<span>Done ${historyDate.format(new Date(date))}</span>`:''}${task.open?`<a href="#${task.open}">Open ${esc(launcherLabels[task.open]||pages[task.open])} <span aria-hidden="true">›</span></a>`:''}</p></li>`;
+}
 function renderSelfDevelopment(){
- const records=data.selfDevelopmentProgress||[],today=currentDay,state=selfDayState(records,today);
- const index=selfSelection?.day===today&&Number.isInteger(selfSelection.index)&&selfSelection.index>=0&&selfSelection.index<=state.available?selfSelection.index:state.available;
- const task=selfTasks[index],record=records[index];
- const canComplete=!record&&!state.completedToday&&!state.finished&&index===state.done;
- const status=state.finished?'You have completed all 365 tasks.':state.completedToday?'Today’s task is complete. Your next task will be ready tomorrow.':record?'This task is complete. Return to today’s task when ready.':'Complete the action, then mark it done.';
- main.insertAdjacentHTML('beforeend',`<div class="self-layout">
- <section class="self-overview">
- <p class="self-eyebrow">365-day program · 10–15 min / day</p>
- <h2>Small steps, lasting change.</h2>
- <div class="self-progress-label"><strong>${state.done} of ${SELF_DAYS} tasks</strong><span>${state.percent}% complete</span></div>
- <progress value="${state.done}" max="${SELF_DAYS}" aria-label="Completed self development tasks"></progress>
- <div class="self-stats"><div><strong>${state.streak}</strong><span>Day streak</span></div><div><strong>${state.remaining}</strong><span>Tasks remaining</span></div><div><strong>${state.completedToday||state.finished?'Done':'Open'}</strong><span>Today</span></div></div>
- </section>
- <article class="self-task" aria-labelledby="self-task-title">
- <div class="self-task-heading"><span>${task.week===53?'Final reflection':'Week '+task.week}</span><span>Day ${task.day} / ${SELF_DAYS}</span></div>
- <div class="self-task-body"><p class="self-theme">${esc(task.theme)}</p><h2 id="self-task-title" tabindex="-1">${esc(task.title)}</h2>
- <h3>Take action</h3><p class="self-action">${esc(task.action)}</p>
- ${canComplete?`<label class="self-reflection">Reflection (optional)<textarea id="self-reflection" maxlength="${SELF_NOTE_MAX}" rows="3" placeholder="What did you learn or change today?"></textarea></label>`:''}
- ${record?`<div class="self-completed"><strong>✓ Completed · ${esc(record.date)}</strong>${record.reflection?`<p>${esc(record.reflection)}</p>`:''}</div>`:''}
- <p class="self-status" role="status">${esc(status)}</p>
- ${canComplete?'<button class="primary self-complete-btn" type="button" id="self-complete">Mark task complete</button>':''}
- <div class="self-controls"><button type="button" class="secondary" id="self-prev" ${index===0?'disabled':''}>‹ Previous</button><button type="button" class="secondary" id="self-today" ${index===state.available?'disabled':''}>${state.finished?'Final task':'Today’s task'} ›</button></div>
- <p id="self-error" class="warning" role="alert"></p></div></article>
- <details class="self-history"><summary>Completed tasks (${state.done})</summary>
- ${state.done?`<label>Review a completed day<select id="self-review"><option value="">Choose a task</option>${records.map((r,i)=>`<option value="${i}">Day ${i+1} · ${esc(selfTasks[i].title)}</option>`).reverse().join('')}</select></label>
- <ul>${records.slice(-7).map((r,i)=>{const j=state.done-Math.min(7,state.done)+i;return `<li><span>Day ${j+1} · ${esc(selfTasks[j].title)}</span><small>${esc(r.date)}</small></li>`;}).reverse().join('')}</ul>`:'<p>No completed tasks yet.</p>'}
- </details></div>`);
- const move=next=>{selfSelection={day:today,index:next};render();$('self-task-title')?.focus({preventScroll:true});$('self-task-title')?.scrollIntoView({block:'start',behavior:'auto'});};
- $('self-prev').onclick=()=>{if(index>0)move(index-1);};
- $('self-today').onclick=()=>move(state.available);
- const review=$('self-review');if(review)review.onchange=e=>{if(e.target.value!=='')move(Number(e.target.value));};
- const complete=$('self-complete');if(complete)complete.onclick=async()=>{
-   if(saving||complete.disabled)return;
-   complete.disabled=true;
-   const reflection=$('self-reflection').value;
-   try{
-     const actualDay=dateKey();
-     if(actualDay!==today)throw Error('A new day has started. Refresh the page and continue.');
-     selfSelection={day:today,index};
-     await modify(workspace=>{workspace.selfDevelopmentProgress=recordSelfDay(workspace.selfDevelopmentProgress||[],actualDay,index,reflection);});
-     if(route()==='self')toast('Self development task completed.');
-   }catch(error){const warning=$('self-error');if(warning)warning.textContent=error.message;if(complete.isConnected)complete.disabled=false;}
- };
+  const done=data.yearPlan2027||{}, now=planPosition(currentDay), shown=selfSelection||now;
+  const month=planMonths[shown.month-1], tasks=month.weeks[shown.week-1];
+  const count=list=>list.filter(task=>done[task.id]).length;
+  const finished=count(tasks), total=count(planMonths.flatMap(monthTasks)), isNow=shown.month===now.month&&shown.week===now.week;
+  const [first,last]=planWeekDates(shown.month,shown.week);
+  // Unfinished tasks from weeks that have already passed.
+  const missed=now.before?[]:planMonths.flatMap(m=>m.weeks.flatMap((week,w)=>m.number<now.month||m.number===now.month&&w+1<now.week?week:[])).filter(task=>!done[task.id]);
+  const list=career=>`<ul class="yp-tasks">${tasks.filter(task=>task.career===career).map(task=>planTaskRow(task,done)).join('')}</ul>`;
+  const next=shown.week<4?[shown.month,shown.week+1]:shown.month<12?[shown.month+1,1]:null;
+  main.insertAdjacentHTML('beforeend',`<div class="en">
+    ${now.before?`<p class="yp-note">Your ${PLAN_YEAR} plan starts on Friday, 1 January. You can start early if you like.</p>`:''}
+    <section class="en-card en-hero" aria-labelledby="plan-title">
+      <div class="en-hero-top"><div><p>${month.name} ${PLAN_YEAR} · ${month.level}</p><h2 id="plan-title" tabindex="-1">${esc(month.theme)}</h2></div>
+        <strong class="en-count" aria-label="${finished} of ${tasks.length} tasks done this week">${finished}<span>/${tasks.length}</span></strong></div>
+      ${stepDots(finished,tasks.length)}
+      <div class="yp-weeks" role="group" aria-label="Weeks of ${month.name}">${month.weeks.map((week,w)=>`<button type="button" data-plan-week="${month.number}-${w+1}" aria-pressed="${w+1===shown.week}">
+        <strong>Week ${w+1}</strong><small>${count(week)===week.length?'Done ✓':planWeekDates(month.number,w+1).join('–')}</small></button>`).join('')}</div>
+      ${isNow?'':`<button type="button" class="secondary" data-plan-week="now">${now.before?'Back to the first week':'Back to this week'}</button>`}
+    </section>
+    ${finished===tasks.length?`<section class="en-card en-pad yp-won"><h2>Week complete. Well done!</h2><p>You finished all ${tasks.length} tasks.</p>${next?`<button type="button" class="primary" data-plan-week="${next.join('-')}">See the next week</button>`:''}</section>`:''}
+    <section class="en-group"><h3>Personal life</h3><div class="en-card">${list(false)}</div></section>
+    <section class="en-group"><h3>Career</h3><div class="en-card">${list(true)}</div></section>
+    <section class="en-group"><h3>Big goal for ${month.name}</h3><div class="en-card"><ul class="yp-tasks">${planTaskRow(month.goal,done)}</ul></div></section>
+    <p class="yp-note">Do the tasks in any order, about one a day. Dates in this week: ${first}–${last} ${month.name}.</p>
+    <p id="plan-error" class="warning" role="alert"></p>
+    ${missed.length?`<button type="button" class="en-card yp-missed" data-plan-week="${missed[0].id.split('-').slice(0,2).join('-')}"><span><strong>${missed.length} ${missed.length===1?'task':'tasks'} left from earlier weeks</strong><small>Catch up when you have time</small></span><span class="en-arrow" aria-hidden="true">›</span></button>`:''}
+    <section class="en-card en-pad"><h2>Your year</h2><p>${total} of ${PLAN_TOTAL} tasks done</p><progress max="${PLAN_TOTAL}" value="${total}" aria-label="Tasks done in ${PLAN_YEAR}"></progress></section>
+    ${planLevels.map((level,l)=>`<section class="en-group"><h3>${level}</h3><div class="en-card">${planMonths.slice(l*4,l*4+4).map(m=>{
+      const all=monthTasks(m), ready=count(all), open=m.weeks.findIndex(week=>count(week)<week.length);
+      return `<button type="button" class="en-row" data-plan-week="${m.number}-${m.number===now.month?now.week:Math.max(0,open)+1}"${m.number===shown.month?' aria-current="true"':''}><span class="en-badge yp-month tone-${m.number-1}" aria-hidden="true">${m.name.slice(0,3)}</span>
+        <span><strong>${m.name}</strong><small>${esc(m.theme)}</small></span><span class="en-pill ${ready===all.length?'done':''}">${ready===all.length?'Done ✓':ready+' of '+all.length}</span></button>`;
+    }).join('')}</div></section>`).join('')}
+    ${earlierProgram()}
+  </div>`);
+  for(const control of main.querySelectorAll('[data-plan-week]'))control.onclick=()=>{
+    const [m,w]=control.dataset.planWeek.split('-').map(Number), tab=!!control.closest('.yp-weeks');
+    selfSelection=control.dataset.planWeek==='now'||m===now.month&&w===now.week?null:{month:m,week:w};
+    render();
+    if(tab)main.querySelector(`.yp-weeks [data-plan-week="${m}-${w}"]`).focus({preventScroll:true});
+    else{window.scrollTo(0,0);$('plan-title').focus({preventScroll:true});}
+  };
+  for(const box of main.querySelectorAll('[data-plan-task]'))box.onchange=async()=>{
+    const id=box.dataset.planTask, complete=box.checked;
+    if(saving){box.checked=!complete;return;}
+    for(const other of main.querySelectorAll('[data-plan-task]'))other.disabled=true;
+    try{
+      await modify(workspace=>{workspace.yearPlan2027=setPlanTask(workspace.yearPlan2027,id,dateKey(),complete);});
+      if(route()!=='self')return;
+      main.querySelector(`[data-plan-task="${id}"]`)?.focus({preventScroll:true});
+      toast(complete?'Task done.':'Task opened again.');
+    }catch(error){
+      const warning=$('plan-error');if(warning)warning.textContent=error.message;
+      if(box.isConnected){box.checked=!complete;for(const other of main.querySelectorAll('[data-plan-task]'))other.disabled=false;}
+      toast(error.message);
+    }
+  };
+}
+// The daily program used before the 2027 plan. Its finished tasks and notes stay readable.
+function earlierProgram(){
+  const records=data.selfDevelopmentProgress||[];
+  if(!records.length)return '';
+  return `<details class="en-card en-form"><summary>Earlier program · ${records.length} done</summary><ul class="yp-earlier">${records.map((record,i)=>`<li><strong>${esc(selfTasks[i].title)}</strong><small>${historyDate.format(new Date(record.date))}</small>${record.reflection?`<p>${esc(record.reflection)}</p>`:''}</li>`).reverse().join('')}</ul></details>`;
 }
 
 function renderCareer(trackId){

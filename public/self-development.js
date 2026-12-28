@@ -52,28 +52,345 @@ const weeks = [
   "Preparing for future setbacks|Identify a likely obstacle~Choose one challenge that could disrupt your routine next month. Describe when it is most likely to happen.|Prepare a fallback~Write a simple fallback for a busy day, such as reducing a study task to a manageable minimum.|Keep resources available~Prepare one useful item or record that would make recovery easier if your routine is interrupted.|Clarify support~Identify a trusted person or appropriate support service you could contact if a difficulty becomes hard to manage.|Practice a reset~Choose a neglected small task and restart it today, without trying to make up for all missed days.|Review a prior setback~Identify what helped you resume progress after a previous disruption. Write one practice to keep.|Make a recovery plan~Write three safe steps for restarting a routine: pause, choose a small action and resume the next opportunity.",
   "Year-end foundations review|Review your first goal~Read the goals you wrote at the start or choose the oldest available note. Describe how your priorities have evolved.|Check your discipline~Review completed actions and identify two routines that became easier to maintain. Choose one to strengthen.|Review relationships~Write one communication or relationship improvement and one person you want to support better.|Review finances~Compare recorded money habits with your financial priorities. Decide one realistic next goal without making impulsive commitments.|Review your learning~List three useful ideas from your reading or career studies and one practical action you took because of them.|Review faith and character~Reflect on how your actions matched your personal values and faith. Renew your intention for a specific improvement.|Plan your next chapter~Write three achievable goals for the coming 90 days, including a small first step and a review date."
 ];
-export const SELF_DAYS=365, SELF_NOTE_MAX=240;
 export const selfTasks=weeks.flatMap((line,w)=>{
  const [theme,...days]=line.split('|');
  return days.map((entry,i)=>{const [title,action]=entry.split('~');return {day:w*7+i+1,week:w+1,theme,title,action};});
 });
 selfTasks.push({day:365,week:53,theme:'Year-end reflection',title:'Write your next chapter',action:'Review your first day’s goals and your recorded reflections. Write three changes you have sustained, one lesson you will carry forward and one specific commitment for the next 90 days. Celebrate your effort.'});
-const previousDay=day=>new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10);
-export function selfDayState(records,today){
- const done=records.length,finished=done>=SELF_DAYS,latest=records.at(-1)?.date;
- const completedToday=!!latest&&latest>=today;
- let streak=0;
- if(latest===today||latest===previousDay(today)){
-   let cursor=latest;
-   for(let i=done-1;i>=0&&records[i].date===cursor;i--){streak++;cursor=previousDay(cursor);}
- }
- return {done,finished,completedToday,streak,available:Math.max(0,Math.min(364,completedToday?done-1:done)),percent:Math.floor(done*100/365),remaining:365-done};
+
+// 2027 plan: 12 months x 4 weeks x 6 tasks (3 life, 3 career), plus one goal each month.
+// Month line: # name|theme|goal|how. Task line: area|title|how|section to open.
+const source=`
+# January|Build your base|Finish 20 days of one small habit|Choose one habit, add it in Habits, and tick it 20 times this month.|habits
+Mind|Write your 3 goals for 2027|Choose one for life, one for career, one for money.|goals
+Faith|Plan your five prayer times around work|Set phone reminders for the two prayers you miss most.
+Health|Choose a fixed sleep time|Sleep and wake at the same time for 5 days this week.
+Engineering|Write what your job includes|List your 10 main duties. Mark the 3 that matter most.
+Engineering|List your 10 most important machines|Write the name, place and what stops if each one fails.
+English|Write a short introduction of yourself|5 sentences: name, job, experience, skills, goal. Say it aloud 5 times.
+Money|Record every expense for 7 days|Include small things like snacks and top-ups.|money
+Mind|Clean your phone|Delete 5 apps you do not need. Turn off notifications you do not use.
+Health|Walk 15 minutes on 4 days|After work is a good time. Slow is fine.
+Engineering|Write tomorrow’s 3 jobs before you leave|Do this every working day this week.
+Leadership|Learn one new thing about each team member|Ask about their skill, their family or what they want to learn.
+Digital|Make one clean folder for work files|Use simple folders: Manuals, Reports, Photos, Certificates.
+Faith|Read 2 pages of Qur’an with meaning, 5 days|Write one line you want to remember.
+Family|Call one relative you have not spoken to|10 minutes. Ask about them first.
+Money|Write all your monthly bills|Write the amount and the date for each one.|money
+Engineering|Start a daily work log|5 lines a day: job, problem, cause, action, what is left.
+English|Learn 10 words you use at work|Write one sentence with each word.|english
+Engineering|Find the manual for your 3 main machines|Save the approved copies in your work folder.
+Faith|Make your Ramadan plan|Choose your Qur’an pages, charity amount and one bad habit to stop.
+Health|Check your weight and blood pressure|Ask the clinic. Write the numbers and today’s date.
+Mind|Review January|Write 3 things that worked and 1 thing to change.|journal
+Leadership|Ask your manager one question|“What one thing should I improve this year?” Write the answer.
+Engineering|Find your 3 most repeated jobs|Use your log. Write how many times each one happened.
+Digital|Learn to make a simple table|Use Excel or Sheets. Make a table of 10 jobs with date and status.
+# February|Discipline and worship|Read Qur’an every day in Ramadan|Ramadan is expected around 8 February. Even one page counts on a busy day.|habits
+Faith|Finish any missed fasts|Do them this week, before Ramadan starts.
+Family|Plan Ramadan with your family|Agree on calls, iftar and who needs help this year.
+Health|Prepare your body for fasting|Drink less coffee, sleep earlier and eat lighter this week.
+Engineering|Plan heavy work before Ramadan|Move hard or hot jobs to cooler hours. Tell your team early.
+Leadership|Agree fair Ramadan working hours|Ask your team who needs which hours. Confirm with your manager.
+English|Write 3 short work updates|Each one: what happened, what we did, what is next.
+Faith|Pray Taraweeh on 5 nights|At the mosque or in your room.
+Mind|No social media until after Asr|Try it for 5 days. Read or rest instead.
+Money|Give a small charity each day|Even 5 rufiyaa. Choose an amount you can keep.|money
+Engineering|Check your 10 machines have a last-service date|Find the date in the records. Mark the missing ones.
+Digital|Put your machine list into a table|Columns: name, place, last service, next service.
+Leadership|Thank one team member clearly|Say what they did and how it helped.
+Faith|Learn the meaning of 3 short surahs|Choose ones you read in prayer.
+Family|Ask forgiveness from one person|A short, honest message is enough.
+Health|Walk 10 minutes after iftar, 4 days|Easy walking helps you feel lighter.
+Engineering|Study one machine for 1 hour|Read the manual. Draw its main parts from memory.|chief
+English|Read one work email aloud every day|5 days. Then write a better version of one.
+Leadership|Write a clear handover note|Include what is finished, what is open, who will do it and when.
+Faith|Keep one Ramadan habit for the year|Choose the one that helped you most.|habits
+Money|Plan your Zakat and Eid spending|Write a limit before you buy anything.|money
+Mind|Write a letter to yourself|What kind of man do you want to be in December?|journal
+Engineering|Check progress on the 3 repeated jobs|Did any get less? Write why.
+Engineering|List jobs waiting for parts|Write the part, date ordered and who to follow up.
+Digital|Take photos before and after 3 jobs|Save them with the date and place in the name.
+# March|Restart strong|Exercise 12 times this month|Walk, swim, football or gym. Add it in Habits and count it.|habits
+Faith|Use the last 10 nights well|Plan extra prayer and du’a. Rest in the day if you can.
+Family|Prepare Eid gifts or messages|Eid is expected around 10 March. Think of someone who is alone.
+Health|Finish Ramadan with good sleep|Plan 7 hours in total, in two parts if needed.
+Engineering|Plan the work for Eid days|Write who is on duty and what to do if something fails.
+Engineering|Learn what planned maintenance is|Write the difference between planned and breakdown work.|chief
+English|Practise 5 polite sentences for guests|Say sorry, explain, give a time, check, thank.
+Family|Spend one full day with family|Or a long video call if you are on the island. Phone away.
+Faith|Fast 2 days of Shawwal|You have the whole month to finish six.
+Health|Exercise 3 times this week|20 minutes each time. Write it down.
+Engineering|Count planned and breakdown jobs|Use last month’s jobs. Write the two numbers.
+Leadership|Hold a 5-minute team talk|Say today’s plan, one safety point, and ask for problems.
+Digital|Set reminders for next service dates|Use your table or phone calendar for your 10 machines.
+Health|Drink water before coffee, 5 days|Keep a bottle where you work.
+Mind|Read 10 pages a day for 5 days|Choose one book for March and April.|english
+Money|Compare Eid spending with your limit|Write the difference. No blame, just learn.|money
+Engineering|Write a checklist for one daily round|Use the approved procedure. Keep it to 10 points.
+Engineering|Test your checklist for 5 days|Ask one team member to use it too. Fix unclear points.
+English|Explain one machine in simple English|Speak for 1 minute. Record it and listen once.
+Mind|Stop one small bad habit for 7 days|If you smoke, make one fixed time of day smoke-free.
+Faith|Pray Fajr on time for 7 days|Put the alarm far from the bed.
+Mind|Review your first 3 months|What improved in your body, faith, money and work?|journal
+Leadership|Teach one skill to one person|Show it, let them do it, then check together.
+Engineering|Reduce one repeated breakdown|Choose one cause. Suggest one fix to your supervisor.
+English|Tell your supervisor your 3 best results|Say each one in one clear sentence. Practise first.
+# April|Take control of money|Save a fixed amount from your salary|Move it on payday, before you spend. Write it in Money.|money
+Money|Find your 3 biggest spending groups|Look at the last 3 months.|money
+Money|Set one monthly spending limit|Choose the group you can reduce most.|money
+Health|Exercise 3 times this week|Add 5 minutes to each session.
+Engineering|Learn your site’s safety rules again|Read permit to work and lockout rules. Ask about one unclear point.
+Engineering|Find 3 safety risks in your area|Take a photo and report them the correct way.
+English|Write a safety report in 5 lines|Place, risk, who may be hurt, action, date.
+Money|Try 2 no-spend days|Only food and real needs on those days.|money
+Mind|Wait 24 hours before buying|Use this rule for anything you did not plan.
+Family|Talk about money with your family|Agree on one shared goal. Stay calm and listen.
+Engineering|Check safety gear for your team|Look for missing or broken items. Make one list.
+Leadership|Ask the team about near misses|Do not blame. Write what we can learn.
+Digital|Make a simple job tracker|Columns: job, place, person, start, finish, status.|software
+Money|List everything you owe|Write amount, date and who. Plan the next payment.|money
+Faith|Give charity in secret|Tell nobody. Any amount.
+Health|Cook or choose 3 better meals|More vegetables and fish, less sugar and fried food.
+Engineering|Check certificates and expiry dates|Yours and the ones for equipment you look after.
+Leadership|Practise giving clear instructions|Say what, where, when and how to check. Ask them to repeat it.
+English|Speak English for 5 minutes without stopping|Talk about your work day. Do it 3 times this week.
+Money|Start an emergency fund|Open or name one account only for emergencies.|money
+Mind|Finish your first book of the year|Write 3 ideas you will use.
+Mind|Finish Basic level: check yourself|What can you do now that was hard in January?|journal
+Engineering|Close 5 old open jobs|Choose the oldest ones. Finish, plan or cancel them properly.
+Engineering|Make a one-page monthly report|Jobs done, open jobs, main problem, next month plan.
+Leadership|Agree on 3 team rules|Ask the team for ideas. Write the rules where all can see them.
+# May|Better family, better character|Have 4 phone-free evenings with family|One each week. If you are away, make a real video call.
+Family|Tell 3 people why you value them|Be exact: “I am thankful because you…”
+Faith|Make a plan for the best 10 days|They are expected around 7 to 16 May. Add dhikr and charity.|zikr
+Mind|Notice your anger for 7 days|Write when it starts. Wait 10 seconds before you answer.
+Engineering|Learn how your site makes power|Draw the flow from fuel to the guest room.|chief
+Engineering|Write daily fuel or power use for 7 days|Use only numbers you are allowed to see.
+English|Learn 10 words about energy|Load, demand, output, loss and so on. Use each in a sentence.|english
+Mind|Say no politely once|Choose a request you cannot do well. Offer another time.
+Family|Visit or call your elders|Ask for one story from their life.
+Health|Exercise 4 times this week|Make one session with a friend.
+Engineering|Find 3 places where energy is wasted|Lights, AC with open doors, leaks, machines left on.
+Digital|Make a chart from 7 days of numbers|Look for one day that is different. Ask why.
+Leadership|Listen without speaking first|In 3 talks, let the other person finish. Repeat what you heard.
+Faith|Fast on the Day of Arafah|Expected around 15 May. Check the official date.
+Family|Fix one broken promise|Do it this week or say sorry and give a new date.
+Money|Check your savings after 5 months|Change the amount if it is too hard or too easy.|money
+Engineering|Work out what one waste costs|Use hours, kW and price per unit. Ask for help if needed.
+Leadership|Share one energy-saving idea|Tell your manager the problem, action, cost and saving.
+English|Present your idea aloud in 2 minutes|Record it. Remove extra words. Do it again.
+Faith|Learn one hadith about good character|Practise it every day for one week.
+Health|Take one real rest day|No work talk, no long scrolling. Sleep, sea, family.
+Mind|Ask 2 people how you can improve|Just say thank you. Do not defend yourself.
+Engineering|Study how your site makes fresh water|Learn the main steps of the RO plant.|chief
+Engineering|Compare water use on 2 days|Write one reason for the difference.
+Leadership|Solve one team problem calmly|Hear both sides. Agree on one action and a date.
+# June|Strong body, clear mind|Exercise 16 times this month|About 4 times a week. Mix walking and strength.|habits
+Health|Choose a simple strength plan|Push-ups, squats and planks, 3 days this week. Stop if it hurts.
+Mind|Write your top 3 jobs every morning|Do the hardest one first. 5 days.
+Faith|Say morning and evening adhkar, 5 days|Use the Zikr page to count.|zikr
+Engineering|List critical spare parts|Choose parts that would stop a service if they are missing.
+Engineering|Check stock for 10 critical parts|Compare the real number with the record.
+English|Write one email asking for a price|Part name, number, quantity, date needed, thank you.
+Health|Book a health check|Ask what tests are right for your age. Go or fix the date.
+Mind|Do 25 minutes of deep work, 4 days|One job, phone in another room.
+Family|Do something active together|Swim, walk, or play for one hour.
+Engineering|Set a minimum number for 5 parts|Think about how long delivery takes.
+Leadership|Follow up 3 late orders|Ask for a clear date. Write each answer.
+Digital|Add colours for low stock in your table|Use conditional formatting: red when it is below minimum.
+Health|Cut sugary drinks for 7 days|Drink water, plain tea or coconut water.
+Mind|Read 15 pages a day, 5 days|Choose a book about habits, leadership or faith.
+Money|Compare prices for one regular cost|Phone, internet, food or transport. Change if it is better.|money
+Engineering|Study one failure deeply|Ask “why?” 5 times. Write facts, not guesses.
+Leadership|Share what you learned from the failure|Tell the team in 5 minutes. Agree on one change.
+English|Describe a problem and solution in English|10 sentences: what, when, why, action, result.
+Faith|Pray in congregation 5 times this week|Take one friend with you.
+Health|Test your progress|Time a 1 km walk or count push-ups. Write the result.
+Mind|Half-year review|Look at your 3 goals. Keep, change or stop each one.|goals
+Engineering|Write a half-year work summary|5 best results, with numbers when you can.
+Engineering|Check your 3 repeated jobs again|Compare with January. Write the change.
+Leadership|Ask your manager for feedback|Show your summary. Ask what a Chief Engineer needs next.
+# July|Learn faster, speak better|Give one short talk in English|5 minutes to your team or a friend. Prepare and practise first.
+Mind|Choose one skill for the next 3 months|Write why, how, and 3 days each week to study.|goals
+Family|Teach someone at home one skill|Phone safety, cooking, fixing or English.
+Health|Exercise 4 times this week|Go a little harder than June.
+Engineering|Study cooling and AC basics|Learn the 4 main parts and what each one does.|chief
+English|Speak only English for 15 minutes a day|5 days. With a colleague or by yourself.
+Digital|Learn to write a good AI question|Give the role, facts, task and format. Leave out private data.|ai
+Mind|Study your skill 3 times|30 minutes each. Close the book and write what you remember.
+Faith|Learn 5 of Allah’s names with meaning|Use them in your du’a.
+Money|Pay or save extra this month|Use money from one thing you did not buy.|money
+Engineering|List the top 5 guest complaints|Only about engineering. Write the usual cause of each.
+English|Write a perfect reply to a complaint|Kind, short and with a clear time. Read it aloud.
+Leadership|Check 5 finished jobs with the guest’s eyes|Clean, quiet, working, safe, tidy.
+Mind|Have one day without social media|Plan what you will do with the time.
+Family|Ask your family about their goals|Help one person with the first step.
+Health|Sleep 7 hours on 5 nights|No phone for 30 minutes before bed.
+English|Write your 5-minute talk|One idea, 3 points, one example, one ending.
+Digital|Make 5 simple slides|One picture and few words on each slide.
+Leadership|Run a short, good meeting|15 minutes. Write 3 actions, names and dates.
+Faith|Review your prayer month|Which prayer is weak? Make one small change.|habits
+Mind|Finish your second book|Tell a friend the best idea in 2 minutes.
+Health|Measure weight and blood pressure again|Compare with January.
+English|Practise your talk 5 times|Record the last one. Improve only one thing.
+Leadership|Give your talk|Ask 2 people what was clear and what was not.
+Engineering|Write a guide for one common job|Photos and 8 to 10 steps. Have your supervisor check it.
+# August|Grow your money and value|Save one month of your basic expenses|Add what you have saved since April. Write how much is left.|money
+Money|Calculate your basic monthly cost|Food, home, family, bills and transport only.|money
+Money|Check where your money sits|Write each account, amount and purpose.|money
+Faith|Check that your income and spending are halal|Ask a trusted scholar about anything unclear.
+Engineering|Learn the parts of an engineering budget|Staff, energy, parts, contracts, services.|chief
+Engineering|Sort 20 costs into groups|Use sample numbers or data you are allowed to use.
+English|Learn 10 money words for work|Budget, actual, forecast, quotation, invoice and so on.|english
+Money|Cancel one cost you do not use|A subscription, plan or service.|money
+Family|Set one family money goal|Write amount, date and each person’s part.|money
+Health|Exercise 4 times this week|Try one new activity.
+Engineering|Compare budget with actual cost|Find the biggest difference. Write the reason.
+Digital|Learn SUM, IF and SUMIF in Excel|Use them in your cost table.
+Leadership|Ask Finance or Purchasing one question|Learn how they approve a request.
+Money|Learn about one safe way to grow savings|Read the risks and rules first. Do not put money in yet.
+Mind|Write 3 ways to earn more|Better job, new skill, small service. Choose one to study.
+Faith|Give away something good you own|Clothes, tools or a book in good condition.
+Engineering|Compare 3 quotations|Look at price, quality, delivery, warranty and service.
+Leadership|Make a fair recommendation|Say which one you choose and give 3 reasons.
+English|Write a one-page cost request|Problem, cost, benefit, risk if we wait.
+Money|Plan your last 4 months of 2027|Income, bills, savings and big costs.|money
+Health|Plan meals for one week|Choose simple, cheap and healthy food.
+Mind|Finish Intermediate: check yourself|Write 5 real results since May.|journal
+Engineering|Find one saving worth sharing|Show the cost before and after.
+Leadership|Present the saving to your manager|2 minutes, one page, clear numbers.
+English|Update your CV with this year’s results|Start each line with an action: reduced, repaired, trained.
+# September|Lead yourself, lead others|Help one team member learn a new skill|Agree on the skill, teach it, and check they can do it alone.
+Mind|Write your 3 personal rules|For example: be on time, tell the truth, finish what I start.
+Faith|Improve the quality of one prayer each day|Arrive early, slow down, understand the words.
+Health|Exercise 4 times this week|You choose. Keep it regular.
+Leadership|Make a skill chart for your team|Names, skills and level: learning, can do, can teach.
+Leadership|Talk one-to-one with 2 team members|Ask: what is hard, what helps, what do you want to learn?
+Engineering|Study the wastewater system|Learn the stages and who takes samples.|chief
+Family|Lead one good habit at home|Prayer together, reading, walking or eating together.
+Mind|Do your hardest job before 10 am, 5 days|Decide it the night before.
+Money|Teach someone to track money|Show them how you do it.
+Leadership|Give one job fully to someone else|Agree on the result and date. Do not take it back.
+Leadership|Give feedback the right way|What you saw, what it caused, what to do next. In private.
+English|Learn 10 sentences for leading a team|“Could you…”, “Well done for…”, “Let’s check…”
+Mind|Forgive one old hurt|Write it, make du’a, and let it go.
+Family|Help one person in your community|Give your time or skill for one hour.
+Health|Check your energy each evening|Give it 1 to 5 for 7 days. Find what makes it low.
+Leadership|Plan a fair duty schedule|Balance skills, rest days and busy times.
+Engineering|Run an emergency discussion|Ask: “Power fails at 8 pm. Who does what?” Talk only, no switching.
+Digital|Make a team training record|Name, topic, date, result, next step.
+Faith|Memorise a short new surah|Read it in prayer this week.
+Mind|Read about one great leader|Write 3 actions you can copy.
+Family|Plan a trip or special day|Choose the date and save for it.
+Leadership|Check progress with your learner|Watch them do the job. Praise first, then correct.
+Leadership|Ask your team to rate you|One thing to keep, one thing to change. No names needed.
+English|Write a recommendation for a good worker|5 sentences with real examples.
+# October|Finish big things|Complete one project from start to finish|Small is fine, at home or work. Write the plan and the result.
+Mind|Choose your one big project|Write the result, date, cost and first step.|goals
+Family|Finish one repair or job at home|The one everyone is waiting for.
+Health|Exercise 4 times this week|Try a longer session of 45 minutes.
+Engineering|Find one thing worth upgrading|Think about failures, cost, guests and safety.
+Engineering|Collect facts for the upgrade|Age, repair cost, stop time, energy use.
+English|Read one technical article|Write a 5-sentence summary.|english
+Mind|Break your project into 10 steps|Put a date on each step.
+Faith|Pray Istikharah for a big decision|Then ask someone wise and choose.
+Money|Check your savings goal for the year|Work out what you need each month until December.|money
+Engineering|Compare 3 options for the upgrade|Repair, replace, or do nothing. Write cost and risk.
+Digital|Make a simple project timeline|A table of steps, dates, people and status.
+Leadership|Ask 2 people to challenge your idea|Write their best question and your answer.
+Mind|Finish 5 project steps|Work 30 minutes a day.
+Family|Take photos and share good memories|Make one small album.
+Health|Have a week without fried food|Choose grilled, boiled or fresh food.
+Engineering|Write a one-page upgrade proposal|Problem, options, cost, saving, risk, best choice.
+Engineering|Calculate the payback time|Cost divided by yearly saving. Check the numbers twice.
+Leadership|Practise answering hard questions|Ask a friend to be the General Manager.
+Mind|Finish your project|Do the last steps. Do not start a new one.
+Faith|Thank Allah and share the benefit|Use your result to help one person.
+Mind|Write what the project taught you|Time, cost, mistakes and what you will repeat.|journal
+Engineering|Give your proposal to your manager|Ask for feedback, even if there is no budget now.
+Engineering|Learn how a job is handed over|Test, list small faults, manuals, training, sign.|chief
+English|Tell your project story in 3 minutes|Problem, action, result. You can use it in an interview.
+# November|Work smart with technology|Make one tool that saves time every week|A tracker, form, checklist or report you really use.|software
+Mind|Find 5 things that waste your time|Remove one, shorten one, give one away.
+Health|Exercise 4 times this week|Do it before the busy season gets hard.
+Faith|Keep a gratitude list for 7 days|3 things each night.|journal
+Digital|Choose one weekly job to make faster|Write each step and how many minutes it takes.
+Digital|Make the first simple version|A form, table or template. Use sample data first.|software
+Digital|Use AI to improve one report|Remove names and private data. Check every fact yourself.|ai
+Family|Set a phone-free hour at home|Every day for 5 days.
+Money|Plan for year-end costs|Trips, gifts, school and renewals. Set limits now.|money
+Mind|Learn one new thing about AI at work|Try it with a small, safe example.|ai
+Digital|Use your tool for one week|Write what is slow or unclear.
+Engineering|Choose 5 numbers to follow each month|For example open jobs, breakdowns, energy, water, complaints.
+Leadership|Ask the team to try your tool|Watch them use it. Do not explain too fast.
+Health|Protect your sleep in a busy week|Choose a latest bedtime and keep it 5 nights.
+Family|Do a kind act for a neighbour or colleague|Do not wait for thanks.
+Faith|Read about the Prophet’s work and honesty|Practise one example at work.
+Digital|Improve your tool|Fix the biggest problem. Save a backup.
+Engineering|Make a one-page dashboard|Show your 5 numbers and one sentence for each.
+Engineering|Check readiness for high season|Standby machines, key parts, contacts and duty list.
+Mind|Finish your last book of the year|Write one page: what changed in you?
+Money|Check spending against your limits|Compare with January. Write the difference.|money
+Health|Repeat your June test|1 km walk or push-ups. Compare the result.
+Digital|Measure the time you save|Minutes before, minutes now, times 4 weeks.
+Leadership|Show your tool to your manager|Say the problem, the time saved and the next idea.
+English|Write a LinkedIn or CV summary|4 sentences about who you are and the results you bring.
+# December|Become the 2028 you|Write your 2028 plan and next job step|3 goals, 12 small steps, and the date you will apply or ask.|goals
+Mind|Read your January goals|Mark each one: done, better, or not yet.|goals
+Faith|Look back at your faith this year|Choose one habit to keep for life.
+Family|Ask your family what changed in you|Listen and write their words.
+Engineering|Check yourself against a Chief Engineer role|Give 1 to 5 for technical, safety, money, team, guests.|chief
+Leadership|Choose your 2 weakest areas|Write one course, person or task that can help each.
+English|Finish your CV|Two pages. Results with numbers. Ask someone to check it.
+Money|Compare your money: January and now|Savings, debts and monthly spending.|money
+Health|Do a full health review|Weight, blood pressure, sleep and exercise. Set one 2028 goal.
+Mind|List your 10 best moments of 2027|Save photos with them.
+Engineering|Collect proof of your best work|Reports, photos and certificates you are allowed to share.
+English|Prepare 6 interview stories|Safety, breakdown, team, cost, guest, mistake.
+Leadership|Thank 5 people who helped your career|Tell each person what they did for you.
+Family|Give your family one special day|No work. You plan everything.
+Faith|Give a year-end charity|To thank Allah for this year.
+Money|Set your 2028 money plan|Savings amount, limits and one big goal.|money
+English|Do 2 practice interviews|Ask a friend to use hard questions. Record one.
+Leadership|Talk with your manager about 2028|Share your results. Ask for the next step.
+Engineering|Write a 90-day plan for a new Chief Engineer|First listen and check, then fix, then improve.|chief
+Mind|Choose your 3 goals for 2028|Make them harder than 2027, but possible.|goals
+Health|Rest and enjoy|You worked for a full year. Take 2 real rest days.
+Mind|Read your Ramadan letter|Did you become that man? Write a reply.|journal
+Leadership|Write your leadership promise|One page: how you will treat people when you are Chief.
+Engineering|Hand over a tidy desk and job list|Start January with zero lost jobs.
+Digital|Save a backup of all your work|CV, certificates, reports, photos and your tool.
+`;
+export const PLAN_YEAR=2027;
+export const planLevels=['Basic','Intermediate','Advanced'];
+const careerAreas=['Engineering','Leadership','English','Digital'];
+export const planMonths=source.trim().split(/^# /m).filter(Boolean).map((block,m)=>{
+  const [head,...lines]=block.trim().split('\n');
+  const [name,theme,title,how,open='']=head.split('|');
+  const tasks=lines.map((line,i)=>{
+    const [area,title,how,open='']=line.split('|');
+    return {id:`${m+1}-${Math.floor(i/6)+1}-${i%6+1}`,area,title,how,open,career:careerAreas.includes(area)};
+  });
+  return {number:m+1,name,theme,level:planLevels[Math.floor(m/4)],goal:{id:`${m+1}-goal`,area:'Goal',title,how,open},
+    weeks:[0,1,2,3].map(w=>tasks.slice(w*6,w*6+6))};
+});
+export const monthTasks=month=>[...month.weeks.flat(),month.goal];
+export const PLAN_TOTAL=planMonths.reduce((sum,month)=>sum+monthTasks(month).length,0);
+// Weeks start on day 1, 8, 15 and 22. The last week runs to the end of the month.
+export function planPosition(today){
+  const [year,month,day]=today.split('-').map(Number);
+  if(year<PLAN_YEAR)return {month:1,week:1,before:true};
+  if(year>PLAN_YEAR)return {month:12,week:4,after:true};
+  return {month,week:Math.min(4,Math.ceil(day/7))};
 }
-export function recordSelfDay(records,today,index,reflection=''){
- const s=selfDayState(records,today);
- if(s.finished)throw Error('Your program is already complete.');
- if(s.completedToday)throw Error('Today’s task is already complete. Continue tomorrow.');
- if(index!==s.done)throw Error('Please complete your current task first.');
- if(typeof reflection!=='string'||reflection.length>SELF_NOTE_MAX)throw Error('Keep your reflection to 240 characters.');
- return [...records,{date:today,reflection:reflection.trim()}];
+export function planWeekDates(month,week){
+  const last=new Date(Date.UTC(PLAN_YEAR,month,0)).getUTCDate();
+  return [week*7-6,week===4?last:week*7];
+}
+export function setPlanTask(done,id,today,complete){
+  if(!planMonths.some(month=>monthTasks(month).some(task=>task.id===id)))throw Error('This task is not in the plan.');
+  const next={...done};
+  if(complete)next[id]??=today;else delete next[id];
+  return next;
 }
