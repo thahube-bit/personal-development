@@ -716,3 +716,19 @@
   [data-focus]:focus{outline:none}
 }
 :root[data-palette=macaw]:root:root:root:root #main[data-page=english] .gc-stars{color:#f6d365}
+/* A book a day */
+:root:root:root:root:root #main[data-page=english] .en:has(>.en-switch>[data-reading-tab]){margin-bottom:14px}
+:root:root:root:root:root #main[data-page=english] :is(.by-book,.by-all,.by-end){
+  &.by-end{padding:0 4px}
+  >header{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:14px}
+  .by-cover{display:flex;align-items:flex-end;height:122px;padding:9px 8px 9px 14px;border-radius:5px 12px 12px 5px;background:linear-gradient(90deg,#0003 0 7px,transparent 7px),color-mix(in srgb,var(--tone) 82%,#000);color:#fff;overflow:hidden;span{font-size:.68rem;font-weight:700;line-height:1.2;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}}
+  h2{font-size:1.45rem;overflow-wrap:anywhere} .by-author{margin-top:4px;font-weight:560}
+  .career-reading-time{padding:0;border:0;color:var(--muted);font-size:.92rem;text-align:left} .career-dictionary-bar{padding:0}
+  .career-reading-prose{display:grid;gap:8px;padding:0;font-family:inherit;h3{color:var(--muted);font-size:.95rem;font-weight:650}p{margin:0;color:var(--ink);font-size:1.1rem;line-height:1.6;text-indent:0;overflow-wrap:anywhere}
+    ol{display:grid;gap:12px;margin:0;padding:0;list-style:none;counter-reset:step}li{display:grid;grid-template-columns:32px minmax(0,1fr);gap:12px;counter-increment:step;&::before{content:counter(step);display:grid;place-items:center;width:32px;height:32px;border-radius:12px;background:var(--wash);font-weight:700}}}
+  .by-action{padding:14px;border-radius:14px;background:color-mix(in srgb,var(--accent) 11%,var(--paper));h3{color:var(--ink)}}
+  label{display:grid;gap:7px;font-weight:620;textarea{width:100%;border-radius:14px;font-size:1.05rem}}
+  [hidden]{display:none} .warning:empty{display:none}
+  .by-undo{min-height:44px;border:0;background:none;color:var(--muted);font-weight:560}
+  .by-tools{display:grid;gap:8px;input,select{width:100%;min-height:48px}} &.by-all>.gc-list{margin:0;border-top:1px solid var(--line)}
+}

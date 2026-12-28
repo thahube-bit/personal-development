@@ -1106,3 +1106,116 @@ export function mountCareerDictionary(root,{story=false,onAddWord}={}){
    if(word)void show(word,context);
  }
 }
+
+// One short book summary for each day of 2027. The texts are loaded only when this page opens.
+export const BOOK_YEAR=2027, BOOK_TOTAL=365;
+let bookShelf=null, bookView={};
+export function openBooks(){bookView={};}
+export function arrangeBooks(text){
+  let area='';const books=[],areas=new Map();
+  for(const line of text.trim().split('\n')){
+    if(line.startsWith('# ')){area=line.slice(2);areas.set(area,[]);continue;}
+    const [title,author,idea,lessons,action]=line.split('|');
+    const book={id:books.length+1,area,title,author,idea,lessons:lessons.split('~'),action};
+    books.push(book);areas.get(area).push(book);
+  }
+  // Every area is spread evenly over the year.
+  for(const list of areas.values())list.forEach((book,i)=>{book.place=(i+.5)/list.length;});
+  return [...books].sort((a,b)=>a.place-b.place||a.id-b.id);
+}
+export function bookDay(today){
+  const year=Number(today.slice(0,4));
+  if(year<BOOK_YEAR)return 0;
+  if(year>BOOK_YEAR)return BOOK_TOTAL;
+  return Math.min(BOOK_TOTAL,Math.round((Date.parse(today+'T00:00:00Z')-Date.parse(BOOK_YEAR+'-01-01T00:00:00Z'))/864e5)+1);
+}
+export function booksToday(state,today){
+  const read=Object.values(state?.read||{});
+  return {done:read.includes(today)?1:0,read:read.length,day:bookDay(today)};
+}
+export function markBook(state,id,today,note,read=true){
+  if(!Number.isInteger(id)||id<1||id>BOOK_TOTAL)throw Error('This book is not in the list.');
+  const next={read:{...state?.read},notes:{...state?.notes}}, text=note.trim().slice(0,300);
+  if(read)next.read[id]??=today;else delete next.read[id];
+  if(text)next.notes[id]=text;else delete next.notes[id];
+  return next;
+}
+export function mountBookYear(root,{today,state,save,onAddWord}){
+  const el=(tag,text='',cls='')=>{const node=document.createElement(tag);if(text!=='')node.textContent=text;if(cls)node.className=cls;return node;};
+  const button=(text,cls,action)=>{const node=el('button',text,cls);node.type='button';node.onclick=action;return node;};
+  const silence=()=>{if('speechSynthesis' in window)speechSynthesis.cancel();};
+  const tones={Money:3,Habits:0,Mind:2,People:4,Work:6,Faith:5,Health:7,'Life stories':1};
+  if(!bookShelf){
+    root.append(el('p','Opening your books…','muted'));
+    import('./books.js?v=20261228-books').then(module=>{bookShelf=arrangeBooks(module.bookText);if(root.isConnected)draw();},()=>{if(root.isConnected)root.replaceChildren(el('p','The books could not be opened. Check your internet and open this page again.','warning'));});
+    return;
+  }
+  function draw(){
+    const read=state?.read||{}, notes=state?.notes||{}, day=bookDay(today), count=Object.keys(read).length;
+    const unread=bookShelf.findIndex(book=>!read[book.id]);
+    // Before the year starts, the first unread book is shown.
+    const own=day?day-1:bookShelf.findIndex(book=>read[book.id]===today)>=0?bookShelf.findLastIndex(book=>read[book.id]===today):Math.max(0,unread);
+    const index=bookView.index??own, book=bookShelf[index], done=read[book.id];
+    const go=next=>{silence();bookView={...bookView,index:next};draw();window.scrollTo(0,0);root.querySelector('#career-lesson-title')?.focus({preventScroll:true});};
+    root.replaceChildren();
+    const top=el('section','','en-card en-hero'), line=el('div','','en-hero-top'), words=el('div'), number=el('strong',String(count),'en-count');
+    number.append(el('span','/'+BOOK_TOTAL));words.append(el('h2','A book a day'),el('p',day?'Read for 2 minutes. Use one idea.':'Starts on 1 January. You can begin today.'));line.append(words,number);
+    const bar=el('progress');bar.max=BOOK_TOTAL;bar.value=count;bar.setAttribute('aria-label',count+' of '+BOOK_TOTAL+' books read');top.append(line,bar);
+    const missed=day?bookShelf.slice(0,day-1).findIndex(item=>!read[item.id]):-1;
+    if(missed>=0&&missed!==index)top.append(button('Read a book you missed','secondary',()=>go(missed)));
+    if(index!==own)top.append(button('Go to today’s book','secondary',()=>go(own)));
+    root.append(top);
+
+    const card=el('article','','en-card en-pad by-book'), head=el('header'), cover=el('div','','by-cover tone-'+tones[book.area]), about=el('div');
+    cover.setAttribute('aria-hidden','true');cover.append(el('span',book.title));
+    const title=el('h2',book.title);title.id='career-lesson-title';title.tabIndex=-1;
+    about.append(el('p','Book '+(index+1)+' · '+book.area,'muted'),title,el('p',book.author,'by-author'));head.append(cover,about);
+    const prose=(name,...items)=>{const box=el('section','','career-reading-prose');box.append(el('h3',name),...items);return box;};
+    const lessons=el('ol');for(const text of book.lessons){const item=el('li');item.append(el('p',text));lessons.append(item);}
+    const action=prose('Do this today',el('p',book.action));action.classList.add('by-action');
+    card.append(head,el('p',done?'You read this ✓':'About 2 minutes','career-reading-time'),prose('The main idea',el('p',book.idea)),prose('3 lessons',lessons),action);
+    if(book.area==='Money')card.append(el('p','For learning only. Before you invest, check the risk and if it is halal.','en-help'));
+    if('speechSynthesis' in window){
+      const listen=button('Listen','secondary',()=>{
+        if(bookView.speaking){silence();bookView.speaking=false;listen.textContent='Listen';return;}
+        silence();bookView.speaking=true;listen.textContent='Stop listening';
+        const parts=[book.title+'. By '+book.author+'.','The main idea.',...book.idea.match(/[^.!?]+[.!?]*/g),'Three lessons.',...book.lessons,'Do this today.',book.action];
+        parts.forEach((text,i)=>{const speech=new SpeechSynthesisUtterance(text);speech.lang='en-GB';speech.rate=.92;
+          if(i===parts.length-1)speech.onend=()=>{bookView.speaking=false;listen.textContent='Listen';};speechSynthesis.speak(speech);});
+      });
+      bookView.speaking=false;card.append(listen);
+    }
+    const label=el('label','My note: what will I use? (not required)'), note=el('textarea');note.rows=2;note.maxLength=300;note.value=bookView.draft?.id===book.id?bookView.draft.text:notes[book.id]||'';
+    note.oninput=()=>{bookView.draft={id:book.id,text:note.value};if(done)store.hidden=note.value.trim()===(notes[book.id]||'');};label.append(note);
+    const error=el('p','','warning');error.setAttribute('role','alert');
+    const send=async(control,keep)=>{
+      if(control.disabled)return;
+      control.disabled=true;error.textContent='';bookView.index=index;const text=note.value;
+      try{await save(old=>markBook(old,book.id,today,text,keep));}
+      catch(problem){error.textContent='Not saved: '+problem.message;control.disabled=false;}
+    };
+    const store=button(done?'Save my note':'I read this book',done?'secondary':'primary',()=>send(store,true));store.hidden=!!done&&note.value.trim()===(notes[book.id]||'');
+    card.append(label,store);
+    if(done)card.append(button('Mark as not read','by-undo',event=>send(event.currentTarget,false)));
+    const move=el('div','','gc-pair'), back=button('‹ Previous','secondary',()=>go(index-1)), next=button('Next ›','secondary',()=>go(index+1));
+    back.disabled=index===0;next.disabled=index===BOOK_TOTAL-1;move.append(back,next);card.append(error,move);root.append(card);
+    mountCareerDictionary(card,{onAddWord});
+
+    const last=Object.entries(read).filter(([id])=>Number(id)!==book.id).sort((a,b)=>a[1]<b[1]?1:-1)[0], before=last&&bookShelf.find(item=>item.id===Number(last[0]));
+    if(before){const box=el('section','','en-card en-pad');box.append(el('h3','Did you do this?'),el('p',before.action),el('p','From “'+before.title+'”','muted'));root.append(box);}
+
+    const all=el('details','','en-card en-form by-all');all.open=!!bookView.listOpen;all.ontoggle=()=>{bookView.listOpen=all.open;};all.append(el('summary','All 365 books'));
+    const tools=el('div','','by-tools'), search=el('input'), filter=el('select');search.type='search';search.placeholder='Find a book or writer';search.setAttribute('aria-label','Find a book or writer');search.value=bookView.query||'';
+    filter.setAttribute('aria-label','Kind of book');for(const [value,name] of [['','All books'],...Object.keys(tones).map(area=>[area,area]),['read','Books I read'],['note','Books with my notes']])filter.append(new Option(name,value));filter.value=bookView.filter||'';
+    tools.append(search,filter);const list=el('div','','gc-list');all.append(tools,list);
+    const fill=()=>{
+      bookView.query=search.value;bookView.filter=filter.value;const wanted=search.value.trim().toLowerCase(), kind=filter.value;
+      const rows=bookShelf.map((item,i)=>[item,i]).filter(([item])=>(!wanted||(item.title+' '+item.author).toLowerCase().includes(wanted))&&(!kind||item.area===kind||kind==='read'&&read[item.id]||kind==='note'&&notes[item.id]));
+      list.replaceChildren(...rows.map(([item,i])=>{const row=button('','gc-row',()=>go(i)), text=el('span');text.append(el('strong',item.title),el('small',kind==='note'?notes[item.id]:item.author));row.append(el('b',String(i+1)),text,el('span',read[item.id]?'✓':'›',read[item.id]?'gc-ok':'en-arrow'));return row;}));
+      if(!rows.length)list.append(el('p','No books here yet.','en-empty'));
+    };
+    search.oninput=filter.onchange=fill;fill();root.append(all);
+    root.append(el('p','These are short notes in simple English, not the full books. If you like one, read the whole book.','en-help by-end'));
+  }
+  draw();
+}

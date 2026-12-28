@@ -1,4 +1,4 @@
-import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261228-english';
+import { mountReading, mergeReadingProgress, mountCareerDictionary, mountBookYear, booksToday, openBooks, BOOK_TOTAL } from './reader.js?v=20261228-books';
 import { mountDailyStory, storyStatus } from './daily-story.js?v=20261228-english';
 import { careers, careerPractice } from './careers.js?v=20261228-career';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS } from './career-year.js?v=20261223-ai-course';
@@ -750,7 +750,7 @@ const englishSections={
   vocabulary:['Vocabulary','Learn two new words','words',5],
   grammar:['Grammar Practice','Learn, play and speak','abc',7],
   'daily-story':['Daily Story','Read one short story','story',3],
-  reading:['Reading','Your own books','books',8],
+  reading:['Reading','A book summary every day','books',8],
   'vocab-builder':['Vocabulary Builder','Words you saved','saved',4],
   'by-heart':['By Heart','Write sentences from memory','brain',1],
   'old-book':['Old grammar book','Your uploaded book','books',8],
@@ -767,8 +767,9 @@ const stepDots=(done,total)=>`<div class="en-dots" role="img" aria-label="${done
 // What each daily activity needs today. Activities that are not set up yet have no total.
 function englishToday(){
   const count=(record,total)=>({done:data[record]?.date===currentDay?data[record].count:0,total});
-  const course=data.grammarCourse, review=reviewToday(course,currentDay), lesson=nextLesson(course), lessonsToday=courseStats(course,currentDay).today, story=storyStatus(currentDay);
+  const books=booksToday(data.bookYear,currentDay), course=data.grammarCourse, review=reviewToday(course,currentDay), lesson=nextLesson(course), lessonsToday=courseStats(course,currentDay).today, story=storyStatus(currentDay);
   return {
+    reading:{done:books.done,total:1,note:books.day?`Book ${books.day} of ${BOOK_TOTAL}`:'A book summary every day'},
     blanks:review.total?{done:review.done,total:review.total,note:'Your mistakes come back until you know them'}:{total:0,note:review.waiting?'Nothing to review today':'No mistakes yet'},
     wisdom:count('wisdomPractice',wisdomCopies), sentences:count('sentencePractice',5), vocabulary:count('vocabularyPractice',2),
     grammar:lesson||lessonsToday?{done:lessonsToday?1:0,total:1,note:lesson?`Lesson ${lesson.number} · ${lesson.title}`:'All 72 lessons finished'}:{total:0,note:'All 72 lessons finished'},
@@ -793,7 +794,6 @@ function renderEnglishHome(){
       return row(id,task.note||englishSections[id][1],finished?'<span class="en-pill done">Done ✓</span>':task.total>1?`<span class="en-pill">${task.done} of ${task.total}</span>`:arrow);
     }).join('')}</div></section>
     <section class="en-group"><h3>Any time</h3><div class="en-card">
-      ${row('reading',englishSections.reading[1],arrow)}
       ${row('vocab-builder',saved.length?`${saved.filter(entry=>!entry.learned).length} learning · ${saved.filter(entry=>entry.learned).length} completed`:'Save words you want to learn',arrow)}
       ${row('by-heart',hearts.length?`${hearts.filter(entry=>entry.count<byHeartGoal).length} in progress · ${hearts.filter(entry=>entry.count===byHeartGoal).length} complete`:'Add a sentence to remember',arrow)}
     </div></section></div>`);
@@ -957,7 +957,7 @@ async function saveVocabularyChange(op){
 async function saveVocabularyWord(word){
   return saveVocabularyChange({type:'add',id:crypto.randomUUID(),word});
 }
-let vocabTab='learning', vocabCard=null;
+let vocabTab='learning', vocabCard=null, readingTab='year';
 function renderVocabularyBuilder(){
   const entries=data.vocabularyBuilder||[],learned=entries.filter(e=>e.learned),learning=entries.filter(e=>!e.learned);
   const active=entries.find(e=>e.id===vocabEditId);
@@ -1050,7 +1050,13 @@ function renderEnglish(){
     return;
   }
   if(englishSection==='old-book'){void mountBookGrammar(root('book-grammar-root'),currentDay,syncGrammarBookScores);return;}
-  if(englishSection==='reading'){void mountReading(root('reading-root'),syncReadingWorkspace,{onAddWord:saveVocabularyWord});return;}
+  if(englishSection==='reading'){
+    main.insertAdjacentHTML('beforeend',`<div class="en"><div class="en-switch" role="group" aria-label="Reading">${[['year','A book a day'],['own','My books']].map(([id,label])=>`<button type="button" data-reading-tab="${id}" aria-pressed="${readingTab===id}">${label}</button>`).join('')}</div></div>`);
+    for(const control of main.querySelectorAll('[data-reading-tab]'))control.onclick=()=>{readingTab=control.dataset.readingTab;render();main.querySelector(`[data-reading-tab="${readingTab}"]`).focus({preventScroll:true});};
+    if(readingTab==='own'){void mountReading(root('reading-root'),syncReadingWorkspace,{onAddWord:saveVocabularyWord});return;}
+    mountBookYear(root('book-year-root'),{today:currentDay,state:data.bookYear,onAddWord:saveVocabularyWord,save:change=>modify(workspace=>{workspace.bookYear=change(workspace.bookYear);})});
+    return;
+  }
   if(englishSection==='daily-story'){mountDailyStory(root('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true,onAddWord:saveVocabularyWord}));return;}
   if(englishSection!=='old-mistakes'){renderCopyPractice(englishSection);return;}
   const mistakes=root('grammar-mistakes-root');
@@ -3129,7 +3135,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='english-section'){
       const previous=englishSection;
-      openGrammar(kind==='blanks'?'review-start':'home');
+      openGrammar(kind==='blanks'?'review-start':'home');openBooks();readingTab='year';
       englishSection=kind;
       byHeartId='';vocabEditId='';vocabCard=null;
       render();
