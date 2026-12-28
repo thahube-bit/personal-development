@@ -1,4 +1,4 @@
-import { accountsBalance, currencyOf, savedFor } from './ledger.js';
+import { accountsBalance, currencyOf, savedFor } from './ledger.js?v=20261228-exchange';
 
 const bytes = new TextEncoder();
 const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -60,9 +60,10 @@ export function workbook(sheets){
 export function transactionRows(data,transactions){
   const accounts=new Map(data.accounts.map(a=>[a.id,a]));
   const goals=new Map(data.savings.map(g=>[g.id,g.title]));
-  return [['Date','Type','Account','Destination','Category','Currency','Amount','Savings goal','Allocation','Note','Merchant','Tags','Recurring','Split categories'],
+  return [['Date','Type','Account','Destination','Category','Currency','Amount','Savings goal','Allocation','Note','Merchant','Tags','Recurring','Split categories','Received currency','Received amount','Exchange rate (MVR per USD)'],
     ...transactions.map(t=>[t.date,t.type,accounts.get(t.account)?.title,accounts.get(t.destination)?.title,t.category,
-      currencyOf(accounts.get(t.account)),t.amount/100,goals.get(t.goal),t.direction,t.note,t.merchant,t.tags,t.recurring?'Yes':'',t.split?.map(p=>p.category+' '+(p.amount/100).toFixed(2)).join(' / ')])];
+      currencyOf(accounts.get(t.account)),t.amount/100,goals.get(t.goal),t.direction,t.note,t.merchant,t.tags,t.recurring?'Yes':'',t.split?.map(p=>p.category+' '+(p.amount/100).toFixed(2)).join(' / '),
+      ...(t.received===undefined?['','','']:[currencyOf(accounts.get(t.destination)),t.received/100,t.rate])])];
 }
 
 export function financeReport(data){

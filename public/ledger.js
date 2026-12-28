@@ -9,7 +9,7 @@ export const currencies = ['MVR', 'USD'];
 export const currencyOf = record => record?.currency ?? 'MVR';
 export function accountMovement(id, transaction){
   const source = transaction.account === id ? (transaction.type === 'income' ? transaction.amount : -transaction.amount) : 0;
-  const incomingTransfer = transaction.type === 'transfer' && transaction.destination === id ? transaction.amount : 0;
+  const incomingTransfer = transaction.type === 'transfer' && transaction.destination === id ? receivedAmount(transaction) : 0;
   return source + incomingTransfer;
 }
 export const accountsBalance = (account, transactions) => transactions.reduce((sum, t) => sum + accountMovement(account.id,t), account.opening);
@@ -17,11 +17,13 @@ export const accountKinds=['Cash','Bank','Savings','Investment'];
 // Money in a separate account (savings, investment, joint) is not part of everyday cash flow.
 export const separateKinds=['Savings','Investment'];
 export const isSeparate = account => account.separate??(separateKinds.includes(account.kind)||/\bjoint\b|\binvest|\bsavings?\b/i.test(account.title));
-export const separateIds = accounts => new Set(accounts.filter(isSeparate).map(account=>account.id));
-export const movedToSeparate = (transaction,ids) => (ids.has(transaction.account)?accountMovement(transaction.account,transaction):0)
-  +(transaction.type==='transfer'&&ids.has(transaction.destination)?transaction.amount:0);
-export const netFlow = (transaction,ids) => (transaction.type==='income'?transaction.amount:transaction.type==='expense'?-transaction.amount:0)
-  -movedToSeparate(transaction,ids);
+// Net cash flow of a currency is the change in its everyday (not separate) accounts.
+export const everydayIds = (accounts,currency) => new Set(accounts.filter(account=>currencyOf(account)===currency&&!isSeparate(account)).map(account=>account.id));
+// A transfer between currencies also stores the amount received and the rate (MVR for 1 USD).
+export const receivedAmount = transaction => transaction.received??transaction.amount;
+export const exchangedAmount = (amount,from,rate) => Math.round(from==='USD'?amount*rate:amount/rate);
+export const netFlow = (transaction,ids) => (ids.has(transaction.account)?accountMovement(transaction.account,transaction):0)
+  +(transaction.type==='transfer'&&ids.has(transaction.destination)?receivedAmount(transaction):0);
 export const totalFlow = (transactions,ids) => transactions.reduce((sum,transaction)=>sum+netFlow(transaction,ids),0);
 export const transactionParts = t => t.split?.length?t.split:[{category:t.category,amount:t.amount}];
 const defaultMoneyCategories = {
@@ -279,6 +281,10 @@ export function changeVocabulary(entries=[],op){
   return {list,id:entry.id};
 }
 
+const validExchange = (t,exchange) => exchange
+  ? money(t.received) && Number.isFinite(t.rate) && t.rate>0 && t.rate<=1000000
+  : t.received===undefined && t.rate===undefined;
+
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress)
@@ -292,7 +298,7 @@ export function validate(d) {
   const savings = new Map(d.savings.map(a=>[a.id,a]));
   return d.accounts.every(a=>currencies.includes(currencyOf(a)) && label(a.title) && accountKinds.includes(a.kind) && (a.opened===undefined||date(a.opened)) && money(a.opening,-100000000000) && typeof a.archived === 'boolean' && (a.separate===undefined||typeof a.separate==='boolean'))
     && d.transactions.every(t=>['income','expense','transfer'].includes(t.type) && money(t.amount) && date(t.date) && accounts.has(t.account)
-      && (t.type==='transfer' ? accounts.has(t.destination) && t.account!==t.destination && accountCurrency(t.account)===accountCurrency(t.destination) : label(t.category))
+      && (t.type==='transfer' ? accounts.has(t.destination) && t.account!==t.destination && validExchange(t,accountCurrency(t.account)!==accountCurrency(t.destination)) : label(t.category) && validExchange(t,false))
       && optional(t.note) && validTransactionExtras(t) && (!t.goal || savings.has(t.goal) && currencyOf(savings.get(t.goal))===accountCurrency(t.account) && ['contribution','withdrawal'].includes(t.direction)))
     && d.budgets.every(b=>currencies.includes(currencyOf(b)) && month(b.month) && label(b.category) && money(b.amount))
     && new Set(d.budgets.map(b=>JSON.stringify([b.month,b.category,currencyOf(b)]))).size===d.budgets.length

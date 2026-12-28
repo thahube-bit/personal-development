@@ -180,6 +180,10 @@
   .money-moved{margin-top:14px}
   .money-moved .section-head{flex-wrap:nowrap;margin-bottom:4px}
   .money-moved .section-head strong{white-space:nowrap}
+  .money-moved .money-list-row small{display:block;margin-top:2px}
+  .exchange{margin-top:14px}
+  .exchange[hidden]{display:none}
+  #exchange-result{margin:10px 0 0;padding:12px 14px;border-radius:12px;background:var(--soft,rgba(127,150,180,.14));font-weight:600}
 
   /* goal ideas */
   .goal-card .section-head{flex-wrap:nowrap;align-items:flex-start}

@@ -4,9 +4,9 @@ import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261223-mistake-review';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, separateIds, movedToSeparate, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-transfers';
-import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-transfers';
-import { financeReport, transactionRows, workbook } from './excel.js';
+import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
+import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
+import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
@@ -228,7 +228,14 @@ const add = (kind,title='Add '+names[kind]) => button(title,`edit:${kind}`);
 const meter = value => `<progress value="${Math.max(0,Math.min(100,value))}" max="100" aria-label="Progress"></progress>`;
 const titleFor = id => data.accounts.find(a=>a.id===id)?.title || '';
 const accountCurrency = id => currencyOf(data.accounts.find(a=>a.id===id));
-const byCurrency = currency => data.transactions.filter(t=>accountCurrency(t.account)===currency);
+const byCurrency = currency => data.transactions.filter(t=>accountCurrency(t.account)===currency||t.received!==undefined&&accountCurrency(t.destination)===currency);
+const amountIn = (t,currency) => accountCurrency(t.account)===currency?t.amount:receivedAmount(t);
+// Money that entered (+) or left (−) a currency through transfers between currencies.
+const exchangeFlow = (transactions,currency) => transactions.reduce((sum,t)=>
+  sum+(t.received===undefined?0:accountCurrency(t.account)===currency?-t.amount:t.received),0);
+const exchangeNote = t => t.received===undefined?'':`${money(t.amount,accountCurrency(t.account))} → ${money(t.received,accountCurrency(t.destination))} at ${t.rate}`;
+const movedToSeparate = (transactions,currency) => data.accounts.filter(a=>currencyOf(a)===currency&&isSeparate(a)).map(account=>
+  ({account,amount:transactions.reduce((sum,t)=>sum+accountMovement(account.id,t),0)})).filter(({amount})=>amount);
 const totals = (month,currency) => monthly(byCurrency(currency),month);
 const statsTiles = (m,currency) => `<div class="grid stats money-metrics-pair">${[['Income',m.income,'income','↑'],['Expenses',m.expense,'expense','↓']].map(([label,amount,tone,symbol])=>`<article class="tile stat-card stat-${tone}"><div class="stat-label"><span aria-hidden="true">${symbol}</span><small>${label}</small></div><p class="amount">${money(amount,currency)}</p></article>`).join('')}</div>`;
 function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
@@ -1751,12 +1758,12 @@ function transactionGlyph(transaction){
 }
 function transactionGroups(transactions=activityTransactions(),account){
   const grouped=Map.groupBy(transactions,t=>t.date);
-  const c=account?currencyOf(account):filter.currency, separate=separateIds(data.accounts);
+  const c=account?currencyOf(account):filter.currency, everyday=everydayIds(data.accounts,c);
   return [...grouped].map(([day,items])=>{
     const entries=items.map(t=>({
-      t,movement:account?accountMovement(account.id,t):t.type==='income'?t.amount:t.type==='expense'?-t.amount:netFlow(t,separate)
+      t,movement:account?accountMovement(account.id,t):t.type==='income'?t.amount:t.type==='expense'?-t.amount:netFlow(t,everyday)
     }));
-    const total=totalFlow(items,separate);
+    const total=totalFlow(items,everyday);
     const totalSign=total>0?'+':total<0?'−':'';
     const totalTone=total>0?'credit':total<0?'debit':'muted';
     return `<section class="ledger-day"><div class="ledger-day-head"><h3>${account||activityRange?activityDateFormat.format(new Date(day)):dayName(day)}</h3>
@@ -1766,24 +1773,24 @@ function transactionGroups(transactions=activityTransactions(),account){
         const sign=movement>0?'+':movement<0?'−':'';
         const tone=movement>0?'credit':movement<0?'debit':'muted';
         return `<button class="ledger-entry" data-action="edit:transactions:${esc(t.id)}">
-          ${transactionGlyph(t)}<span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
-          <span class="${tone}">${sign}${money(t.amount,c)}</span>
+          ${transactionGlyph(t)}<span><strong>${esc(t.merchant||t.category||'Transfer')}${t.recurring?'<span class="ledger-tag">Recurring</span>':''}</strong><small>${esc([t.type==='transfer'?'Transfer':t.category,titleFor(t.account),t.type==='transfer'?'→ '+titleFor(t.destination):'',t.tags].filter(Boolean).join(' · '))}</small>${t.received===undefined?'':`<small>${esc(exchangeNote(t))}</small>`}${t.note?.trim()?`<small class="ledger-note">${esc(t.note)}</small>`:''}</span>
+          <span class="${tone}">${sign}${money(amountIn(t,c),c)}</span>
         </button>`;
       }).join('')}</section>`;
   }).join('')||blank(account?'No transactions recorded for this account.':'No transactions for this selection.');
 }
+const lastRate = () => data.transactions.filter(t=>t.rate).sort((a,b)=>a.date.localeCompare(b.date)).at(-1)?.rate??15.42;
 function moneyOverview(body,c){
   const list=byCurrency(c);
-  const separate=separateIds(data.accounts);
-  const points=cashTimeline(list,filter.month,flowRange,currentDay,separate);
+  const everyday=everydayIds(data.accounts,c);
+  const points=cashTimeline(list,filter.month,flowRange,currentDay,everyday);
   const first=points[0].label,last=points.at(-1).label;
   const range=list.filter(t=>(flowRange==='year'?t.date.slice(0,7):t.date)>=first&&(flowRange==='year'?t.date.slice(0,7):t.date)<=last);
   const totals=monthly(range,'');
-  const moved=range.reduce((sum,t)=>sum+movedToSeparate(t,separate),0);
-  const movedAccounts=data.accounts.filter(account=>separate.has(account.id)).map(account=>
-    ({account,amount:range.reduce((sum,t)=>sum+accountMovement(account.id,t),0)})).filter(({amount})=>amount);
+  const movedAccounts=movedToSeparate(range,c), moved=movedAccounts.reduce((sum,{amount})=>sum+amount,0);
+  const exchanges=range.filter(t=>t.received!==undefined), exchanged=exchangeFlow(exchanges,c);
   body.innerHTML=`<section class="money-feature">
-    <div class="section-head"><div><p class="eyebrow">Net cash flow</p><h2>${money(totalFlow(range,separate),c)}</h2></div>
+    <div class="section-head"><div><p class="eyebrow">Net cash flow</p><h2>${money(totalFlow(range,everyday),c)}</h2></div>
       ${button('+ Add transaction','edit:transactions','primary')}</div>
     <canvas width="760" height="204" role="img" aria-label="Cash flow trend"></canvas>
     <div class="money-chart-label"><span>${flowRange==='year'?monthName(first):dayName(first)}</span><span>${flowRange==='year'?monthName(last):dayName(last)}</span></div>
@@ -1796,12 +1803,17 @@ function moneyOverview(body,c){
       ${movedAccounts.map(({account,amount})=>`<button type="button" class="money-list-row" data-action="account-history:${esc(encodeURIComponent(account.id))}">
         ${moneyGlyph('money')}<span>${esc(account.title)}</span><strong>${amount>0?'+':'−'}${money(Math.abs(amount),c)}</strong></button>`).join('')}
     </section>`:''}
+    ${exchanges.length?`<section class="tile money-moved" aria-labelledby="money-exchange-title">
+      <div class="section-head"><h2 id="money-exchange-title">Currency exchange</h2><strong>${exchanged>0?'+':exchanged<0?'−':''}${money(Math.abs(exchanged),c)}</strong></div>
+      ${[...exchanges].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>`<button type="button" class="money-list-row" data-action="edit:transactions:${esc(t.id)}">
+        ${moneyGlyph('money')}<span>${esc(titleFor(t.account))} → ${esc(titleFor(t.destination))}<small>${dayName(t.date)} · ${esc(exchangeNote(t))}</small></span></button>`).join('')}
+    </section>`:''}
     <div class="grid money-overview-cards">
       ${section('Largest expenses',button('View insights','money:stats'),[...totals.categories].sort((a,b)=>b[1]-a[1]).slice(0,4).map(([name,amount])=>
         `<div class="money-list-row">${moneyGlyph('money','expense')}<span>${esc(name)}</span><strong>${money(amount,c)}</strong></div>`).join('')||blank('No expenses in this period.'))}
       ${section('Recent activity',button('View activity','money:transactions'),[...range].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,4).map(t=>
         `<button type="button" class="money-list-row" data-action="edit:transactions:${esc(t.id)}">${transactionGlyph(t)}
-          <span><strong>${esc(t.merchant||t.note||t.category||'Transfer')}</strong><small>${dayName(t.date)} · ${money(t.amount,c)}</small></span>
+          <span><strong>${esc(t.merchant||t.note||t.category||'Transfer')}</strong><small>${dayName(t.date)} · ${money(amountIn(t,c),c)}</small></span>
           <span class="account-arrow" aria-hidden="true">›</span>
         </button>`).join('')||blank('No transactions in this period.'))}
     </div>`;
@@ -1854,10 +1866,10 @@ function renderMoneyQuestions(body,m,c){
   const biggest=[...m.categories].sort((a,b)=>b[1]-a[1])[0];
   const goals=data.savings.filter(g=>currencyOf(g)===c);
   const delta=m.expense-prior.expense;
-  const separate=separateIds(data.accounts), monthList=byCurrency(c).filter(t=>t.date.startsWith(filter.month));
-  const moved=monthList.reduce((sum,t)=>sum+movedToSeparate(t,separate),0);
+  const monthList=byCurrency(c).filter(t=>t.date.startsWith(filter.month));
+  const moved=movedToSeparate(monthList,c).reduce((sum,{amount})=>sum+amount,0), exchanged=exchangeFlow(monthList,c);
   const answers={
-    cash:`Income was ${money(m.income,c)} and expenses were ${money(m.expense,c)}.${moved?` You moved ${money(Math.abs(moved),c)} ${moved>0?'to':'back from'} separate accounts.`:''} Your net cash flow was ${money(totalFlow(monthList,separate),c)}.`,
+    cash:`Income was ${money(m.income,c)} and expenses were ${money(m.expense,c)}.${moved?` You moved ${money(Math.abs(moved),c)} ${moved>0?'to':'back from'} separate accounts.`:''}${exchanged?` Currency exchange ${exchanged>0?'added':'took out'} ${money(Math.abs(exchanged),c)}.`:''} Your net cash flow was ${money(totalFlow(monthList,everydayIds(data.accounts,c)),c)}.`,
     spending:biggest?`Your largest spending category was ${biggest[0]} at ${money(biggest[1],c)}.`:'There are no recorded expenses in this month.',
     change:delta===0?`Expenses were unchanged from the previous month at ${money(m.expense,c)}.`:`You spent ${money(Math.abs(delta),c)} ${delta>0?'more':'less'} than the previous month.`,
     recurring:`Expenses marked recurring totaled ${money(recurring,c)} this month.`,
@@ -2107,7 +2119,7 @@ const reportShare = new Intl.NumberFormat('en-MV',{style:'percent',maximumFracti
 function renderStatistics(body,c,currencyPicker){
   const range=reportRange();
   const transactions=byCurrency(c).filter(t=>datesInRange(range,t.date));
-  const summary=monthly(transactions,''), net=totalFlow(transactions,separateIds(data.accounts));
+  const summary=monthly(transactions,''), net=totalFlow(transactions,everydayIds(data.accounts,c));
   const groups=reportType==='expense'?summary.categories:new Map();
   if(reportType==='income'){
     for(const t of transactions.filter(t=>t.type==='income')){
@@ -2290,7 +2302,11 @@ function open(kind,id,prefill={}){
         <div class="amount-entry">${cash('Amount','amount',old.amount)}</div>`+
         input('Date','date',old.date||currentDay,'date','required')+
         select('Account','account',accountList,old.account||accountList.find(([id])=>accountCurrency(id)===filter.currency)?.[0])+
-        `<div id="dest">${select('Destination account','destination',accountList,old.destination)}</div>
+        `<div id="dest">${select('Destination account','destination',accountList,old.destination)}
+          <div id="exchange" class="exchange" hidden>
+            ${input('Exchange rate (1 USD = how many MVR?)','rate',old.rate??lastRate(),'number','required min="0.0001" max="1000000" step="any" inputmode="decimal"')}
+            <p id="exchange-result" role="status"></p>
+          </div></div>
         <div id="cat">${select('Category','category',[])}</div>
         <div id="new-cat" hidden>${input('New category','newCategory','','text','maxlength="120"')}</div>
         ${note('Notes (optional)',old.note,500)}
@@ -2319,7 +2335,7 @@ function open(kind,id,prefill={}){
   editor.querySelector('[type=submit]').textContent=kind==='passkey'?'Continue':kind==='passkeyRemove'?'Remove passkey':'Save';
   if(kind==='transactions'){
     const type=editor.elements.type;
-    let categoryType;
+    let categoryType, chosen=!!old.destination;
     const update=()=>{
       const source=editor.elements.account.value, currency=accountCurrency(source);
       editor.elements.amount.previousSibling.textContent='Amount ('+currency+')';
@@ -2338,9 +2354,20 @@ function open(kind,id,prefill={}){
       const addCategory=!transfer&&category.value==='';
       $('new-cat').hidden=newCategory.disabled=!addCategory;
       newCategory.required=addCategory;
-      for(const option of destination.options)option.disabled=option.value===source||accountCurrency(option.value)!==currency;
-      if(destination.selectedOptions[0]?.disabled)destination.value=Array.from(destination.options).find(o=>!o.disabled)?.value||'';
+      for(const option of destination.options)option.disabled=option.value===source;
+      if(!chosen||destination.selectedOptions[0]?.disabled){
+        const free=Array.from(destination.options).filter(o=>!o.disabled);
+        destination.value=(free.find(o=>accountCurrency(o.value)===currency)||free[0])?.value||'';
+      }
+      const target=accountCurrency(destination.value), exchange=transfer&&!!destination.value&&target!==currency;
+      const {amount,rate}=editor.elements;
+      $('exchange').hidden=rate.disabled=!exchange;
+      const received=exchangedAmount(Math.round(Number(amount.value)*100),currency,Number(rate.value));
+      $('exchange-result').textContent=exchange&&received>0&&Number.isFinite(received)
+        ?`${titleFor(destination.value)} will receive ${money(received,target)}`:'Enter the amount and rate to see what will be received.';
     };
+    editor.elements.destination.onchange=()=>{chosen=true;update();};
+    editor.elements.amount.oninput=editor.elements.rate.oninput=update;
     editor.elements.account.onchange=update;
     editor.elements.category.onchange=update;
     if(old.destination)editor.elements.destination.value=old.destination;
@@ -2624,7 +2651,7 @@ editor.onsubmit=async e=>{
         };
       },
       transactions:()=>{
-        if(v.type==='transfer'&&(!v.destination||v.account===v.destination||accountCurrency(v.account)!==accountCurrency(v.destination)))throw new Error('Choose a different account in the same currency.');
+        if(v.type==='transfer'&&(!v.destination||v.account===v.destination))throw new Error('Choose a different destination account.');
         const total=amount('amount');
         const requestedCategory=(v.category||v.newCategory||'').trim();
         const existingCategory=v.type==='transfer'||v.category?null:moneyCategories(data,v.type)
@@ -2636,6 +2663,12 @@ editor.onsubmit=async e=>{
         }
         const entry={...old,...clean(v,['type','date','account','note']),amount:total,
           destination:v.type==='transfer'?v.destination:'',category,receipt};
+        delete entry.received;delete entry.rate;
+        if(v.type==='transfer'&&accountCurrency(v.account)!==accountCurrency(v.destination)){
+          entry.rate=Number(v.rate);
+          entry.received=exchangedAmount(total,accountCurrency(v.account),entry.rate);
+          if(!(entry.received>0))throw new Error('Enter a larger amount or check the exchange rate.');
+        }
         if(old.split){
           if(v.type!=='expense')throw new Error('This transaction has a saved split and must remain an expense.');
           const [first,second]=old.split;
@@ -2703,7 +2736,7 @@ const activityExportName = () => 'transactions-'+(activityRange
   : filter.month)+'-'+filter.currency;
 function exportCSV(){
   const quote=value=>{let s=String(value??'');if(/^[\s]*[=+@-]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
-  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note'],...activityTransactions().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note])];
+  const rows=[['Date','Type','Account','Destination','Category','Currency','Amount','Note','Received currency','Received amount','Exchange rate (MVR per USD)'],...activityTransactions().map(t=>[t.date,t.type,titleFor(t.account),titleFor(t.destination),t.category,accountCurrency(t.account),(t.amount/100).toFixed(2),t.note,...(t.received===undefined?['','','']:[accountCurrency(t.destination),(t.received/100).toFixed(2),t.rate])])];
   download(activityExportName()+'.csv',rows.map(r=>r.map(quote).join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 main.addEventListener('click',async e=>{
