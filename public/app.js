@@ -3,7 +3,8 @@ import { mountDailyStory, storyStatus } from './daily-story.js?v=20261228-englis
 import { careers, careerPractice } from './careers.js?v=20261228-career';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, planMonths, planLevels, planPosition, planWeekDates, monthTasks, setPlanTask, PLAN_YEAR, PLAN_TOTAL } from './self-development.js?v=20261228-plan';
-import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261228-english';
+import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake } from './book-grammar.js?v=20261228-english';
+import { mountGrammarCourse, openGrammar, nextLesson, reviewToday, courseStats } from './grammar.js?v=20261228-course';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
 import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
@@ -94,7 +95,7 @@ main.addEventListener('click',e=>{
   const control=e.target.closest('[data-speak]');
   if(control)speakEnglish(control.dataset.speak);
 });
-addEventListener('hashchange',()=>{if('speechSynthesis' in window)speechSynthesis.cancel();});
+addEventListener('hashchange',()=>{openGrammar();if('speechSynthesis' in window)speechSynthesis.cancel();});
 $('tabbar').addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]')?.dataset.tab;
   if(tab==='add'){if(route()==='money'&&data)open('transactions');else $('quick-add').showModal();}
@@ -743,33 +744,34 @@ function englishPlan(){
 }
 
 const englishSections={
-  blanks:['Grammar mistakes','Fix answers you got wrong','fix',0],
+  blanks:['Grammar Review','Your mistakes come back until you know them','fix',0],
   wisdom:['Daily Wisdom','Copy a short reflection','moon',2],
   sentences:['Sentence Practice','Copy one useful sentence','pen',6],
   vocabulary:['Vocabulary','Learn two new words','words',5],
-  grammar:['Grammar Practice','One unit each day','abc',7],
+  grammar:['Grammar Practice','Learn, play and speak','abc',7],
   'daily-story':['Daily Story','Read one short story','story',3],
   reading:['Reading','Your own books','books',8],
   'vocab-builder':['Vocabulary Builder','Words you saved','saved',4],
-  'by-heart':['By Heart','Write sentences from memory','brain',1]
+  'by-heart':['By Heart','Write sentences from memory','brain',1],
+  'old-book':['Old grammar book','Your uploaded book','books',8],
+  'old-mistakes':['Old book mistakes','Mistakes from your uploaded book','fix',0]
 };
 const englishBadge=id=>`<span class="en-badge tone-${englishSections[id][3]} icon-e-${englishSections[id][2]}" aria-hidden="true"><i></i></span>`;
-function speakEnglish(text){
+function speakEnglish(text,rate=.92){
   if(!('speechSynthesis' in window))return;
   speechSynthesis.cancel();
-  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-GB';speech.rate=.92;speechSynthesis.speak(speech);
+  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-GB';speech.rate=rate;speechSynthesis.speak(speech);
 }
 const speakButton=text=>'speechSynthesis' in window?`<button type="button" class="en-speak" data-speak="${esc(text)}" aria-label="Listen"><span class="icon-e-speak" aria-hidden="true"></span></button>`:'';
 const stepDots=(done,total)=>`<div class="en-dots" role="img" aria-label="${done} of ${total} done">${Array.from({length:total},(_,i)=>`<i class="${i<done?'done':i===done?'now':''}"></i>`).join('')}</div>`;
 // What each daily activity needs today. Activities that are not set up yet have no total.
 function englishToday(){
   const count=(record,total)=>({done:data[record]?.date===currentDay?data[record].count:0,total});
-  const mistakes=grammarMistakeQueue(data.grammarBookScores||{},data.grammarMistakePractice,currentDay);
-  const scores=Object.values(data.grammarBookScores||{}), story=storyStatus(currentDay);
+  const course=data.grammarCourse, review=reviewToday(course,currentDay), lesson=nextLesson(course), lessonsToday=courseStats(course,currentDay).today, story=storyStatus(currentDay);
   return {
-    blanks:mistakes.done||mistakes.queue.length?{done:mistakes.done,total:mistakes.done+mistakes.queue.length,note:`${mistakes.pending} left to fix`}:{total:0,note:mistakes.total?'All mistakes fixed':'No mistakes to fix yet'},
+    blanks:review.total?{done:review.done,total:review.total,note:'Your mistakes come back until you know them'}:{total:0,note:review.waiting?'Nothing to review today':'No mistakes yet'},
     wisdom:count('wisdomPractice',wisdomCopies), sentences:count('sentencePractice',5), vocabulary:count('vocabularyPractice',2),
-    grammar:scores.length?{done:scores.some(score=>score.day===currentDay)?1:0,total:1,note:`${scores.length} of 145 units`}:{total:0,note:'Start unit 1'},
+    grammar:lesson||lessonsToday?{done:lessonsToday?1:0,total:1,note:lesson?`Lesson ${lesson.number} · ${lesson.title}`:'All 72 lessons finished'}:{total:0,note:'All 72 lessons finished'},
     'daily-story':story?{done:story.done?1:0,total:1,note:story.title}:{total:0,note:'Add your story book'}
   };
 }
@@ -1039,12 +1041,19 @@ function renderEnglish(){
   const root=id=>{main.insertAdjacentHTML('beforeend',`<div id="${id}" class="en"></div>`);return $(id);};
   if(englishSection==='vocab-builder'){renderVocabularyBuilder();return;}
   if(englishSection==='by-heart'){renderByHeart();return;}
-  if(englishSection==='grammar'){void mountBookGrammar(root('book-grammar-root'),currentDay,syncGrammarBookScores);return;}
+  if(englishSection==='grammar'||englishSection==='blanks'){
+    const prior=englishPlan().finished, open=section=>{englishSection=section;render();window.scrollTo(0,0);};
+    mountGrammarCourse(root('grammar-course-root'),{today:currentDay,state:data.grammarCourse,speak:speakEnglish,openOld:open,
+      openCourse:englishSection==='blanks'?()=>open('grammar'):null,
+      save:async change=>{await modify(workspace=>{workspace.grammarCourse=change(workspace.grammarCourse);});return data.grammarCourse;}});
+    if(prior&&englishSection==='grammar')main.insertAdjacentHTML('beforeend',`<details class="en-card en-form en-prior"><summary>Previous 90-day course</summary><p>${prior} of ${lessonDays} days completed. Your previous results are preserved.</p></details>`);
+    return;
+  }
+  if(englishSection==='old-book'){void mountBookGrammar(root('book-grammar-root'),currentDay,syncGrammarBookScores);return;}
   if(englishSection==='reading'){void mountReading(root('reading-root'),syncReadingWorkspace,{onAddWord:saveVocabularyWord});return;}
   if(englishSection==='daily-story'){mountDailyStory(root('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true,onAddWord:saveVocabularyWord}));return;}
-  if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
-  const mistakes=root('grammar-mistakes-root'), prior=englishPlan().finished;
-  if(prior)mistakes.insertAdjacentHTML('afterend',`<details class="en-card en-form en-prior"><summary>Previous 90-day course</summary><p>${prior} of ${lessonDays} days completed. Your previous results are preserved.</p></details>`);
+  if(englishSection!=='old-mistakes'){renderCopyPractice(englishSection);return;}
+  const mistakes=root('grammar-mistakes-root');
   void mountGrammarMistakes(mistakes,currentDay,data.grammarBookScores,data.grammarMistakePractice,async local=>{
     const scores=await syncGrammarBookScores(local);
     return {scores,state:data.grammarMistakePractice};
@@ -3120,6 +3129,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='english-section'){
       const previous=englishSection;
+      openGrammar(kind==='blanks'?'review-start':'home');
       englishSection=kind;
       byHeartId='';vocabEditId='';vocabCard=null;
       render();
