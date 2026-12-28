@@ -732,3 +732,14 @@
   .by-undo{min-height:44px;border:0;background:none;color:var(--muted);font-weight:560}
   .by-tools{display:grid;gap:8px;input,select{width:100%;min-height:48px}} &.by-all>.gc-list{margin:0;border-top:1px solid var(--line)}
 }
+/* Word course */
+:root:root:root:root:root #main[data-page=english]{
+  #word-course-root{margin-bottom:14px;>input{width:100%;min-height:50px;border-radius:14px}}
+  .wc-new{display:flex;align-items:center;justify-content:space-between;gap:12px;h2,.wc-ask{font-size:2rem;font-weight:730;letter-spacing:-.03em;line-height:1.2;overflow-wrap:anywhere}}
+  .wc-meaning{font-size:1.2rem;font-weight:560;line-height:1.45}
+  .wc-example b{color:var(--action)}
+  .wc-steps{display:grid;gap:8px;margin:0;padding:0;list-style:none;counter-reset:step;li{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;gap:10px;counter-increment:step;&::before{content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:11px;background:var(--wash);font-weight:700}}}
+  .wc-word>summary{justify-content:space-between;gap:12px;color:var(--ink);list-style:none;&::-webkit-details-marker{display:none}>span:first-child{display:grid;gap:2px;min-width:0}strong{font-size:1.06rem;overflow-wrap:anywhere}small{color:var(--muted);font-weight:450;font-size:.9rem;line-height:1.4}.en-dots{flex:none;width:52px;gap:3px;i{height:6px}}}
+  #word-course-root form input{width:100%;min-height:52px;border-radius:14px;font-size:1.15rem} #word-course-root .warning:empty{display:none}
+  .gc-sentence b{white-space:nowrap}
+}

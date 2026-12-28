@@ -193,3 +193,227 @@ export function dailyVocabulary(day){
   const offset=2*((elapsed%days+days)%days);
   return words.slice(offset,offset+2);
 }
+
+// Word course: 1,000 words in 20 topics. The list is loaded only when the page opens.
+// A word is learned after four tests on different days: meaning, sentence, listening and writing.
+export const WORD_TOTAL=1000, WORD_GOAL=10;
+const WORD_SET=5, REVIEW_SET=15, wordWaits={2:1,3:3,4:7};
+let wordList=null, wordTopics=[], wordView={page:'home',tab:'learn'}, wordRedraw=null;
+export function openWords(tab='learn'){wordView={page:'home',tab};}
+const laterDay=(day,by)=>{const date=new Date(day+'T00:00:00Z');date.setUTCDate(date.getUTCDate()+by);return date.toISOString().slice(0,10);};
+const wordState=state=>({learned:'',learning:{},today:{day:'',count:0},...state});
+export function readWords(text){
+  const topics=[],list=[];
+  for(const line of text.trim().split('\n')){
+    if(line.startsWith('# ')){topics.push({name:line.slice(2),words:[]});continue;}
+    const [word,meaning,example]=line.split('|'), item={id:list.length+1,word,meaning,example,topic:topics.length-1};
+    list.push(item);topics.at(-1).words.push(item);
+  }
+  return {topics,list};
+}
+export function wordStats(state,today){
+  const s=wordState(state), learning=Object.values(s.learning);
+  return {learned:[...s.learned].filter(mark=>mark==='1').length,learning:learning.length,due:learning.filter(item=>item.due<=today).length,today:s.today.day===today?s.today.count:0};
+}
+const setLearned=(marks,id,on)=>{const next=marks.padEnd(id,'0');return next.slice(0,id-1)+(on?'1':'0')+next.slice(id);};
+// Each result is {id, kind: new, known or review, right}. Only first tries count as right.
+export function saveWordResults(state,results,today){
+  const next=structuredClone(wordState(state));
+  for(const {id,kind,right} of results){
+    if(!Number.isInteger(id)||id<1||id>WORD_TOTAL)throw Error('This word is not in the list.');
+    const old=next.learning[id];
+    if(kind==='review'){
+      if(!old)continue;
+      if(right&&old.step>=4){delete next.learning[id];next.learned=setLearned(next.learned,id,true);continue;}
+      const step=right?old.step+1:1;next.learning[id]={step,due:laterDay(today,right?wordWaits[step]:1)};continue;
+    }
+    if(old||next.learned[id-1]==='1')continue;
+    next.today={day:today,count:(next.today.day===today?next.today.count:0)+1};
+    if(kind==='known'&&right)next.learned=setLearned(next.learned,id,true);
+    else next.learning[id]={step:right?2:1,due:laterDay(today,1)};
+  }
+  return next;
+}
+export function relearnWord(state,id,today){
+  const next=structuredClone(wordState(state));next.learned=setLearned(next.learned,id,false);next.learning[id]={step:1,due:today};return next;
+}
+const wordShape=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[‘’ʼ]/g,"'").replace(/[^a-z' -]+/g,' ').replace(/-/g,' ').replace(/([a-z]{3})is(e|es|ed|ing)\b/g,'$1iz$2').replace(/\s+/g,' ').trim();
+export const sameWord=(typed,word)=>wordShape(typed)===wordShape(word);
+export function splitExample(example,word){
+  const safe=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/['’]/g,"['’]"), match=new RegExp('(^|[^a-z])('+safe+')(?![a-z])','i').exec(example);
+  if(!match)return null;
+  const from=match.index+match[1].length;return [example.slice(0,from),match[2],example.slice(from+match[2].length)];
+}
+export function goodSentence(text,word){return wordShape(text).split(' ').length>=Math.max(4,wordShape(word).split(' ').length+2)&&(' '+wordShape(text)+' ').includes(' '+wordShape(word)+' ');}
+const wordSeed=text=>[...text].reduce((n,ch)=>(n*31+ch.charCodeAt(0))%9973,11);
+// Wrong options come from other topics, so two answers are never both right.
+function wordOptions(item,salt){
+  const size=Math.min(item.word.length,14), others=wordList.filter(other=>other.topic!==item.topic&&other.meaning!==item.meaning&&Math.abs(other.word.length-size)<7&&Math.abs(other.meaning.length-item.meaning.length)<16);
+  const from=wordSeed(salt+item.word), step=Math.floor(others.length/3), picked=[0,1,2].map(i=>others[(from+i*step)%others.length]);
+  return [item,...picked].sort((a,b)=>wordSeed(salt+a.word)-wordSeed(salt+b.word));
+}
+
+export function mountWords(root,{today,state,own,save,speak,drawOwn,passOwn}){
+  const el=(tag,text='',cls='')=>{const node=document.createElement(tag);if(text!=='')node.textContent=text;if(cls)node.className=cls;return node;};
+  const button=(text,cls,action)=>{const node=el('button',text,cls);node.type='button';node.onclick=action;return node;};
+  const card=(...items)=>{const node=el('section','','en-card en-pad');node.append(...items);return node;};
+  const canSpeak='speechSynthesis' in window;
+  const sound=text=>{const node=button('','en-speak',()=>speak(text));node.setAttribute('aria-label','Listen');node.append(el('span','','icon-e-speak'));return node;};
+  const bar=(value,max,label)=>{const node=el('progress');node.max=max;node.value=value;node.setAttribute('aria-label',label);return node;};
+  const title=(text,tag='h2')=>{const node=el(tag,text);node.tabIndex=-1;node.dataset.focus='';return node;};
+  const go=next=>{if(canSpeak)speechSynthesis.cancel();wordView=next;wordRedraw();window.scrollTo(0,0);root.querySelector('[data-focus]')?.focus({preventScroll:true});};
+  const home=(tab='learn')=>go({page:'home',tab});
+  const shown=item=>{const parts=splitExample(item.example,item.word), line=el('p','','wc-example');if(parts)line.append(parts[0],el('b',parts[1]),parts[2]);else line.append(item.example);return line;};
+  if(!wordList){
+    root.append(el('p','Opening your words…','muted'));
+    import('./words.js?v=20261228-words').then(module=>{const read=readWords(module.wordText);wordList=read.list;wordTopics=read.topics;wordRedraw?.();},()=>{if(root.isConnected)root.replaceChildren(el('p','The words could not be opened. Check your internet and open this page again.','warning'));});
+  }
+  const s=wordState(state), stats=wordStats(state,today);
+  const isLearned=id=>s.learned[id-1]==='1', isNew=item=>!isLearned(item.id)&&!s.learning[item.id];
+
+  function startNew(topic){
+    const pool=topic===undefined?wordTopics.find(group=>group.words.some(isNew))?.words:wordTopics[topic].words, items=(pool||[]).filter(isNew).slice(0,WORD_SET);
+    if(items.length)go({page:'cards',items:items.map(item=>({...item,kind:'new'})),at:0,topic});
+  }
+  function startReview(){
+    const items=Object.entries(s.learning).filter(([,item])=>item.due<=today).sort((a,b)=>a[1].due<b[1].due?-1:a[1].due>b[1].due?1:0).slice(0,REVIEW_SET).map(([id,item])=>({...wordList[id-1],kind:'review',step:item.step}));
+    startGame(items);
+  }
+  function startGame(items,topic){
+    const queue=[];
+    items.forEach((item,i)=>{
+      const kinds=item.kind==='new'?['meaning']:item.kind==='known'?['meaning','write']:item.kind==='mine'?['write','own']:[[],['meaning'],['gap'],['listen'],['write','own']][item.step];
+      for(const type of kinds)queue.push({i,type:type==='listen'&&!canSpeak?'write':type});
+    });
+    go({page:'game',items:items.map(item=>({...item,right:true})),queue,total:queue.length,asked:0,done:null,topic});
+  }
+
+  function drawHome(){
+    const tabs=el('div','','en-switch');tabs.setAttribute('role','group');tabs.setAttribute('aria-label','Words');
+    const mine=own.filter(item=>item.learned).length;
+    for(const [id,name] of [['learn','Learn'],['learning','Learning · '+(stats.learning)],['learned','Learned · '+(stats.learned+mine).toLocaleString('en')],['mine','My words · '+own.length]]){const node=button(name,'',()=>{wordView={page:'home',tab:id};wordRedraw();document.querySelector('[data-word-tab="'+id+'"]')?.focus({preventScroll:true});});node.dataset.wordTab=id;node.setAttribute('aria-pressed',String(wordView.tab===id));tabs.append(node);}
+    root.append(tabs);
+    if(wordView.tab==='mine'){drawOwn();return;}
+    if(wordView.tab==='learn')drawLearn();else drawList(wordView.tab==='learned');
+  }
+  function drawLearn(){
+    const top=el('section','','en-card en-hero'), line=el('div','','en-hero-top'), words=el('div'), count=el('strong',stats.learned.toLocaleString('en'),'en-count');
+    count.append(el('span','/'+WORD_TOTAL.toLocaleString('en')));words.append(el('h2','Words for fluent speaking'),el('p',stats.today?stats.today+' new '+(stats.today===1?'word':'words')+' today':stats.learned===WORD_TOTAL?'You learned all the words!':'Learn 10 new words a day.'));line.append(words,count);
+    top.append(line,bar(stats.learned,WORD_TOTAL,stats.learned+' of '+WORD_TOTAL+' words learned'));
+    const left=wordList.some(isNew);
+    if(stats.due)top.append(button('Review '+stats.due+(stats.due===1?' word':' words'),'primary',startReview));
+    if(left)top.append(button(stats.today>=WORD_GOAL?'Learn 5 more words':'Learn 5 new words',stats.due||stats.today>=WORD_GOAL?'secondary':'primary',()=>startNew()));
+    if(!stats.due&&stats.today>=WORD_GOAL)top.append(el('p','Today’s words are done ✓','gc-ok'));
+    root.append(top);
+    const how=el('ol','','wc-steps');for(const text of ['Choose the meaning','Next day: complete the sentence','3 days later: listen and write','7 days later: write the word and your own sentence'])how.append(el('li',text));
+    root.append(card(el('h3','How a word becomes learned'),el('p','You must pass 4 tests on different days. If you forget a word, it starts again.'),how));
+    const box=el('section','','en-group');box.append(el('h3','Topics'));const list=el('div','','en-card');
+    wordTopics.forEach((topic,i)=>{
+      const known=topic.words.filter(item=>isLearned(item.id)).length, seen=topic.words.filter(item=>!isNew(item)).length;
+      const row=button('','gc-row',()=>seen<topic.words.length?startNew(i):home('learned')), text=el('span');text.append(el('strong',topic.name),el('small',seen===topic.words.length?known+' of 50 learned':(seen?seen+' started · ':'')+known+' of 50 learned'));
+      row.append(el('b',String(i+1)),text,el('span',known===50?'✓':'›',known===50?'gc-ok':'en-arrow'));list.append(row);
+    });
+    box.append(list);root.append(box);
+  }
+  function drawList(learned){
+    const rows=[...wordList.filter(item=>learned?isLearned(item.id):s.learning[item.id]),...own.filter(item=>learned&&item.learned).map(item=>({...item,mine:true}))];
+    if(!rows.length){root.append(el('p',learned?'Words come here after you pass all 4 tests.':'Start with 5 new words. They will be here while you learn them.','en-card en-empty'));return;}
+    const search=el('input');search.type='search';search.placeholder='Find a word';search.setAttribute('aria-label','Find a word');search.value=wordView.query||'';
+    const list=el('div','','en-list'), more=button('Show more','secondary',()=>{wordView.limit=(wordView.limit||50)+100;fill();});
+    const fill=()=>{
+      wordView.query=search.value;const wanted=wordShape(search.value), found=rows.filter(item=>!wanted||wordShape(item.word).includes(wanted)||item.meaning.toLowerCase().includes(wanted)), limit=wordView.limit||50;
+      list.replaceChildren(...found.slice(0,limit).map(item=>{
+        const box=el('details','','en-card en-form wc-word'), top=el('summary'), text=el('span');text.append(el('strong',item.word),el('small',item.meaning));top.append(text);
+        if(!learned){const at=s.learning[item.id], dots=el('span','','en-dots');dots.setAttribute('role','img');dots.setAttribute('aria-label',at.step-1+' of 4 tests passed');for(let i=1;i<5;i++)dots.append(el('i','',i<at.step?'done':''));top.append(dots);}
+        const line=el('div','','gc-example');line.append(shown(item));if(canSpeak)line.append(sound(item.word+'. '+item.example));box.append(top,line);
+        if(!learned)box.append(el('p',s.learning[item.id].due<=today?'Ready for the next test.':'Next test: '+new Date(s.learning[item.id].due+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'})+'.','muted'));
+        else if(item.mine)box.append(el('p','From My words','muted'));
+        else box.append(button('Learn again','secondary',async event=>{const node=event.currentTarget;node.disabled=true;try{await save(old=>relearnWord(old,item.id,today));}catch(error){node.disabled=false;node.textContent='Not saved. Try again';}}));
+        return box;}));
+      more.hidden=found.length<=limit;if(!found.length)list.append(el('p','No word found.','en-card en-empty'));
+    };
+    search.oninput=fill;fill();root.append(search,list,more);
+  }
+  function drawCards(){
+    const item=wordView.items[wordView.at], next=()=>{if(wordView.at+1<wordView.items.length)go({...wordView,at:wordView.at+1});else startGame(wordView.items,wordView.topic);};
+    root.append(button('✕ Stop','gc-back',()=>home()));
+    const head=el('div','','gc-head');head.append(el('span','New word '+(wordView.at+1)+' of '+wordView.items.length),el('span',wordTopics[item.topic].name));
+    const line=el('div','','wc-new'), word=title(item.word);line.append(word);if(canSpeak)line.append(sound(item.word));
+    const example=el('div','','gc-example');example.append(shown(item));if(canSpeak)example.append(sound(item.example));
+    root.append(card(head,line,el('p',item.meaning,'wc-meaning'),example,el('p','Say the word and the sentence aloud 3 times.','en-help'),button('Next','primary',()=>{item.kind='new';next();}),button('I know this word. Test me.','secondary',()=>{item.kind='known';next();})));
+    if(canSpeak&&wordView.spoken!==item.id){wordView.spoken=item.id;speak(item.word);}
+  }
+  function drawGame(){
+    const ask=wordView.queue[0], item=wordView.items[ask.i], done=wordView.done, retry=wordView.asked>=wordView.total;
+    root.append(button('✕ Stop','gc-back',()=>home(item.kind==='mine'?'mine':'learn')));
+    const head=el('div','','gc-head');head.append(el('span',retry?'Try these again':'Question '+(wordView.asked+1)+' of '+wordView.total),el('span',item.kind==='review'?'Test '+item.step+' of 4':item.kind==='known'?'Quick test':''));
+    const box=card(head,bar(Math.min(wordView.asked,wordView.total),wordView.total,'Questions done')), parts=splitExample(item.example,item.word);
+    const answer=(right,given)=>{if(wordView.done)return;wordView.done={right,given};if(!right&&!retry)item.right=false;wordRedraw();root.querySelector('.gc-next')?.focus({preventScroll:true});root.querySelector('.gc-result')?.scrollIntoView({block:'nearest'});};
+    if(ask.type==='meaning'||ask.type==='gap'){
+      const meaning=ask.type==='meaning';box.append(title(meaning?'What does it mean?':'Which word is missing?','h3'));
+      if(meaning){const line=el('div','','wc-new');line.append(el('p',item.word,'wc-ask'));if(canSpeak)line.append(sound(item.word));box.append(line);}
+      else{const line=el('p','','gc-sentence');line.append(parts[0],el('b',done?parts[1]:'_____'),parts[2]);box.append(line,el('p','Meaning: '+item.meaning,'muted'));}
+      const list=el('div','','gc-options');
+      for(const option of wordOptions(item,ask.type+item.id)){const node=button(meaning?option.meaning:option.word,'',()=>answer(option.id===item.id,option.id));if(done){node.setAttribute('aria-disabled','true');node.className=option.id===item.id?'right':option.id===done.given?'wrong':'secondary';}list.append(node);}
+      box.append(list);
+    }else{
+      const own=ask.type==='own', hear=ask.type==='listen';
+      box.append(title(own?'Write your own sentence with “'+item.word+'”':hear?'Listen and write the word':'Write the word','h3'));
+      if(hear){const pair=el('div','','gc-pair');pair.append(button('▶ Play','secondary',()=>speak(item.word)),button('Slow','secondary',()=>speak(item.word,.6)));box.append(pair);if(!done&&wordView.spoken!==ask){wordView.spoken=ask;speak(item.word);}}
+      else if(!own){box.append(el('p',item.meaning,'wc-meaning'));if(parts){const line=el('p','','gc-sentence');line.append(parts[0],el('b',done?parts[1]:item.word.split(' ').map(word=>word[0]+'_'.repeat(Math.max(0,word.length-1))).join(' ')),parts[2]);box.append(line);}else box.append(el('p','First letter: '+item.word[0]));}
+      else box.append(el('p','Use at least 4 words. Write about your real life.','muted'));
+      const form=el('form'), field=el(own?'textarea':'input'), check=el('button','Check','primary'), hint=el('p','','warning');check.type='submit';hint.setAttribute('role','alert');
+      field.maxLength=200;field.required=true;field.autocomplete='off';field.spellcheck=false;field.setAttribute('autocapitalize',own?'sentences':'off');field.setAttribute('autocorrect','off');field.setAttribute('aria-label',own?'Your sentence':'The word');
+      field.value=done?done.given:wordView.typed||'';field.disabled=!!done;field.oninput=()=>{wordView.typed=field.value;hint.textContent='';};form.append(field);if(!done)form.append(hint,check);
+      form.onsubmit=event=>{event.preventDefault();const text=field.value.trim();if(!text)return;
+        if(own&&!goodSentence(text,item.word)){hint.textContent='Write a full sentence and use “'+item.word+'” exactly.';return;}
+        answer(own||sameWord(text,item.word),text);};
+      box.append(form);
+      if(own&&!done)box.append(button('I can’t. Show me the word again.','secondary',()=>answer(false,wordView.typed||'')));
+    }
+    if(done){
+      const result=el('div','','gc-result '+(done.right?'good':'bad'));result.setAttribute('role','status');const line=el('div','','gc-example'), text=el('p');text.append(el('b',item.word),': '+item.meaning);line.append(text);if(canSpeak)line.append(sound(item.word+'. '+item.example));
+      result.append(el('strong',done.right?ask.type==='own'?'Good. Now say your sentence aloud.':['Correct!','Very good!','Well done!','Yes!'][wordView.asked%4]:'Not yet. Remember this word:'),line,el('small',item.example));
+      box.append(result,button('Next','primary gc-next',advance));
+    }
+    root.append(box);
+  }
+  function advance(){
+    const ask=wordView.queue.shift();if(!wordView.done.right)wordView.queue.push(ask);
+    wordView.asked++;wordView.done=null;wordView.typed='';
+    if(wordView.queue.length){wordRedraw();root.querySelector('[data-focus]')?.focus({preventScroll:true});return;}
+    wordView={page:'result',items:wordView.items,topic:wordView.topic};window.scrollTo(0,0);store();
+  }
+  function store(){
+    const mine=wordView;if(mine.saving)return;mine.saving=true;mine.error='';
+    const first=mine.items[0], work=first.kind==='mine'?(first.right?passOwn(first.id):Promise.resolve()):save(old=>saveWordResults(old,mine.items.map(({id,kind,right})=>({id,kind,right})),today));
+    work.then(()=>{mine.saved=true;},error=>{mine.error=error.message;}).finally(()=>{mine.saving=false;wordRedraw?.();});
+    wordRedraw();
+  }
+  function drawResult(){
+    const items=wordView.items, good=items.filter(item=>item.right).length, mine=items[0].kind==='mine';
+    const finished=items.filter(item=>item.right&&(item.kind==='known'||item.kind==='mine'||item.kind==='review'&&item.step===4));
+    const box=card(title(good===items.length?'Excellent!':good>=items.length/2?'Good work!':'Keep going!'),el('strong',good+' of '+items.length,'gc-score'));
+    if(finished.length)box.append(el('p','Moved to Learned: '+finished.map(item=>item.word).join(', '),'gc-ok'));
+    if(items.some(item=>!item.right))box.append(el('p',mine?'You are not ready yet. Practise and take the test again.':'Words with a mistake come back tomorrow.','muted'));
+    box.append(el('p',wordView.error?'Not saved: '+wordView.error:wordView.saved?'Saved ✓':'Saving…',wordView.error?'warning':'muted'));
+    if(wordView.error)box.append(button('Try saving again','primary',store));
+    if(wordView.saved){
+      if(!mine&&stats.due)box.append(button('Review '+stats.due+' more','primary',startReview));
+      else if(!mine&&wordList.some(isNew))box.append(button('Learn 5 new words',stats.today<WORD_GOAL?'primary':'secondary',()=>startNew(wordTopics[wordView.topic]?.words.some(isNew)?wordView.topic:undefined)));
+      box.append(button('Finish','secondary',()=>home(mine?'mine':'learn')));
+    }
+    root.append(box);
+    const list=card(el('h3',mine?'Your word':'Your words'));
+    for(const item of items){const row=el('div','','gc-example'), text=el('p');text.append(el('span',item.right?'✓ ':'✕ ',item.right?'gc-ok':'gc-no'),el('b',item.word),' – '+item.meaning);row.append(text);if(canSpeak)row.append(sound(item.word+'. '+item.example));list.append(row);}
+    root.append(list);
+  }
+  wordRedraw=()=>{
+    if(!root.isConnected||!wordList)return;
+    root.replaceChildren();document.querySelectorAll('[data-own-words]').forEach(node=>node.remove());
+    if(wordView.page==='test'){const item=wordView.item;startGame([{...item,kind:'mine'}]);return;}
+    ({home:drawHome,cards:drawCards,game:drawGame,result:drawResult})[wordView.page]();
+  };
+  wordRedraw();
+}
+export function testOwnWord(item){wordView={page:'test',item:{id:item.id,word:item.word,meaning:item.meaning,example:item.example}};wordRedraw?.();}

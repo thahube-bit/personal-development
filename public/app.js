@@ -15,7 +15,7 @@ import { dailyWisdom, copyCorrection, wisdomCopies } from './wisdom.js?v=48e0c86
 import { applyZikrBatch, initialZikr, zikrEntry } from './zikr.js?v=15a2ef9c70f8';
 import { createZikrView } from './zikr-view.js?v=20261227-zikr';
 import { dailySentence } from './sentences.js?v=d89af938a7bd';
-import { dailyVocabulary } from './vocabulary.js?v=87c2acd16188';
+import { dailyVocabulary, mountWords, openWords, testOwnWord, wordStats, WORD_GOAL, WORD_TOTAL } from './vocabulary.js?v=20261228-words';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
 import { tideStations } from './tide-data.js?v=afe37e24a35f';
 import { youtubePicks, youtubeStart } from './youtube.js?v=64129d5dd802';
@@ -751,7 +751,7 @@ const englishSections={
   grammar:['Grammar Practice','Learn, play and speak','abc',7],
   'daily-story':['Daily Story','Read one short story','story',3],
   reading:['Reading','A book summary every day','books',8],
-  'vocab-builder':['Vocabulary Builder','Words you saved','saved',4],
+  'vocab-builder':['Vocabulary Builder','1,000 words for speaking','saved',4],
   'by-heart':['By Heart','Write sentences from memory','brain',1],
   'old-book':['Old grammar book','Your uploaded book','books',8],
   'old-mistakes':['Old book mistakes','Mistakes from your uploaded book','fix',0]
@@ -767,9 +767,10 @@ const stepDots=(done,total)=>`<div class="en-dots" role="img" aria-label="${done
 // What each daily activity needs today. Activities that are not set up yet have no total.
 function englishToday(){
   const count=(record,total)=>({done:data[record]?.date===currentDay?data[record].count:0,total});
-  const books=booksToday(data.bookYear,currentDay), course=data.grammarCourse, review=reviewToday(course,currentDay), lesson=nextLesson(course), lessonsToday=courseStats(course,currentDay).today, story=storyStatus(currentDay);
+  const words=wordStats(data.wordCourse,currentDay), books=booksToday(data.bookYear,currentDay), course=data.grammarCourse, review=reviewToday(course,currentDay), lesson=nextLesson(course), lessonsToday=courseStats(course,currentDay).today, story=storyStatus(currentDay);
   return {
     reading:{done:books.done,total:1,note:books.day?`Book ${books.day} of ${BOOK_TOTAL}`:'A book summary every day'},
+    'vocab-builder':{done:Math.min(words.today,words.due?WORD_GOAL-1:WORD_GOAL),total:WORD_GOAL,note:words.due?`${words.due} ${words.due===1?'word':'words'} to review`:`${words.learned} of ${WORD_TOTAL.toLocaleString('en')} words learned`},
     blanks:review.total?{done:review.done,total:review.total,note:'Your mistakes come back until you know them'}:{total:0,note:review.waiting?'Nothing to review today':'No mistakes yet'},
     wisdom:count('wisdomPractice',wisdomCopies), sentences:count('sentencePractice',5), vocabulary:count('vocabularyPractice',2),
     grammar:lesson||lessonsToday?{done:lessonsToday?1:0,total:1,note:lesson?`Lesson ${lesson.number} · ${lesson.title}`:'All 72 lessons finished'}:{total:0,note:'All 72 lessons finished'},
@@ -778,7 +779,7 @@ function englishToday(){
 }
 function renderEnglishHome(){
   const today=englishToday(), active=Object.entries(today).filter(([,task])=>task.total), left=active.filter(([,task])=>task.done<task.total);
-  const word=dailyVocabulary(currentDay)[0], saved=data.vocabularyBuilder||[], hearts=data.byHeart||[];
+  const word=dailyVocabulary(currentDay)[0], hearts=data.byHeart||[];
   const row=(id,note,end)=>`<button type="button" class="en-row" data-action="english-section:${id}">${englishBadge(id)}<span><strong>${englishSections[id][0]}</strong><small>${esc(note)}</small></span>${end}</button>`;
   const arrow='<span class="en-arrow" aria-hidden="true">›</span>';
   main.insertAdjacentHTML('beforeend',`<div class="en">
@@ -794,7 +795,6 @@ function renderEnglishHome(){
       return row(id,task.note||englishSections[id][1],finished?'<span class="en-pill done">Done ✓</span>':task.total>1?`<span class="en-pill">${task.done} of ${task.total}</span>`:arrow);
     }).join('')}</div></section>
     <section class="en-group"><h3>Any time</h3><div class="en-card">
-      ${row('vocab-builder',saved.length?`${saved.filter(entry=>!entry.learned).length} learning · ${saved.filter(entry=>entry.learned).length} completed`:'Save words you want to learn',arrow)}
       ${row('by-heart',hearts.length?`${hearts.filter(entry=>entry.count<byHeartGoal).length} in progress · ${hearts.filter(entry=>entry.count===byHeartGoal).length} complete`:'Add a sentence to remember',arrow)}
     </div></section></div>`);
 }
@@ -959,6 +959,12 @@ async function saveVocabularyWord(word){
 }
 let vocabTab='learning', vocabCard=null, readingTab='year';
 function renderVocabularyBuilder(){
+  main.insertAdjacentHTML('beforeend','<div id="word-course-root" class="en"></div>');
+  mountWords($('word-course-root'),{today:currentDay,state:data.wordCourse,own:data.vocabularyBuilder||[],speak:speakEnglish,drawOwn:renderOwnWords,
+    save:change=>modify(workspace=>{workspace.wordCourse=change(workspace.wordCourse);}),
+    passOwn:async id=>{await saveVocabularyChange({type:'learned',id,learned:true});if(route()==='english'&&englishSection==='vocab-builder')render();}});
+}
+function renderOwnWords(){
   const entries=data.vocabularyBuilder||[],learned=entries.filter(e=>e.learned),learning=entries.filter(e=>!e.learned);
   const active=entries.find(e=>e.id===vocabEditId);
   const cards=learning.filter(e=>e.meaning.trim());
@@ -966,7 +972,7 @@ function renderVocabularyBuilder(){
   if(vocabCard){
     vocabCard.index%=cards.length;
     const entry=cards[vocabCard.index];
-    main.insertAdjacentHTML('beforeend',`<div class="en"><section class="en-card en-flash" aria-live="polite"><p>Card ${vocabCard.index+1} of ${cards.length}</p><h2>${esc(entry.word)}</h2>${speakButton(entry.word)}
+    main.insertAdjacentHTML('beforeend',`<div class="en" data-own-words><section class="en-card en-flash" aria-live="polite"><p>Card ${vocabCard.index+1} of ${cards.length}</p><h2>${esc(entry.word)}</h2>${speakButton(entry.word)}
       ${vocabCard.open?`<p class="en-meaning">${esc(entry.meaning)}</p>${entry.example?`<p class="en-example">${esc(entry.example)}</p>`:''}`:'<p>Do you remember the meaning?</p>'}
       <button type="button" class="primary" id="flash-next">${vocabCard.open?'Next word':'Show meaning'}</button><button type="button" class="secondary" id="flash-close">Finish</button></section></div>`);
     $('flash-next').onclick=()=>{vocabCard=vocabCard.open?{index:vocabCard.index+1,open:false}:{...vocabCard,open:true};render();$('flash-next').focus({preventScroll:true});};
@@ -978,11 +984,11 @@ function renderVocabularyBuilder(){
       <header><h3>${esc(e.word)}</h3>${speakButton(e.word+(e.example?'. '+e.example:''))}</header>
       ${e.meaning?`<p class="en-meaning">${esc(e.meaning)}</p>`:'<p class="en-help">Add your own meaning, then your own example.</p>'}
       ${e.example?`<p class="en-example">${esc(e.example)}</p>`:e.meaning?'<p class="en-help">Add your own example.</p>':''}
-      <footer>${e.learned||e.meaning.trim()&&e.example.trim()?`<button type="button" class="${e.learned?'secondary':'primary'}" data-vocab-learn="${esc(e.id)}">${e.learned?'Learn again':'I know it ✓'}</button>`:`<button type="button" class="primary" data-vocab-edit="${esc(e.id)}">Add notes</button>`}
+      <footer>${e.learned||e.meaning.trim()&&e.example.trim()?`<button type="button" class="${e.learned?'secondary':'primary'}" data-vocab-learn="${esc(e.id)}">${e.learned?'Learn again':'Take the test'}</button>`:`<button type="button" class="primary" data-vocab-edit="${esc(e.id)}">Add notes</button>`}
         <span><button type="button" class="en-more" data-vocab-edit="${esc(e.id)}" aria-label="Edit ${esc(e.word)}"><span class="nav-icon icon-pencil" aria-hidden="true"></span></button>
         <button type="button" class="en-more en-delete" data-vocab-delete="${esc(e.id)}" aria-label="Delete ${esc(e.word)}"><span class="icon-e-trash" aria-hidden="true"></span></button></span></footer>
     </article>`).join('');
-  main.insertAdjacentHTML('beforeend',`<div class="en">
+  main.insertAdjacentHTML('beforeend',`<div class="en" data-own-words>
     <section class="en-card en-hero"><div class="en-hero-top"><div><h2>${learned.length} of ${entries.length} words learned</h2><p>${entries.length?`${learning.length} still learning`:'Save a word and write what it means to you.'}</p></div></div>
       <progress value="${learned.length}" max="${Math.max(entries.length,1)}" aria-label="Vocabulary learning progress"></progress>
       ${cards.length?'<button type="button" class="primary" id="flash-start">Practise with cards</button>':''}</section>
@@ -996,7 +1002,7 @@ function renderVocabularyBuilder(){
       </form>
     </details>
     ${entries.length?`<div class="en-switch" role="group" aria-label="Show words">${[['learning','Learning',learning],['completed','Completed',learned]].map(([id,label,list])=>`<button type="button" data-vocab-tab="${id}" aria-pressed="${vocabTab===id}">${label} · ${list.length}</button>`).join('')}</div>
-    <div class="en-list">${rows||`<p class="en-empty">${vocabTab==='completed'?'Words you know will appear here.':'You know all your saved words. Add a new one.'}</p>`}</div>`:''}
+    <div class="en-list">${rows||`<p class="en-empty">${vocabTab==='completed'?'Words come here after you pass the test.':'You know all your saved words. Add a new one.'}</p>`}</div>`:''}
   </div>`);
   for(const control of main.querySelectorAll('[data-vocab-tab]'))control.onclick=()=>{vocabTab=control.dataset.vocabTab;render();main.querySelector(`[data-vocab-tab="${vocabTab}"]`).focus({preventScroll:true});};
   if($('flash-start'))$('flash-start').onclick=()=>{vocabCard={index:0,open:false};render();window.scrollTo(0,0);};
@@ -1028,7 +1034,9 @@ function renderVocabularyBuilder(){
     }catch(error){toast(error.message);control.disabled=false;}
   };
   for(const control of main.querySelectorAll('[data-vocab-learn]'))control.onclick=async()=>{
-    const entry=entries.find(e=>e.id===control.dataset.vocabLearn);if(!entry||control.disabled)return;control.disabled=true;
+    const entry=entries.find(e=>e.id===control.dataset.vocabLearn);if(!entry||control.disabled)return;
+    if(!entry.learned){testOwnWord(entry);window.scrollTo(0,0);return;}
+    control.disabled=true;
     try{await saveVocabularyChange({type:'learned',id:entry.id,learned:!entry.learned});if(route()==='english'&&englishSection==='vocab-builder')render();}
     catch(error){toast(error.message);control.disabled=false;}
   };
@@ -3135,7 +3143,7 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='english-section'){
       const previous=englishSection;
-      openGrammar(kind==='blanks'?'review-start':'home');openBooks();readingTab='year';
+      openGrammar(kind==='blanks'?'review-start':'home');openBooks();openWords();readingTab='year';
       englishSection=kind;
       byHeartId='';vocabEditId='';vocabCard=null;
       render();
