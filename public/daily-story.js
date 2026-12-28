@@ -106,15 +106,29 @@ export function advanceBook(book,today){
   if(book.lastRead&&book.lastRead<today&&book.index<book.stories.length-1)return {...book,index:book.index+1,lastRead:''};
   return book;
 }
+export function storyStatus(today){
+  try{const saved=loadBook();if(!saved)return null;const book=advanceBook(saved,today);return {title:book.stories[book.index].title,done:!!book.lastRead};}
+  catch{return null;}
+}
+// Reads sentence by sentence, because long texts stop early on some phones.
+function reader(root,sentences,changed){
+  let index=-1;
+  const say=()=>{
+    if(index<0)return;
+    if(!root.isConnected||index>=sentences.length){index=-1;changed(false);return;}
+    const speech=new SpeechSynthesisUtterance(sentences[index]);speech.lang='en-GB';speech.rate=.92;
+    speech.onend=()=>{if(index>=0){index++;say();}};speech.onerror=()=>{index=-1;changed(false);};
+    speechSynthesis.speak(speech);
+  };
+  return ()=>{speechSynthesis.cancel();if(index>=0){index=-1;changed(false);return;}index=0;changed(true);say();};
+}
 export function mountDailyStory(root,today,mountDictionary=()=>{}){
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(label,cls='secondary')=>{const b=el('button',label,cls);b.type='button';return b;};
   function display(){
     root.replaceChildren();
-    const panel=el('section','','tile daily-story-panel');
+    const panel=el('section','','daily-story-panel');
     root.append(panel);
-    const head=el('div','','section-head'),heading=el('h2','Daily Story');
-    head.append(heading);panel.append(head);
     const status=el('p','','warning');status.setAttribute('role','status');
     let book=null;
     try{const saved=loadBook();if(saved){book=advanceBook(saved,today);if(book!==saved)saveBook(book);}}
@@ -130,25 +144,32 @@ export function mountDailyStory(root,today,mountDictionary=()=>{}){
       catch(error){status.textContent=error.message;picker.disabled=false;picker.value='';}
     };
     if(!book){
-      panel.append(el('p','Import your English short stories EPUB once. Read one story per day, in order. The book and progress stay in this browser.'),add,picker,status);
+      const start=el('section','','en-card en-pad');add.className='daily-story-import primary';
+      start.append(el('h2','Add your story book'),el('p','You do this only once. Choose an EPUB file with short stories. You will get one story each day. The book stays on this device.'),add,picker,status);panel.append(start);
       return;
     }
     const story=book.stories[book.index],done=book.lastRead===today,last=book.index===book.stories.length-1;
     const completed=book.index+(book.lastRead?1:0);
-    panel.append(el('p',book.title,'muted'),el('p',completed+' of '+book.stories.length+' stories completed','daily-story-progress-label'));
-    const progress=el('progress');progress.max=book.stories.length;progress.value=completed;progress.setAttribute('aria-label','Story reading progress');panel.append(progress);
-    const article=el('article','','daily-story-reading');
-    article.append(el('p','Story '+(book.index+1)+' of '+book.stories.length,'eyebrow'),el('h3',story.title));
+    const top=el('section','','en-card en-pad en-hero'),line=el('div','','en-hero-top'),words=el('div'),count=el('strong',String(completed),'en-count');
+    count.append(el('span','/'+book.stories.length));words.append(el('h2',done?'Story finished':'Story '+(book.index+1)),el('p',book.title));line.append(words,count);top.append(line);panel.append(top);
+    const progress=el('progress');progress.max=book.stories.length;progress.value=completed;progress.setAttribute('aria-label','Story reading progress');top.append(progress);
+    const article=el('article','','en-card daily-story-reading');
+    article.append(el('h3',story.title));
+    if('speechSynthesis' in window){
+      const listen=btn('Listen to the story');listen.classList.add('story-listen');
+      const toggle=reader(root,[story.title,...story.paragraphs.flatMap(p=>p.match(/[^.!?]+[.!?]*["”’']*\s*/g)||[p])],on=>{listen.textContent=on?'Stop listening':'Listen to the story';});
+      listen.onclick=toggle;top.append(listen);
+    }
     for(const p of story.paragraphs)article.append(el('p',p));
     panel.append(article);
-    const read=btn(done||book.lastRead?'✓ Read completed':'Mark as read','primary');
+    const read=btn(done||book.lastRead?'✓ Finished':'I finished this story','primary');
     read.disabled=!!book.lastRead;
     read.onclick=()=>{try{saveBook({...book,lastRead:today});display();}catch(error){status.textContent=error.message;}};
     panel.append(read);
     if(book.lastRead)panel.append(el('p',last?'You completed the book!':'Your next story will be ready tomorrow.','muted'));
-    const tools=el('div','','daily-story-tools'),remove=btn('Remove book');
+    const manage=el('details','','en-card en-form');manage.append(el('summary','Story book'));const tools=el('div','','daily-story-tools'),remove=btn('Remove book');
     remove.onclick=()=>{if(window.confirm('Remove this EPUB and its reading progress from this device?')){try{localStorage.removeItem(storageKey);display();}catch(error){status.textContent=error.message;}}};
-    tools.append(add,picker,remove);panel.append(tools,status);
+    tools.append(add,picker,remove);manage.append(tools);panel.append(manage,status);
     mountDictionary(panel);
   }
   display();

@@ -131,7 +131,8 @@ function save(p){localStorage.setItem(PROGRESS,JSON.stringify(p));}
 export async function mountBookGrammar(root,today,syncScores){
   const el=(tag,text='',cls='')=>{const node=document.createElement(tag);if(text)node.textContent=text;if(cls)node.className=cls;return node;};
   const button=(text,cls='secondary')=>{const node=el('button',text,cls);node.type='button';return node;};
-  const panel=el('section','','tile book-grammar-panel');root.replaceChildren(panel);
+  const panel=el('section','','book-grammar-panel');root.replaceChildren(panel);
+  const card=(cls='')=>el('section','','en-card en-pad '+cls);
   const status=el('p','Opening Grammar Practice…','muted');status.setAttribute('role','status');panel.append(status);
   let meta,progress,unit,reviewUnit=0,syncMessage='',syncFailed=false;
   async function sync(){
@@ -151,8 +152,6 @@ export async function mountBookGrammar(root,today,syncScores){
   function repaint(){
     if(!root.isConnected)return;
     panel.replaceChildren();
-    const header=el('div','','section-head'),h=el('h2','Grammar Practice');
-    header.append(h);panel.append(header);
     status.textContent='';status.className='warning';
     const file=el('input');file.type='file';file.accept='.json,application/json';file.id='book-grammar-file';file.className='visually-hidden';
     const upload=el('label',meta?'Replace book':'Import grammar book','book-grammar-import secondary');upload.htmlFor=file.id;
@@ -167,31 +166,35 @@ export async function mountBookGrammar(root,today,syncScores){
       }catch(e){error('Could not import the book: '+e.message);file.disabled=false;file.value='';}
     };
     if(!meta){
-      panel.append(el('p','Import the private Steady Days grammar book file once. Read the original explanation and complete each exercise directly here.'),upload,file,status);
+      const start=card();start.append(el('h2','Add your grammar book'),el('p','You do this only once on this device. Then you read one unit each day and answer the exercises here.'),upload,file,status);
+      upload.className='book-grammar-import primary';panel.append(start);
       return;
     }
     const viewed=reviewUnit||progress.current,review=!!reviewUnit&&reviewUnit!==progress.current;
     const completed=!review&&!!progress.completedDate,locked=completed;
     const scoreEntries=Object.values(progress.scores||{});
-    panel.append(el('p',meta.title,'muted'),el('p',scoreEntries.length+' of '+meta.total+' units completed','book-grammar-progress-label'));
-    const syncRow=el('div','','section-head');const syncLabel=el('p',syncMessage||'Sync completed units and marks across devices',syncFailed?'warning':'muted');
-    const syncButton=button('Sync progress');syncButton.onclick=async()=>{syncButton.disabled=true;syncLabel.textContent='Syncing…';try{await sync();repaint();}catch(e){error(e.message);syncButton.disabled=false;}};
-    syncRow.append(syncLabel,syncButton);panel.append(syncRow);
-    const bar=el('progress');bar.max=meta.total;bar.value=scoreEntries.length;bar.setAttribute('aria-label','Grammar course progress');panel.append(bar);
+    const top=card('en-hero'),line=el('div','','en-hero-top'),words=el('div'),count=el('strong',String(scoreEntries.length),'en-count');
+    count.append(el('span','/'+meta.total));words.append(el('h2','Unit '+viewed+(review?' · review':completed?' · done today':'')),el('p',scoreEntries.length+' of '+meta.total+' units completed'));
+    line.append(words,count);top.append(line);
+    const bar=el('progress');bar.max=meta.total;bar.value=scoreEntries.length;bar.setAttribute('aria-label','Grammar course progress');top.append(bar);
     if(scoreEntries.length){
-      const past=el('label','Review completed unit');
+      const past=el('label','Look back at a unit');
       const select=el('select');select.append(new Option('Today’s unit','0'));
       for(const [n,s] of Object.entries(progress.scores))select.append(new Option('Unit '+n+' — '+s.right+'/'+(s.right+s.wrong),n));
       select.value=String(reviewUnit);select.onchange=async()=>{reviewUnit=Number(select.value);try{unit=await get(reviewUnit||progress.current);repaint();}catch(e){error(e.message);}};
-      past.append(select);panel.append(past);
+      past.append(select);top.append(past);
     }
-    const top=el('div','','section-head');top.append(el('h3','Unit '+viewed+' of '+meta.total));panel.append(top);
-    const explanation=el('details','','book-grammar-explanation');explanation.open=!completed&&!review;
-    explanation.append(el('summary','Explanation · original book page'));
+    panel.append(top);
+    const syncRow=el('div','','en-sync');const syncLabel=el('p',syncMessage||'Sync completed units and marks across devices',syncFailed?'warning':'muted');
+    const syncButton=button('Sync progress');syncButton.onclick=async()=>{syncButton.disabled=true;syncLabel.textContent='Syncing…';try{await sync();repaint();}catch(e){error(e.message);syncButton.disabled=false;}};
+    syncRow.append(syncLabel,syncButton);if(syncFailed)panel.append(syncRow);
+    const explanation=el('details','','en-card en-form book-grammar-explanation');explanation.open=!completed&&!review;
+    explanation.append(el('summary','1. Read the explanation'));
     explanation.append(pageImage(unit.explanation,'Unit '+viewed+' original explanation',meta.imageType));panel.append(explanation);
     const list=el('div','','book-grammar-exercises');panel.append(list);
-    list.append(el('h3','Exercises'));
-    list.append(el('p','Read each printed question, then enter the answer next to its number. Use all missing words, in order. Worked examples are already completed in the book.','muted'));
+    const intro=el('div','','en-steps');intro.append(el('h3',review||locked?'Your answers':'2. Do the exercises'));
+    if(!review&&!locked)intro.append(el('p','Look at the picture and type the missing words next to the same number.'));
+    list.append(intro);
     const savedScore=progress.scores?.[viewed];
     const draft=review||locked?(savedScore?.draft||{}):progress.draft||{};
     let marks=review||locked?restoreMarks(unit,savedScore):progress.marks;
@@ -199,20 +202,20 @@ export async function mountBookGrammar(root,today,syncScores){
     const results=new Map(),fields=new Map(),items=new Map();
     const form=el('form','','book-grammar-form');list.append(form);
     for(const section of unit.exercises){
-      const group=el('section','','book-grammar-group');
+      const group=card('book-grammar-group');
       group.append(el('h4','Exercise '+section.id),pageImage(section.image,'Exercise '+section.id+' from the book',meta.imageType));
       for(const item of section.items){
         const id=section.id+':'+item.number;items.set(id,item);
-        const row=el('div','','book-grammar-answer'),label=el('label','Question '+item.number),input=el('textarea');
+        const row=el('div','','book-grammar-answer'),label=el('label'),input=el('textarea');label.append(el('span',item.number,'en-number'));
         input.rows=1;input.maxLength=500;input.required=true;input.value=draft[id]||'';input.disabled=review||locked||!!marks;input.autocomplete='off';input.spellcheck=false;
         input.setAttribute('aria-label','Exercise '+section.id+', question '+item.number);
         label.append(input);row.append(label);
-        input.oninput=()=>{progress.draft[id]=input.value;try{save(progress);}catch(e){error('Draft could not be saved: '+e.message);}};
+        input.oninput=()=>{progress.draft[id]=input.value;tally();try{save(progress);}catch(e){error('Draft could not be saved: '+e.message);}};
         const result=el('div','','book-grammar-result');row.append(result);results.set(id,result);fields.set(id,input);group.append(row);
       }
       form.append(group);
     }
-    const summary=el('section','','book-grammar-summary');
+    const summary=el('section','','en-card en-pad book-grammar-summary');
     const markButton=el('button','Check my answers','primary');markButton.type='submit';
     const completeButton=button('Complete today’s unit','primary');
     const retryButton=button('Try again');
@@ -241,9 +244,12 @@ export async function mountBookGrammar(root,today,syncScores){
         }
       }
       for(const input of fields.values())input.disabled=true;
-      markButton.hidden=true;
+      markButton.hidden=answered.hidden=true;
     }
-    form.append(markButton);markButton.hidden=!!marks||review||locked;
+    const answered=el('p','','en-help');
+    function tally(){answered.textContent=[...fields.values()].filter(field=>field.value.trim()).length+' of '+fields.size+' answered';}
+    tally();const finish=el('div','','en-finish');finish.append(answered,markButton);form.append(finish);
+    markButton.hidden=answered.hidden=!!marks||review||locked;
     panel.append(summary,status);
     form.onsubmit=e=>{
       e.preventDefault();if(locked||review||marks)return;
@@ -261,7 +267,7 @@ export async function mountBookGrammar(root,today,syncScores){
     else if(savedScore&&(review||locked)){
       const {right,wrong}=savedScore;summary.append(el('h3','Your results'),el('p',right+' correct · '+wrong+' incorrect','book-grammar-score'),el('p',Math.round(right/(right+wrong)*100)+'% correct'));if(locked)summary.append(el('p',viewed===meta.total?'All units completed!':'Unit completed. Your next unit opens tomorrow.','muted'));
     }
-    const manage=el('details','','book-grammar-manage');manage.append(el('summary','Manage private book'),el('p','The book and typed answers stay on this device. Completed units and marks sync to your Steady Days account.','muted'),upload,file);
+    const manage=el('details','','en-card en-form book-grammar-manage');manage.append(el('summary','Book and sync'),el('p',meta.title),el('p','The book and typed answers stay on this device. Completed units and marks sync to your Steady Days account.','muted'),upload,file);if(!syncFailed)manage.append(syncRow);
     const remove=button('Remove book');remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Synced completion records will remain in your account.'))return;try{await deletePack();localStorage.removeItem(PROGRESS);meta=progress=unit=null;repaint();}catch(e){error(e.message);}};
     manage.append(remove);panel.append(manage);
   }
@@ -305,20 +311,26 @@ export function recordGrammarMistake(state,today,key,mark,scores){
 export async function mountGrammarMistakes(root,today,initialScores,initialState,syncScores,saveResult){
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;return n;};
   const button=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
-  const panel=el('section','','tile book-grammar-panel');root.replaceChildren(panel);
+  const panel=el('section','','book-grammar-panel');root.replaceChildren(panel);
+  const card=(cls='')=>el('section','','en-card en-pad '+cls);
   panel.append(el('p','Loading your grammar mistakes…','muted'));
   let meta,scores=initialScores||{},state=initialState,syncError="";
   async function show(){
     if(!root.isConnected)return;
     const q=grammarMistakeQueue(scores,state,today);
-    panel.replaceChildren(el('h2','Practise your grammar mistakes'),el('p','Up to 10 previously incorrect questions each day.','muted'));
-    const bar=el('progress');bar.max=10;bar.value=q.done;bar.setAttribute('aria-label','Daily review progress');
-    panel.append(el('p',q.done+' / 10 reviewed today · '+q.right+' correct','book-grammar-progress-label'),bar,el('p',q.mastered+' corrected · '+q.pending+' left to practise','muted'));
+    const goal=Math.max(1,q.done+q.queue.length),top=card('en-hero'),line=el('div','','en-hero-top'),words=el('div'),count=el('strong',String(q.done),'en-count');
+    count.append(el('span','/'+goal));words.append(el('h2',q.queue.length?'Fix your mistakes':q.done?'Review finished!':'Nothing to fix now'),el('p',q.mastered+' fixed · '+q.pending+' left'));line.append(words,count);top.append(line);
+    if(q.done||q.queue.length){
+      const dots=el('div','','en-dots');dots.setAttribute('role','img');dots.setAttribute('aria-label',q.done+' of '+goal+' reviewed today');
+      for(let i=0;i<goal;i++)dots.append(el('i','',i<q.done?'done':i===q.done?'now':''));
+      top.append(dots);
+    }
+    panel.replaceChildren(top);
     if(syncError)panel.append(el('p','Could not sync progress: '+syncError,'warning'));
     if(q.unavailable)panel.append(el('p',q.unavailable+' older mistakes have no saved question-level marks and cannot be identified.','muted'));
-    if(!meta){panel.append(el('p','Import your grammar book in Grammar Practice on this device to review the original questions.'));return;}
+    if(!meta){const need=card();need.append(el('p','To see the questions, first add your grammar book in Grammar Practice on this device.'));panel.append(need);return;}
     if(!q.queue.length){
-      panel.append(el('h3',q.done?'Today’s review complete!':q.pending?'Review paused':'No mistakes to review'),el('p',q.pending?'Remaining mistakes return tomorrow.':q.total?'You have corrected every available mistake. New mistakes from Grammar Practice will appear here.':'Complete a Grammar Practice unit first. Questions marked incorrect will appear here.','muted'));return;
+      const rest=card();rest.append(el('h3',q.done?'Today’s review complete!':q.pending?'Review paused':'No mistakes to review'),el('p',q.pending?'Remaining mistakes return tomorrow.':q.total?'You have corrected every available mistake. New mistakes from Grammar Practice will appear here.':'Complete a Grammar Practice unit first. Questions marked incorrect will appear here.','muted'));panel.append(rest);return;
     }
     const ref=q.queue[0],loading=el('p','Opening exercise…','muted');panel.append(loading);
     let unit;
@@ -328,13 +340,13 @@ export async function mountGrammarMistakes(root,today,initialScores,initialState
     if(items.length!==ref.length||!items[ref.index]){loading.textContent='The imported book does not match the saved marks. Reimport the original grammar book.';return;}
     loading.remove();
     const {section,item}=items[ref.index];
-    const group=el('section','','book-grammar-group');
-    group.append(el('h3','Unit '+ref.unit+' · Exercise '+section.id),el('p','Answer question '+item.number+' in the original exercise below.','muted'));
+    const group=card('book-grammar-group');
+    group.append(el('h3','Question '+item.number),el('p','Unit '+ref.unit+' · Exercise '+section.id+'. Find number '+item.number+' in the picture.','en-help'));
     const wrap=el('div','','book-grammar-image'),img=el('img'),zoom=button('Zoom page');
     img.src='data:'+meta.imageType+';base64,'+section.image;img.alt='Original exercise '+section.id;
     zoom.onclick=()=>{zoom.textContent=wrap.classList.toggle('zoomed')?'Fit page':'Zoom page';};
     wrap.append(zoom,img);group.append(wrap);
-    const form=el('form','','book-grammar-form'),label=el('label','Question '+item.number),input=el('textarea');
+    const form=el('form','','book-grammar-form'),label=el('label','Your answer'),input=el('textarea');
     input.rows=2;input.maxLength=500;input.required=true;input.autocomplete='off';input.spellcheck=false;input.placeholder='Type your answer';label.append(input);
     const check=el('button','Check answer','primary');check.type='submit';
     const result=el('div','','book-grammar-result');result.setAttribute('aria-live','polite');

@@ -179,7 +179,7 @@ export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}
   const el=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n;};
   const btn=(text,cls='secondary')=>{const n=el('button',text,cls);n.type='button';return n;};
   let books=[],active=null,records=sanitizeReadingProgress(readJson(LOCAL,{})),syncStatus='',syncing=false,syncAgain=false,importing=false,dictGeneration=0;
-  const panel=el('section','','tile reading-panel'),status=el('p','Opening your library…','muted');status.setAttribute('role','status');root.replaceChildren(panel);panel.append(status);
+  const panel=el('section','','reading-panel'),status=el('p','Opening your library…','muted');status.setAttribute('role','status');root.replaceChildren(panel);panel.append(status);
   let syncLabel=null,progressBar=null,pdfSession=null,pdfRenderTask=null,pdfTicket=0,pdfZoom=false,fullScreen=false,nativeFull=false;
   function closePdf(){
     if(pdfRenderTask){try{pdfRenderTask.cancel();}catch{}pdfRenderTask=null;}
@@ -313,13 +313,6 @@ export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}
       };
       result.before(add,saveStatus);
     }
- 
-   if(onAddWord){
-     const add=btn('Add to Vocabulary Builder','primary'),saveStatus=el('p','','warning');saveStatus.setAttribute('role','status');
-     add.disabled=!input.value.trim();input.addEventListener('input',()=>{add.disabled=!input.value.trim();});
-     add.onclick=async()=>{const selected=input.value.trim();if(!selected||add.disabled)return;add.disabled=true;input.disabled=true;saveStatus.textContent='Saving word…';try{await onAddWord(selected);if(dialog.open)dialog.close();showVocabularySaved(root,selected);}catch(error){saveStatus.textContent=error.message;input.disabled=false;add.disabled=false;}};
-     result.before(add,saveStatus);
-   }
    root.append(dialog);dialog.showModal();close.onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>{dictGeneration++;dialog.remove();});
     async function show(term){
@@ -415,10 +408,11 @@ export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}
     const head=el('div','','section-head');
     if(!active){
       head.append(el('h2','My books'));
-      const dictionaryButton=btn('Dictionary');dictionaryButton.onclick=()=>dictionary('');head.append(dictionaryButton);panel.append(head);
+      const dictionaryButton=btn('Dictionary');dictionaryButton.onclick=()=>dictionary('');head.append(dictionaryButton);
+      const top=el('section','','en-card en-pad reading-start');top.append(head);panel.append(top);
       const picker=el('input');picker.type='file';picker.accept='.epub,.pdf,application/epub+zip,application/pdf';picker.id='reading-book-file';picker.className='visually-hidden';
-      const upload=el('label','Import EPUB or PDF','reading-import primary');upload.htmlFor=picker.id;
-      panel.append(upload,picker,el('p','Books stay on this device. Import the same book on another device to resume your synced progress.','muted'),syncControls(),status);
+      const upload=el('label','+ Add a book (EPUB or PDF)','reading-import primary');upload.htmlFor=picker.id;
+      top.append(el('p',books.length?'Tap any word while reading to see its meaning.':'Add your first book. Tap any word while reading to see its meaning.','muted'),upload,picker,status);
       picker.onchange=async()=>{
         if(importing||!picker.files?.[0])return;
         importing=true;picker.disabled=true;status.className='muted';status.textContent='Opening book…';
@@ -429,18 +423,19 @@ export async function mountReading(root,syncProgress,{resumeBookId='',onAddWord}
         }catch(e){status.className='warning';status.textContent=e.message;picker.value='';}
         finally{importing=false;picker.disabled=false;}
       };
-      if(!books.length){panel.append(el('p','Your library is empty. Import your first book.','muted'));return;}
+      const about=el('details','','en-card en-form');about.append(el('summary','Sync and storage'),el('p','Books stay on this device. Add the same book on another device to continue from the same page.','muted'),syncControls());
+      if(!books.length){panel.append(about);return;}
       const list=el('div','','reading-library-list');
       for(const book of books){
-        const state=readingState(book,records),card=el('article','','reading-book-card'),title=el('h3',book.title);
-        card.append(title,el('p',[book.author,book.type,book.pages.length+' pages'].filter(Boolean).join(' · '),'muted'),el('p',progressText(state)));
-        const bar=el('progress');bar.max=state.total;bar.value=countRead(state);card.append(bar);
-        const actions=el('div','','reading-actions'),open=btn('Continue reading','primary'),remove=btn('Remove');
+        const state=readingState(book,records),card=el('article','','en-card reading-book-card'),title=el('h3',book.title),cover=el('div',[...book.title.trim()][0]?.toUpperCase()||'B','reading-cover tone-'+[...book.id].reduce((n,ch)=>n+ch.charCodeAt(0),0)%12),about=el('div','','reading-book-about');
+        cover.setAttribute('aria-hidden','true');about.append(title,el('p',[book.author,book.type,book.pages.length+' pages'].filter(Boolean).join(' · '),'muted'),el('p',progressText(state),'reading-read'));card.append(cover,about);
+        const bar=el('progress');bar.max=state.total;bar.value=countRead(state);about.append(bar);
+        const actions=el('div','','reading-actions'),open=btn(countRead(state)?'Continue reading':'Start reading','primary'),remove=btn('Remove');
         open.onclick=()=>{active=book;pdfZoom=false;records[book.id]=readingState(book,records);render();};
         remove.onclick=async()=>{if(!window.confirm('Remove this book from this device? Its synced progress will remain.'))return;try{await dbWrite(null,book.id);books=await dbRead();render();}catch(e){status.textContent=e.message;}};
         actions.append(open,remove);card.append(actions);list.append(card);
       }
-      panel.append(list);return;
+      panel.append(list,about);return;
     }
     const book=active,state=readingState(book,records);
     const back=btn('‹ My books'),dict=btn('Dictionary'),full=fullButton();

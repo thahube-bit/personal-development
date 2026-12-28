@@ -1,9 +1,9 @@
-import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261225-vocab-stay';
-import { mountDailyStory } from './daily-story.js?v=20261225-story-dictionary';
+import { mountReading, mergeReadingProgress, mountCareerDictionary } from './reader.js?v=20261228-english';
+import { mountDailyStory, storyStatus } from './daily-story.js?v=20261228-english';
 import { careers } from './careers.js?v=20261223-ai-course';
 import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS, DAILY_MINUTES } from './career-year.js?v=20261223-ai-course';
 import { selfTasks, selfDayState, recordSelfDay, SELF_DAYS, SELF_NOTE_MAX } from './self-development.js?v=20261223-self-development';
-import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261223-mistake-review';
+import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake, grammarMistakeQueue } from './book-grammar.js?v=20261228-english';
 import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
 import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
@@ -90,6 +90,11 @@ function renderTabbar(page){
     return `<a href="#${id}"${id===page?' aria-current="page"':''}>${inner}</a>`;
   }).join('');
 }
+main.addEventListener('click',e=>{
+  const control=e.target.closest('[data-speak]');
+  if(control)speakEnglish(control.dataset.speak);
+});
+addEventListener('hashchange',()=>{if('speechSynthesis' in window)speechSynthesis.cancel();});
 $('tabbar').addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]')?.dataset.tab;
   if(tab==='add'){if(route()==='money'&&data)open('transactions');else $('quick-add').showModal();}
@@ -167,7 +172,7 @@ let editing, saving = false, statusTimer, emailLogin = false;
 let englishTurn=null, englishReview=null;
 let careerSelection={};
 let selfSelection=null;
-let englishSection='blanks', byHeartId='';
+let englishSection='home', byHeartId='';
 let vocabEditId='';
 let nakaiyDate='', youtubeDay='';
 const unlockStorageKey='steady-days:unlock';
@@ -737,6 +742,71 @@ function englishPlan(){
   return {sessions,finished,last,ready,streak};
 }
 
+const englishSections={
+  blanks:['Grammar mistakes','Fix answers you got wrong','fix',0],
+  wisdom:['Daily Wisdom','Copy a short reflection','moon',2],
+  sentences:['Sentence Practice','Copy one useful sentence','pen',6],
+  vocabulary:['Vocabulary','Learn two new words','words',5],
+  grammar:['Grammar Practice','One unit each day','abc',7],
+  'daily-story':['Daily Story','Read one short story','story',3],
+  reading:['Reading','Your own books','books',8],
+  'vocab-builder':['Vocabulary Builder','Words you saved','saved',4],
+  'by-heart':['By Heart','Write sentences from memory','brain',1]
+};
+const englishBadge=id=>`<span class="en-badge tone-${englishSections[id][3]} icon-e-${englishSections[id][2]}" aria-hidden="true"><i></i></span>`;
+function speakEnglish(text){
+  if(!('speechSynthesis' in window))return;
+  speechSynthesis.cancel();
+  const speech=new SpeechSynthesisUtterance(text);speech.lang='en-GB';speech.rate=.92;speechSynthesis.speak(speech);
+}
+const speakButton=text=>'speechSynthesis' in window?`<button type="button" class="en-speak" data-speak="${esc(text)}" aria-label="Listen"><span class="icon-e-speak" aria-hidden="true"></span></button>`:'';
+const stepDots=(done,total)=>`<div class="en-dots" role="img" aria-label="${done} of ${total} done">${Array.from({length:total},(_,i)=>`<i class="${i<done?'done':i===done?'now':''}"></i>`).join('')}</div>`;
+// What each daily activity needs today. Activities that are not set up yet have no total.
+function englishToday(){
+  const count=(record,total)=>({done:data[record]?.date===currentDay?data[record].count:0,total});
+  const mistakes=grammarMistakeQueue(data.grammarBookScores||{},data.grammarMistakePractice,currentDay);
+  const scores=Object.values(data.grammarBookScores||{}), story=storyStatus(currentDay);
+  return {
+    blanks:mistakes.done||mistakes.queue.length?{done:mistakes.done,total:mistakes.done+mistakes.queue.length,note:`${mistakes.pending} left to fix`}:{total:0,note:mistakes.total?'All mistakes fixed':'No mistakes to fix yet'},
+    wisdom:count('wisdomPractice',wisdomCopies), sentences:count('sentencePractice',5), vocabulary:count('vocabularyPractice',2),
+    grammar:scores.length?{done:scores.some(score=>score.day===currentDay)?1:0,total:1,note:`${scores.length} of 145 units`}:{total:0,note:'Start unit 1'},
+    'daily-story':story?{done:story.done?1:0,total:1,note:story.title}:{total:0,note:'Add your story book'}
+  };
+}
+function renderEnglishHome(){
+  const today=englishToday(), active=Object.entries(today).filter(([,task])=>task.total), left=active.filter(([,task])=>task.done<task.total);
+  const word=dailyVocabulary(currentDay)[0], saved=data.vocabularyBuilder||[], hearts=data.byHeart||[];
+  const row=(id,note,end)=>`<button type="button" class="en-row" data-action="english-section:${id}">${englishBadge(id)}<span><strong>${englishSections[id][0]}</strong><small>${esc(note)}</small></span>${end}</button>`;
+  const arrow='<span class="en-arrow" aria-hidden="true">›</span>';
+  main.insertAdjacentHTML('beforeend',`<div class="en">
+    <section class="en-card en-hero" aria-labelledby="en-today-title">
+      <div class="en-hero-top"><div><h2 id="en-today-title">${left.length?'Today’s practice':'Well done!'}</h2><p>${left.length?`${active.length-left.length} of ${active.length} finished`:'You finished everything for today.'}</p></div>
+        <strong class="en-count" aria-hidden="true">${active.length-left.length}<span>/${active.length}</span></strong></div>
+      ${stepDots(active.length-left.length,active.length)}
+      ${left.length?`<button type="button" class="primary" data-action="english-section:${left[0][0]}">${left.length===active.length&&!left[0][1].done?'Start':'Continue'}: ${englishSections[left[0][0]][0]}</button>`:''}
+    </section>
+    ${word?`<section class="en-card en-word" aria-labelledby="word-title"><div><p>Word of the day</p><h2 id="word-title">${esc(word.word)}</h2><p class="en-meaning">${esc(word.meaning)}</p><p class="en-example">${esc(word.example)}</p></div>${speakButton(word.word+'. '+word.example)}</section>`:''}
+    <section class="en-group"><h3>Every day</h3><div class="en-card">${Object.entries(today).map(([id,task])=>{
+      const finished=task.total&&task.done>=task.total;
+      return row(id,task.note||englishSections[id][1],finished?'<span class="en-pill done">Done ✓</span>':task.total>1?`<span class="en-pill">${task.done} of ${task.total}</span>`:arrow);
+    }).join('')}</div></section>
+    <section class="en-group"><h3>Any time</h3><div class="en-card">
+      ${row('reading',englishSections.reading[1],arrow)}
+      ${row('vocab-builder',saved.length?`${saved.filter(entry=>!entry.learned).length} learning · ${saved.filter(entry=>entry.learned).length} completed`:'Save words you want to learn',arrow)}
+      ${row('by-heart',hearts.length?`${hearts.filter(entry=>entry.count<byHeartGoal).length} in progress · ${hearts.filter(entry=>entry.count===byHeartGoal).length} complete`:'Add a sentence to remember',arrow)}
+    </div></section></div>`);
+}
+const wordKey=text=>text.normalize('NFKC').replace(/[’‘]/g,"'").replace(/[“”]/g,'"');
+// Colours each word of the shown text while the copy is typed.
+function followCopy(target,typed){
+  const words=typed.trim().split(/\s+/).filter(Boolean).map(wordKey), typing=!/\s$/.test(typed);
+  target.querySelectorAll('span').forEach((span,index)=>{
+    const wanted=wordKey(span.textContent), given=words[index];
+    span.className=given===undefined?'':given===wanted?'ok':typing&&index===words.length-1&&wanted.startsWith(given)?'now':'bad';
+  });
+}
+const copyWords=text=>text.split(/\s+/).map(word=>`<span>${esc(word)}</span>`).join(' ');
+
 function renderCopyPractice(section){
   const day=currentDay;
   const vocabulary=section==='vocabulary';
@@ -747,42 +817,31 @@ function renderCopyPractice(section){
   const done=completed===copies;
   const words=vocabulary?dailyVocabulary(day):null;
   const passage=vocabulary?{text:words[completed]?.example}:sentence?dailySentence(day):dailyWisdom(day);
-  const returnMessage=vocabulary?'Come back tomorrow for two new words.':`Come back tomorrow for a new ${sentence?'sentence':'reflection'}.`;
-  const title=done?'Today’s practice complete':vocabulary?'Rewrite the example':sentence?'Copy the sentence':'Copy the reflection';
-  const prompt=vocabulary&&!done?`Example ${completed+1} of ${copies} · ${words[completed].word}`:`Copy ${completed+1} of ${copies}`;
-  main.innerHTML+=`<div class="english-workspace">
-    ${vocabulary?`<section aria-labelledby="vocabulary-title">
-      <h2 id="vocabulary-title">Today’s two words</h2>
-      <div class="vocabulary-cards">
-        ${words.map(({word,meaning,example},index)=>`<article class="tile vocabulary-word">
-          <div class="vocabulary-heading"><h3>${esc(word)}</h3>${index<completed?'<small>Practised</small>':''}</div>
-          <p>${esc(meaning)}</p>
-          <blockquote ${index===completed?'id="copy-text"':''}>${esc(example)}</blockquote>
-        </article>`).join('')}
-      </div>
-    </section>`:`<section class="tile copy-passage" aria-labelledby="copy-title">
-      <p class="eyebrow">${esc(passage.topic??passage.theme)}</p>
-      <h2 id="copy-title">${sentence?"Today’s sentence":"Today’s Islamic wisdom"}</h2>
-      <blockquote id="copy-text">${esc(passage.text)}</blockquote>
+  main.insertAdjacentHTML('beforeend',`<div class="en">
+    ${vocabulary?words.map(({word,meaning,example},index)=>`<section class="en-card en-term ${index===completed?'current':''}">
+        <header><div><h2>${esc(word)}</h2><p>${esc(meaning)}</p></div>${index<completed?'<span class="en-pill done">Done ✓</span>':''}${speakButton(word+'. '+example)}</header>
+        <blockquote ${index===completed?'id="copy-text"':''}>${index===completed?copyWords(example):esc(example)}</blockquote>
+      </section>`).join(''):`<section class="en-card en-passage" aria-label="${sentence?'Today’s sentence':'Today’s reflection'}">
+      <header><span class="en-topic">${esc(passage.topic??passage.theme)}</span>${speakButton(passage.text)}</header>
+      <blockquote id="copy-text">${copyWords(passage.text)}</blockquote>
       ${sentence?'':'<p class="wisdom-source">Original reflection inspired by Islamic values.</p>'}
     </section>`}
-    <section class="tile copy-practice" aria-labelledby="copy-practice-title">
-      <div class="section-head"><h2 id="copy-practice-title" tabindex="-1">${title}</h2>
-        <strong>${completed} of ${copies} ${vocabulary?'examples':'copies'}</strong></div>
-      <progress value="${completed}" max="${copies}" aria-label="${vocabulary?'Examples':'Copies'} completed"></progress>
-      ${done?`<p>${returnMessage}</p>`:`<p class="muted">Copy the words, capital letters, and punctuation as shown.</p>
-      <form id="copy-form" class="formstack">
-        <label>${esc(prompt)}<textarea id="copy-entry" rows="3" maxlength="500" required aria-describedby="copy-text copy-error"></textarea></label>
+    <section class="en-card en-write" aria-labelledby="copy-practice-title">
+      <header><h2 id="copy-practice-title" tabindex="-1">${done?'Done for today!':vocabulary?`Write the example for “${esc(words[completed].word)}”`:`Copy ${completed+1} of ${copies}`}</h2>${stepDots(completed,copies)}</header>
+      ${done?`<p>${vocabulary?'Two new words are waiting tomorrow.':`A new ${sentence?'sentence':'reflection'} is waiting tomorrow.`}</p>${nextEnglishButton(section)}`:`<form id="copy-form" class="formstack">
+        <label><span class="visually-hidden">Type the text shown above</span><textarea id="copy-entry" rows="3" maxlength="500" required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type it here…" aria-describedby="copy-help copy-error"></textarea></label>
+        <p id="copy-help" class="en-help">Words turn green when they are right. Match the capital letters and punctuation too.</p>
         <p id="copy-error" class="warning" role="status"></p>
-        <div class="actions"><button type="submit" class="primary">${vocabulary?'Check example':'Check copy'}</button></div>
+        <button type="submit" class="primary">Check</button>
       </form>`}
     </section>
-  </div>`;
+  </div>`);
   if(done)return;
   const form=$('copy-form'), entry=$('copy-entry'), feedback=$('copy-error');
   entry.oninput=()=>{
     entry.removeAttribute('aria-invalid');
     feedback.textContent='';
+    followCopy($('copy-text'),entry.value);
   };
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -807,57 +866,48 @@ function renderCopyPractice(section){
   };
 }
 
+function nextEnglishButton(section){
+  const next=Object.entries(englishToday()).find(([id,task])=>id!==section&&task.total&&task.done<task.total);
+  return next?`<button type="button" class="primary" data-action="english-section:${next[0]}">Next: ${englishSections[next[0]][0]}</button>`:button('Back to English','english-section:home');
+}
+
 function renderByHeart(){
   const sentences=data.byHeart||[];
   const active=sentences.find(sentence=>sentence.id===byHeartId);
   if(!active){
     const inProgress=sentences.filter(sentence=>sentence.count<byHeartGoal);
     const completed=sentences.filter(sentence=>sentence.count===byHeartGoal);
-    const sentenceList=(entries,done=false)=>`<ul class="by-heart-list">${entries.map(sentence=>`<li>
-      <button type="button" class="by-heart-sentence${done?' is-complete':''}" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}">
-        <span>${esc(sentence.text)}</span>
-        <small>${done?'Complete':sentence.count+' of '+byHeartGoal+' correct'}</small>
-      </button>
-      ${edit('byHeart',encodeURIComponent(sentence.id))}
-    </li>`).join('')}</ul>`;
-    main.innerHTML+=`<div class="stack">
-      <section class="tile english-workspace" aria-labelledby="by-heart-title">
-        <div class="section-head">
-          <h2 id="by-heart-title" tabindex="-1">By Heart</h2>
-          ${button('+ Add sentence','edit:byHeart','primary')}
-        </div>
-        ${inProgress.length?`<p class="muted">Tap a sentence to hide it and practise from memory.</p>${sentenceList(inProgress)}`:
-          `<p class="muted">${completed.length?'All your sentences are complete. Add a new sentence to keep practising.':
-            'Add a sentence you want to learn, then rewrite it correctly ten times from memory.'}</p>`}
-      </section>
-      ${completed.length?`<section class="tile english-workspace" aria-labelledby="by-heart-completed">
-        <h2 id="by-heart-completed">Completed sentences</h2>
-        ${sentenceList(completed,true)}
-      </section>`:''}
-    </div>`;
+    const list=(entries,done=false)=>entries.map(sentence=>`<article class="en-card en-heart">
+      <button type="button" data-action="by-heart:${esc(encodeURIComponent(sentence.id))}"><strong>${esc(sentence.text)}</strong>
+        ${stepDots(sentence.count,byHeartGoal)}<small>${done?'Complete ✓':`${sentence.count} of ${byHeartGoal} · Tap to practise`}</small></button>
+      <button type="button" class="en-more" data-action="edit:byHeart:${esc(encodeURIComponent(sentence.id))}" aria-label="Edit sentence"><span class="nav-icon icon-pencil" aria-hidden="true"></span></button>
+    </article>`).join('');
+    main.insertAdjacentHTML('beforeend',`<div class="en">
+      <section class="en-card en-intro"><div><h2 id="by-heart-title" tabindex="-1">Learn it by heart</h2><p>${sentences.length?'Tap a sentence. It hides, and you write it from memory.':'Add a sentence you want to remember. Then write it correctly 10 times from memory.'}</p></div>${button('+ Add sentence','edit:byHeart','primary')}</section>
+      ${inProgress.length?`<section class="en-group"><h3>Learning</h3><div class="en-list">${list(inProgress)}</div></section>`:''}
+      ${completed.length?`<section class="en-group"><h3>Completed</h3><div class="en-list">${list(completed,true)}</div></section>`:''}
+    </div>`);
     return;
   }
-  const done=active.count===byHeartGoal;
-  main.innerHTML+=`<section class="tile english-workspace copy-practice" aria-labelledby="by-heart-title">
-    <div class="section-head">
-      <h2 id="by-heart-title" tabindex="-1">${done?'Sentence complete':'Write from memory'}</h2>
-      ${button('Back to sentences','by-heart')}
-    </div>
-    <p>${active.count} of ${byHeartGoal} correct</p>
-    <progress value="${active.count}" max="${byHeartGoal}" aria-label="Correct rewrites"></progress>
-    ${done?'<p>You rewrote this sentence correctly ten times from memory.</p>':`
-      <p class="muted">Match the capital letters and punctuation.</p>
+  const done=active.count===byHeartGoal, letters=active.text.replace(/([\p{L}\p{N}])[\p{L}\p{N}'’]*/gu,'$1…');
+  main.insertAdjacentHTML('beforeend',`<div class="en"><section class="en-card en-write" aria-labelledby="by-heart-title">
+    <header><h2 id="by-heart-title" tabindex="-1">${done?'You know it by heart!':`Write it from memory · ${active.count+1} of ${byHeartGoal}`}</h2>${stepDots(active.count,byHeartGoal)}</header>
+    ${done?`<blockquote>${esc(active.text)}</blockquote><p>You wrote this sentence correctly 10 times.</p>`:`
+      <p id="by-heart-hint" class="en-hint" hidden>${esc(letters)}</p>
       <form id="by-heart-form" class="formstack">
-        <label>Rewrite ${active.count+1} of ${byHeartGoal}
-          <textarea id="by-heart-entry" rows="3" maxlength="${byHeartMaxLength}" required
-            autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="by-heart-feedback"></textarea>
+        <label><span class="visually-hidden">Write the sentence from memory</span>
+          <textarea id="by-heart-entry" rows="4" maxlength="${byHeartMaxLength}" required placeholder="Write the sentence…"
+            autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="by-heart-feedback"></textarea>
         </label>
         <p id="by-heart-feedback" class="warning" role="status"></p>
-        <div class="actions"><button type="submit" class="primary">Check sentence</button></div>
+        <button type="submit" class="primary">Check</button>
+        <button type="button" class="secondary" id="by-heart-help">Show first letters</button>
       </form>`}
-  </section>`;
+    ${button('Back to sentences','by-heart')}
+  </section></div>`);
   if(done)return;
   const form=$('by-heart-form'), entry=$('by-heart-entry'), feedback=$('by-heart-feedback');
+  $('by-heart-help').onclick=event=>{const hint=$('by-heart-hint');hint.hidden=!hint.hidden;event.currentTarget.textContent=hint.hidden?'Show first letters':'Hide first letters';entry.focus();};
   entry.oninput=()=>{
     entry.removeAttribute('aria-invalid');
     feedback.textContent='';
@@ -866,8 +916,9 @@ function renderByHeart(){
     event.preventDefault();
     if(saving)return;
     if(entry.value.trim()!==active.text.trim()){
+      const wanted=active.text.trim().split(/\s+/), given=entry.value.trim().split(/\s+/), wrong=wanted.findIndex((word,index)=>word!==given[index]);
       entry.setAttribute('aria-invalid','true');
-      feedback.textContent='Try again. The sentence doesn’t match yet.';
+      feedback.textContent=wrong<0?given.length>wanted.length?'Almost. You wrote extra words at the end.':'Almost. Check the spaces between the words.':given[wrong]===undefined?`Good so far. ${wanted.length-given.length} more ${wanted.length-given.length===1?'word is':'words are'} missing.`:`Look at word ${wrong+1}: “${given[wrong]}”. It is not right yet.`;
       entry.focus();
       return;
     }
@@ -882,12 +933,6 @@ function renderByHeart(){
     finally{submit.disabled=false;}
   };
 }
-
-function renderGrammar(){
-  main.insertAdjacentHTML('beforeend','<div id="book-grammar-root" class="english-workspace"></div>');
-  void mountBookGrammar($('book-grammar-root'),currentDay,syncGrammarBookScores);
-}
-
 
 async function saveVocabularyChange(op){
   if(saving)throw Error('Another save is in progress. Try again.');
@@ -910,34 +955,49 @@ async function saveVocabularyChange(op){
 async function saveVocabularyWord(word){
   return saveVocabularyChange({type:'add',id:crypto.randomUUID(),word});
 }
+let vocabTab='learning', vocabCard=null;
 function renderVocabularyBuilder(){
   const entries=data.vocabularyBuilder||[],learned=entries.filter(e=>e.learned),learning=entries.filter(e=>!e.learned);
   const active=entries.find(e=>e.id===vocabEditId);
-  const rows=items=>items.map(e=>`<article class="vocab-word-card">
-      <div class="vocab-word-head"><h3>${esc(e.word)}</h3><div class="vocab-word-actions"><button type="button" class="secondary" data-vocab-edit="${esc(e.id)}">Edit</button><button type="button" class="secondary vocab-delete" data-vocab-delete="${esc(e.id)}" aria-label="Delete ${esc(e.word)}">Delete</button></div></div>
-      ${e.meaning?`<p><strong>Meaning</strong> ${esc(e.meaning)}</p>`:'<p class="muted">Add your own meaning.</p>'}
-      ${e.example?`<p><strong>Example</strong> ${esc(e.example)}</p>`:'<p class="muted">Add your own example.</p>'}
-      <button type="button" class="${e.learned?'secondary':'primary'}" data-vocab-learn="${esc(e.id)}" ${!e.learned&&(!e.meaning.trim()||!e.example.trim())?'disabled':''}>${e.learned?'Move back to learning':'✓ Mark complete'}</button>
+  const cards=learning.filter(e=>e.meaning.trim());
+  if(vocabCard&&!cards.length)vocabCard=null;
+  if(vocabCard){
+    vocabCard.index%=cards.length;
+    const entry=cards[vocabCard.index];
+    main.insertAdjacentHTML('beforeend',`<div class="en"><section class="en-card en-flash" aria-live="polite"><p>Card ${vocabCard.index+1} of ${cards.length}</p><h2>${esc(entry.word)}</h2>${speakButton(entry.word)}
+      ${vocabCard.open?`<p class="en-meaning">${esc(entry.meaning)}</p>${entry.example?`<p class="en-example">${esc(entry.example)}</p>`:''}`:'<p>Do you remember the meaning?</p>'}
+      <button type="button" class="primary" id="flash-next">${vocabCard.open?'Next word':'Show meaning'}</button><button type="button" class="secondary" id="flash-close">Finish</button></section></div>`);
+    $('flash-next').onclick=()=>{vocabCard=vocabCard.open?{index:vocabCard.index+1,open:false}:{...vocabCard,open:true};render();$('flash-next').focus({preventScroll:true});};
+    $('flash-close').onclick=()=>{vocabCard=null;render();};
+    return;
+  }
+  const shown=vocabTab==='completed'?learned:learning;
+  const rows=shown.map(e=>`<article class="en-card en-saved">
+      <header><h3>${esc(e.word)}</h3>${speakButton(e.word+(e.example?'. '+e.example:''))}</header>
+      ${e.meaning?`<p class="en-meaning">${esc(e.meaning)}</p>`:'<p class="en-help">Add your own meaning, then your own example.</p>'}
+      ${e.example?`<p class="en-example">${esc(e.example)}</p>`:e.meaning?'<p class="en-help">Add your own example.</p>':''}
+      <footer>${e.learned||e.meaning.trim()&&e.example.trim()?`<button type="button" class="${e.learned?'secondary':'primary'}" data-vocab-learn="${esc(e.id)}">${e.learned?'Learn again':'I know it ✓'}</button>`:`<button type="button" class="primary" data-vocab-edit="${esc(e.id)}">Add notes</button>`}
+        <span><button type="button" class="en-more" data-vocab-edit="${esc(e.id)}" aria-label="Edit ${esc(e.word)}"><span class="nav-icon icon-pencil" aria-hidden="true"></span></button>
+        <button type="button" class="en-more en-delete" data-vocab-delete="${esc(e.id)}" aria-label="Delete ${esc(e.word)}"><span class="icon-e-trash" aria-hidden="true"></span></button></span></footer>
     </article>`).join('');
-  main.innerHTML+=`<div class="english-workspace vocab-builder">
-    <section class="tile vocab-summary">
-      <div class="section-head"><h2>Vocabulary Builder</h2></div>
-      <div class="vocab-counts"><div><strong>${entries.length}</strong><small>Saved</small></div><div><strong>${learning.length}</strong><small>Learning</small></div><div><strong>${learned.length}</strong><small>Completed</small></div></div>
+  main.insertAdjacentHTML('beforeend',`<div class="en">
+    <section class="en-card en-hero"><div class="en-hero-top"><div><h2>${learned.length} of ${entries.length} words learned</h2><p>${entries.length?`${learning.length} still learning`:'Save a word and write what it means to you.'}</p></div></div>
       <progress value="${learned.length}" max="${Math.max(entries.length,1)}" aria-label="Vocabulary learning progress"></progress>
-    </section>
-    <section class="tile vocab-editor">
-      <h2>${active?'Edit word':'Add a word'}</h2>
-      <form id="vocab-form">
+      ${cards.length?'<button type="button" class="primary" id="flash-start">Practise with cards</button>':''}</section>
+    <details class="en-card en-form" ${active||!entries.length?'open':''}><summary>${active?`Edit “${esc(active.word)}”`:'+ Add a word'}</summary>
+      <form id="vocab-form" class="formstack">
         <label>Word<input id="vocab-word" name="word" maxlength="100" required value="${esc(active?.word||'')}" placeholder="Word or short phrase"></label>
-        <label>My meaning<textarea id="vocab-meaning" name="meaning" maxlength="500" rows="3" placeholder="Write the meaning in your own words">${esc(active?.meaning||'')}</textarea></label>
-        <label>My example<textarea name="example" maxlength="500" rows="3" placeholder="Write your own example sentence">${esc(active?.example||'')}</textarea></label>
-        <div class="actions"><button type="submit" class="primary">Save word</button>${active?'<button type="button" class="secondary" id="vocab-cancel">Cancel edit</button>':''}</div>
+        <label>My meaning<textarea id="vocab-meaning" name="meaning" maxlength="500" rows="2" placeholder="In your own words">${esc(active?.meaning||'')}</textarea></label>
+        <label>My example<textarea name="example" maxlength="500" rows="2" placeholder="Your own sentence with this word">${esc(active?.example||'')}</textarea></label>
         <p id="vocab-status" role="status" class="warning"></p>
+        <button type="submit" class="primary">Save word</button>${active?'<button type="button" class="secondary" id="vocab-cancel">Cancel</button>':''}
       </form>
-    </section>
-    <section class="tile vocab-list"><div class="section-head"><h2>Learning</h2><span class="muted">${learning.length}</span></div>${learning.length?rows(learning):'<p class="muted">Tap a word in a book and add it here, or add one above.</p>'}</section>
-    <section class="tile vocab-list"><div class="section-head"><h2>Completed</h2><span class="muted">${learned.length}</span></div>${learned.length?rows(learned):'<p class="muted">Words you have learned will appear here.</p>'}</section>
-  </div>`;
+    </details>
+    ${entries.length?`<div class="en-switch" role="group" aria-label="Show words">${[['learning','Learning',learning],['completed','Completed',learned]].map(([id,label,list])=>`<button type="button" data-vocab-tab="${id}" aria-pressed="${vocabTab===id}">${label} · ${list.length}</button>`).join('')}</div>
+    <div class="en-list">${rows||`<p class="en-empty">${vocabTab==='completed'?'Words you know will appear here.':'You know all your saved words. Add a new one.'}</p>`}</div>`:''}
+  </div>`);
+  for(const control of main.querySelectorAll('[data-vocab-tab]'))control.onclick=()=>{vocabTab=control.dataset.vocabTab;render();main.querySelector(`[data-vocab-tab="${vocabTab}"]`).focus({preventScroll:true});};
+  if($('flash-start'))$('flash-start').onclick=()=>{vocabCard={index:0,open:false};render();window.scrollTo(0,0);};
   const status=$('vocab-status'),form=$('vocab-form');
   if($('vocab-cancel'))$('vocab-cancel').onclick=()=>{vocabEditId='';render();};
   form.onsubmit=async e=>{
@@ -954,7 +1014,7 @@ function renderVocabularyBuilder(){
       vocabEditId='';if(route()==='english'&&englishSection==='vocab-builder'){render();toast('Word saved.');}
     }catch(error){status.textContent=error.message;submit.disabled=false;}
   };
-  for(const control of main.querySelectorAll('[data-vocab-edit]'))control.onclick=()=>{vocabEditId=control.dataset.vocabEdit;render();$('vocab-word')?.focus();};
+  for(const control of main.querySelectorAll('[data-vocab-edit]'))control.onclick=()=>{vocabEditId=control.dataset.vocabEdit;render();$('vocab-form').closest('details').scrollIntoView({block:'start'});$('vocab-meaning').focus({preventScroll:true});};
   for(const control of main.querySelectorAll('[data-vocab-delete]'))control.onclick=async()=>{
     const entry=entries.find(e=>e.id===control.dataset.vocabDelete);
     if(!entry||control.disabled||!window.confirm('Delete "'+entry.word+'" and its meaning, example and progress from Vocabulary Builder?'))return;
@@ -973,30 +1033,19 @@ function renderVocabularyBuilder(){
 }
 
 function renderEnglish(){
-  main.innerHTML+=`<div class="segmented english-tabs module-tabs" role="group" aria-label="English activities">
-    ${[['blanks','Fill in the blanks'],['wisdom','Daily Wisdom'],['sentences','Sentence Practice'],['vocabulary','Vocabulary'],['vocab-builder','Vocabulary Builder'],['by-heart','By Heart'],['grammar','Grammar Practice'],['daily-story','Daily Story'],['reading','Reading']].map(([id,title])=>
-      `<button type="button" data-action="english-section:${id}" aria-pressed="${englishSection===id}">${title}</button>`).join('')}
-  </div>`;
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+  if(!Object.hasOwn(englishSections,englishSection)){renderEnglishHome();return;}
+  main.insertAdjacentHTML('beforeend',`<div class="en-bar"><button type="button" data-action="english-section:home"><span aria-hidden="true">‹</span> All practice</button></div>`);
+  const root=id=>{main.insertAdjacentHTML('beforeend',`<div id="${id}" class="en"></div>`);return $(id);};
   if(englishSection==='vocab-builder'){renderVocabularyBuilder();return;}
   if(englishSection==='by-heart'){renderByHeart();return;}
-  if(englishSection==='grammar'){renderGrammar();return;}
-  if(englishSection==='reading'){main.insertAdjacentHTML('beforeend','<div id="reading-root" class="english-workspace"></div>');void mountReading($('reading-root'),syncReadingWorkspace,{onAddWord:saveVocabularyWord});return;}
-  if(englishSection==='daily-story'){main.insertAdjacentHTML('beforeend','<div id="daily-story-root" class="english-workspace"></div>');mountDailyStory($('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true,onAddWord:saveVocabularyWord}));return;}
+  if(englishSection==='grammar'){void mountBookGrammar(root('book-grammar-root'),currentDay,syncGrammarBookScores);return;}
+  if(englishSection==='reading'){void mountReading(root('reading-root'),syncReadingWorkspace,{onAddWord:saveVocabularyWord});return;}
+  if(englishSection==='daily-story'){mountDailyStory(root('daily-story-root'),currentDay,panel=>mountCareerDictionary(panel,{story:true,onAddWord:saveVocabularyWord}));return;}
   if(englishSection!=='blanks'){renderCopyPractice(englishSection);return;}
-  const word=dailyVocabulary(currentDay)[0];
-  const wordCard=word?`<section class="word-card" aria-labelledby="word-title">
-    <div class="word-card-head"><p class="eyebrow">Word of the day</p>
-      <button type="button" class="word-speak" id="word-speak" aria-label="Hear ${esc(word.word)}" title="Hear it"><span aria-hidden="true">🔊</span></button></div>
-    <h2 id="word-title">${esc(word.word)}</h2><p>${esc(word.meaning)}</p><blockquote>“${esc(word.example)}”</blockquote></section>`:'';
-  main.innerHTML+=`<div class="english-workspace">${wordCard}<div id="grammar-mistakes-root"></div></div>`;
-  const speak=$('word-speak');
-  if(speak){
-    if(!('speechSynthesis' in window))speak.hidden=true;
-    else speak.onclick=()=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(word.word+'. '+word.example);u.lang='en-GB';speechSynthesis.speak(u);};
-  }
-  const prior=englishPlan().finished;
-  if(prior)main.querySelector('.english-workspace').insertAdjacentHTML('beforeend',`<details class="tile"><summary>Previous 90-day course</summary><p>${prior} of ${lessonDays} days completed. Your previous results are preserved.</p></details>`);
-  void mountGrammarMistakes($('grammar-mistakes-root'),currentDay,data.grammarBookScores,data.grammarMistakePractice,async local=>{
+  const mistakes=root('grammar-mistakes-root'), prior=englishPlan().finished;
+  if(prior)mistakes.insertAdjacentHTML('afterend',`<details class="en-card en-form en-prior"><summary>Previous 90-day course</summary><p>${prior} of ${lessonDays} days completed. Your previous results are preserved.</p></details>`);
+  void mountGrammarMistakes(mistakes,currentDay,data.grammarBookScores,data.grammarMistakePractice,async local=>{
     const scores=await syncGrammarBookScores(local);
     return {scores,state:data.grammarMistakePractice};
   },saveGrammarMistakeResult);
@@ -1594,7 +1643,7 @@ function render(){
       (nakaiyEntries(data.nakaiy).length<nakaiyTotal?button('+ Add Nakaiy','edit:nakaiy','primary'):''),
     tides:`<label class="tides-station"><span class="visually-hidden">Tide station</span><select id="tide-station">${options(Object.entries({...tideStations,Male2:'Malé'}))}</select></label>`
   };
-  const title=page==='money'&&extraMoneyViews.includes(moneyView)?'Money · '+moneyViews[moneyView]:pages[page];
+  const title=page==='money'&&extraMoneyViews.includes(moneyView)?'Money · '+moneyViews[moneyView]:page==='english'&&englishSections[englishSection]?englishSections[englishSection][0]:pages[page];
   main.innerHTML=page==='dashboard'?'':canvasHeader(page,title,headerActions[page]?`<div class="actions">${headerActions[page]}</div>`:'');
   if(page==='dashboard')renderOverview();
   if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
@@ -2966,7 +3015,7 @@ main.addEventListener('click',async e=>{
     if(cmd==='dashboard-menu')openWorkspaceMenu($('dashboard-menu'));
     if(cmd==='dashboard-open-habits')habitView='today';
     if(cmd==='dashboard-open-english'){
-      englishSection='blanks';
+      englishSection='home';
       englishReview=null;
       englishTurn=null;
     }
@@ -2997,11 +3046,12 @@ main.addEventListener('click',async e=>{
       if(accountHistoryId)window.scrollTo(0,0);
     }
     if(cmd==='english-section'){
+      const previous=englishSection;
       englishSection=kind;
-      byHeartId='';
+      byHeartId='';vocabEditId='';vocabCard=null;
       render();
-      if(mobileLayout.matches)window.scrollTo(0,0);
-      main.querySelector(`[data-action="english-section:${kind}"]`).focus({preventScroll:true});
+      window.scrollTo(0,0);
+      (kind==='home'&&main.querySelector(`.en-row[data-action="english-section:${previous}"]`)||main).focus({preventScroll:true});
     }
     if(cmd==='by-heart'){
       byHeartId=kind?decodeURIComponent(kind):'';
