@@ -276,7 +276,7 @@ function hidePrivateWorkspace(){
   selfSelection=null;
   zikr.clear();
   nakaiyDate='';
-  data=null;
+  data=null;for(const id of Object.keys(planDrafts))delete planDrafts[id];
   main.onkeydown=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
@@ -1531,7 +1531,51 @@ function planTaskRow(task,done){
   return `<li class="yp-task ${date?'done':''}"><label><input type="checkbox" data-plan-task="${task.id}" ${date?'checked':''}>
       <span><strong>${esc(task.title)}</strong><span>${esc(task.how)}</span></span></label>
     <p><span class="yp-area tone-${tone}"><i class="icon-${icon}" aria-hidden="true"></i>${task.area==='Goal'?'Month goal':task.area}</span>
-      ${date?`<span>Done ${historyDate.format(new Date(date))}</span>`:''}${task.open?`<a href="#${task.open}">Open ${esc(launcherLabels[task.open]||pages[task.open])} <span aria-hidden="true">›</span></a>`:''}</p></li>`;
+      ${date?`<span>Done ${historyDate.format(new Date(date))}</span>`:''}${task.open?`<a href="#${task.open}">Open ${esc(launcherLabels[task.open]||pages[task.open])} <span aria-hidden="true">›</span></a>`:''}</p>
+    ${planNote(task)}</li>`;
+}
+// Text being written is kept here, so ticking a task or changing the week does not lose it.
+const planDrafts={};
+const PLAN_NOTE_MAX=1000;
+function planNote(task){
+  const saved=data.yearPlanNotes?.[task.id]||'', draft=planDrafts[task.id];
+  if(draft!==undefined)return `<form class="yp-write" data-plan-note="${task.id}"><label for="plan-note-${task.id}">My notes</label>
+      <textarea id="plan-note-${task.id}" rows="4" maxlength="${PLAN_NOTE_MAX}" placeholder="Write anything about this task">${esc(draft)}</textarea>
+      <p class="warning" role="alert"></p><div><button type="submit" class="primary">Save</button><button type="button" class="secondary" data-note-cancel>Cancel</button></div></form>`;
+  return `<div class="yp-written">${saved?`<p>${esc(saved)}</p>`:''}<button type="button" data-note-open="${task.id}" aria-label="${saved?'Edit my notes':'Write notes'}: ${esc(task.title)}"><span class="nav-icon icon-pencil" aria-hidden="true"></span>${saved?'Edit':'Write notes'}</button></div>`;
+}
+function bindPlanNotes(){
+  const redraw=(id,selector)=>{render();main.querySelector(selector.replace('ID',id))?.focus({preventScroll:true});};
+  for(const control of main.querySelectorAll('[data-note-open]'))control.onclick=()=>{const id=control.dataset.noteOpen;planDrafts[id]=data.yearPlanNotes?.[id]||'';redraw(id,'#plan-note-ID');};
+  for(const form of main.querySelectorAll('[data-plan-note]')){
+    const id=form.dataset.planNote, field=form.querySelector('textarea'), warning=form.querySelector('.warning');
+    field.oninput=()=>{planDrafts[id]=field.value;};
+    form.querySelector('[data-note-cancel]').onclick=()=>{delete planDrafts[id];redraw(id,'[data-note-open="ID"]');};
+    form.onsubmit=async event=>{
+      event.preventDefault();const text=field.value.trim(), submit=form.querySelector('[type=submit]');
+      if(submit.disabled)return;
+      if(saving){warning.textContent='Another save is in progress. Try again.';return;}
+      submit.disabled=true;field.readOnly=true;warning.textContent='';
+      try{
+        await modify(workspace=>{
+          const notes={...workspace.yearPlanNotes};if(text)notes[id]=text;else delete notes[id];
+          if(Object.values(notes).join('').length>100000)throw Error('Your notes are full. Make some notes shorter.');
+          workspace.yearPlanNotes=notes;
+        });
+        delete planDrafts[id];
+        if(route()==='self')redraw(id,'[data-note-open="ID"]');
+        toast(text?'Notes saved.':'Notes removed.');
+      }catch(error){
+        submit.disabled=false;field.readOnly=false;
+        const shown=form.isConnected?warning:main.querySelector(`[data-plan-note="${id}"] .warning`);if(shown)shown.textContent='Not saved: '+error.message;
+      }
+    };
+  }
+}
+// All notes from the plan in one list, in plan order.
+function planNotesList(){
+  const notes=data.yearPlanNotes||{}, rows=planMonths.flatMap(m=>monthTasks(m).filter(task=>notes[task.id]).map(task=>[m,task]));
+  return rows.length?`<details class="en-card en-form"><summary>All my notes · ${rows.length}</summary><ul class="yp-earlier">${rows.map(([m,task])=>`<li><strong>${esc(task.title)}</strong><small>${m.name}</small><p>${esc(notes[task.id])}</p></li>`).join('')}</ul></details>`:'';
 }
 function renderSelfDevelopment(){
   const done=data.yearPlan2027||{}, now=planPosition(currentDay), shown=selfSelection||now;
@@ -1566,6 +1610,7 @@ function renderSelfDevelopment(){
       return `<button type="button" class="en-row" data-plan-week="${m.number}-${m.number===now.month?now.week:Math.max(0,open)+1}"${m.number===shown.month?' aria-current="true"':''}><span class="en-badge yp-month tone-${m.number-1}" aria-hidden="true">${m.name.slice(0,3)}</span>
         <span><strong>${m.name}</strong><small>${esc(m.theme)}</small></span><span class="en-pill ${ready===all.length?'done':''}">${ready===all.length?'Done ✓':ready+' of '+all.length}</span></button>`;
     }).join('')}</div></section>`).join('')}
+    ${planNotesList()}
     ${earlierProgram()}
   </div>`);
   for(const control of main.querySelectorAll('[data-plan-week]'))control.onclick=()=>{
@@ -1575,6 +1620,7 @@ function renderSelfDevelopment(){
     if(tab)main.querySelector(`.yp-weeks [data-plan-week="${m}-${w}"]`).focus({preventScroll:true});
     else{window.scrollTo(0,0);$('plan-title').focus({preventScroll:true});}
   };
+  bindPlanNotes();
   for(const box of main.querySelectorAll('[data-plan-task]'))box.onchange=async()=>{
     const id=box.dataset.planTask, complete=box.checked;
     if(saving){box.checked=!complete;return;}
@@ -1745,6 +1791,7 @@ function render(){
   if(page==='goals')main.innerHTML+=`<div class="module-cards">${data.goals.map(g=>`<article class="tile goal-card">
     <header class="section-head"><div><small>${esc(g.category)}${g.archived?' · Archived':''}</small><h2>${esc(g.title)}</h2></div>${edit('goals',g.id)}</header>
     ${g.next?`<p class="goal-next">${esc(g.next)}</p>`:''}
+    ${g.note?`<p class="goal-note">${esc(g.note)}</p>`:''}
     <div class="goal-progress"><small>${g.due?'Due '+historyDate.format(new Date(g.due)):'Progress'}</small><strong>${g.progress}%</strong></div>${meter(g.progress)}
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>${goalIdeasCard()}`;
   if(page==='habits')renderHabits();
@@ -2536,7 +2583,7 @@ function open(kind,id,prefill={}){
   const title=input('Name','title',old.title,'text','required maxlength="120"');
   const due=input('Target date','due',old.due,'date');
   const html={
-    goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+check('Archived','archived',old.archived),
+    goals:()=>title+select('Category','category',['Faith','Health','Learning','Career','Finance','Other'],old.category)+due+input('Next action','next',old.next,'text','maxlength="500"')+input('Progress %','progress',old.progress??0,'number','min="0" max="100" required')+`<label>My notes<textarea name="note" rows="5" maxlength="2000" placeholder="Write anything about this goal">${esc(old.note||'')}</textarea></label>`+check('Archived','archived',old.archived),
     habits:()=>input('Habit name','title',old.title,'text','required maxlength="120" placeholder="e.g. Read 20 pages"')+
       `<fieldset class="habit-schedule"><legend>Scheduled days</legend>
         <div class="segmented habit-frequency" role="group" aria-label="Habit frequency">
@@ -2897,7 +2944,7 @@ editor.onsubmit=async e=>{
       return;
     }
     const fields={
-      goals:()=>({...clean(v,['title','category','due','next']),progress:Number(v.progress),archived:form.has('archived')}),
+      goals:()=>({...clean(v,['title','category','due','next','note']),progress:Number(v.progress),archived:form.has('archived')}),
       habits:()=>{
         const days=form.getAll('days').map(Number);
         if(!days.length)throw new Error('Choose at least one day.');

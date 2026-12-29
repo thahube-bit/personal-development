@@ -244,6 +244,11 @@ function validYearPlan(done){
  return !!done&&typeof done==='object'&&!Array.isArray(done)&&Object.entries(done).every(([id,day])=>/^([1-9]|1[0-2])-([1-4]-[1-6]|goal)$/.test(id)&&date(day));
 }
 
+function validPlanNotes(notes){
+ if(notes===undefined)return true;
+ return !!notes&&typeof notes==='object'&&!Array.isArray(notes)&&Object.values(notes).join('').length<=100000
+  &&Object.entries(notes).every(([id,text])=>/^([1-9]|1[0-2])-([1-4]-[1-6]|goal)$/.test(id)&&label(text,1000));
+}
 function validWordCourse(s){
  if(s===undefined)return true;
  const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -318,7 +323,7 @@ const validExchange = (t,exchange) => exchange
 
 export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
-    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress) || !validYearPlan(d.yearPlan2027) || !validGrammarCourse(d.grammarCourse) || !validBookYear(d.bookYear) || !validWordCourse(d.wordCourse)
+    || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress) || !validYearPlan(d.yearPlan2027) || !validPlanNotes(d.yearPlanNotes) || !validGrammarCourse(d.grammarCourse) || !validBookYear(d.bookYear) || !validWordCourse(d.wordCourse)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
     || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validVocabularyBuilder(d.vocabularyBuilder) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
@@ -334,7 +339,7 @@ export function validate(d) {
     && d.budgets.every(b=>currencies.includes(currencyOf(b)) && month(b.month) && label(b.category) && money(b.amount))
     && new Set(d.budgets.map(b=>JSON.stringify([b.month,b.category,currencyOf(b)]))).size===d.budgets.length
     && d.savings.every(s=>currencies.includes(currencyOf(s)) && label(s.title) && money(s.amount) && (!s.due || date(s.due)))
-    && d.goals.every(g=>label(g.title) && label(g.category) && optional(g.next) && (!g.due || date(g.due)) && Number.isInteger(g.progress) && g.progress>=0 && g.progress<=100 && typeof g.archived==='boolean')
+    && d.goals.every(g=>label(g.title) && label(g.category) && optional(g.next) && (g.note===undefined||optional(g.note,2000)) && (!g.due || date(g.due)) && Number.isInteger(g.progress) && g.progress>=0 && g.progress<=100 && typeof g.archived==='boolean')
     && d.journal.every(j=>date(j.date) && label(j.note,10000))
     && d.habits.every(h=>label(h.title) && date(h.start) && weekdays(h.days) && validSchedule(h)
       && (h.time===undefined||h.time===''||clockTime(h.time))
