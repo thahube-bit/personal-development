@@ -298,7 +298,10 @@ function hidePrivateWorkspace(){
   delete main.dataset.page;
   $('status').textContent='';
 }
-function lockWorkspace(recovery=false){
+let fingerprintRequest=null;
+function lockWorkspace(recovery=false,ask=true){
+  fingerprintRequest?.abort();
+  fingerprintRequest=null;
   viewGeneration++;
   setUnlock();
   pinEnabled=true;
@@ -332,32 +335,54 @@ function lockWorkspace(recovery=false){
   const generation=viewGeneration;
   const fingerprint=$('pin-passkey');
   let digits='', submitting=false;
-  if(fingerprint)fingerprint.onclick=async()=>{
-    if(submitting)return;
-    submitting=true;
+  // Asks for the fingerprint. An automatic request stays quiet if it is cancelled, and typing the PIN stops it.
+  async function unlockWithFingerprint(automatic){
+    if(submitting||fingerprintRequest)return;
+    const request=fingerprintRequest=new AbortController();
+    const current=()=>generation===viewGeneration&&fingerprintRequest===request;
     fingerprint.disabled=true;
     errorMessage.textContent='';
-    updateDots();
     try{
       const options=await api('POST',{id:passkeyId},'passkey-unlock-options');
-      if(generation!==viewGeneration)return;
-      const credential=await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options)});
-      if(generation!==viewGeneration)return;
+      if(!current())return;
+      const credential=await navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON(options),signal:request.signal});
+      if(!current())return;
+      submitting=true;
+      updateDots();
       const result=await api('POST',{response:credential.toJSON()},'passkey-unlock-verify');
-      if(generation!==viewGeneration)return;
+      if(!current())return;
       setUnlock(result.unlock);
       await load();
     }catch(error){
-      if(generation!==viewGeneration)return;
+      if(!current())return;
       if(error.status===401){await load();return;}
       if(error.status===404){rememberPasskey();fingerprint.hidden=true;}
-      errorMessage.textContent=deviceVerificationError(error);
+      if(!automatic||error.status)errorMessage.textContent=deviceVerificationError(error);
     }finally{
-      submitting=false;
-      fingerprint.disabled=false;
-      if(generation===viewGeneration)updateDots();
+      if(current()){
+        fingerprintRequest=null;
+        submitting=false;
+        fingerprint.disabled=false;
+        if(form.isConnected)updateDots();
+      }
     }
-  };
+  }
+  if(fingerprint){
+    fingerprint.onclick=()=>unlockWithFingerprint(false);
+    // Ask when the app opens, and again when the person comes back to a locked app.
+    let waiting=ask;
+    const askNow=()=>{
+      if(generation!==viewGeneration||!form.isConnected){document.removeEventListener('visibilitychange',seen);window.removeEventListener('focus',askNow);return;}
+      if(!waiting||document.hidden||!document.hasFocus()||digits)return;
+      waiting=false;
+      void unlockWithFingerprint(true);
+    };
+    // The device's own fingerprint window can hide the page. That is not a new visit.
+    const seen=()=>{if(document.hidden&&!fingerprintRequest)waiting=true;askNow();};
+    document.addEventListener('visibilitychange',seen);
+    window.addEventListener('focus',askNow);
+    askNow();
+  }
   function updateDots(){
     if(!keypad)return;
     form.querySelectorAll('.pin-dots span').forEach((dot,i)=>dot.classList.toggle('entered',i<digits.length));
@@ -366,6 +391,7 @@ function lockWorkspace(recovery=false){
   }
   function enterKey(key){
     if(submitting)return;
+    if(fingerprintRequest){fingerprintRequest.abort();fingerprintRequest=null;fingerprint.disabled=false;}
     errorMessage.textContent='';
     digits=key==='erase'?digits.slice(0,-1):digits+key;
     updateDots();
@@ -385,7 +411,7 @@ function lockWorkspace(recovery=false){
     };
   }
   if(!document.hidden)main.focus({preventScroll:true});
-  $('pin-recovery').onclick=()=>lockWorkspace(!recovery);
+  $('pin-recovery').onclick=()=>lockWorkspace(!recovery,false);
   $('pin-logout').onclick=async()=>{
     try{await api('POST',null,'logout');await load();}
     catch(error){if(generation===viewGeneration)errorMessage.textContent=error.message;}
@@ -3309,7 +3335,7 @@ main.addEventListener('click',async e=>{
       main.querySelectorAll('[data-action^="theme:"]').forEach(control=>
         control.setAttribute('aria-pressed',String(control.dataset.action===action)));
     }
-    if(cmd==='pin-lock')lockWorkspace();
+    if(cmd==='pin-lock')lockWorkspace(false,false);
     if(cmd==='excel')download('steady-days-money-report-'+currentDay+'.xlsx',financeReport(data));
     if(cmd==='transaction-excel'){
       download(activityExportName()+'.xlsx',workbook([['Transactions',transactionRows(data,activityTransactions())]]));
