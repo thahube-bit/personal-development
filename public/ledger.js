@@ -167,6 +167,14 @@ function validYouTubeWatched(days){
       &&typeof id==='string'&&/^[a-zA-Z0-9_-]{11}$/.test(id)));
 }
 
+function validVideoLog(log){
+  if(log===undefined)return true;
+  return !!log&&typeof log==='object'&&!Array.isArray(log)&&Object.keys(log).length<=2000
+    &&Object.values(log).reduce((sum,entry)=>sum+(entry?.note?.length||0),0)<=80000
+    &&Object.entries(log).every(([id,entry])=>/^[a-zA-Z0-9_-]{11}$/.test(id)&&entry&&typeof entry==='object'&&!Array.isArray(entry)
+      &&(entry.date===undefined||date(entry.date))&&(entry.note===undefined||label(entry.note,500)));
+}
+
 function validEnglishFluency(records){
   if(records===undefined)return true;
   if(!records||typeof records!=='object'||Array.isArray(records))return false;
@@ -325,7 +333,7 @@ export function validate(d) {
   if (!d || typeof d.hidden !== 'boolean' || !validCigaretteLog(d.cigarettes)
     || !validMoneyCategorySettings(d.moneyCategorySettings) || !validEnglishPractice(d.englishPractice) || !validEnglishFluency(d.englishFluency) || !validEnglishGrammar(d.englishGrammar) || !validGrammarBookScores(d.grammarBookScores) || !validGrammarMistakePractice(d.grammarMistakePractice) || !validReadingProgress(d.readingProgress) || !validCareerProgress(d.careerProgress) || !validCareerDailyProgress(d.careerDailyProgress) || !validSelfDevelopment(d.selfDevelopmentProgress) || !validYearPlan(d.yearPlan2027) || !validPlanNotes(d.yearPlanNotes) || !validGrammarCourse(d.grammarCourse) || !validBookYear(d.bookYear) || !validWordCourse(d.wordCourse)
     || !validCopyPractice(d.wisdomPractice,3) || !validCopyPractice(d.sentencePractice,5) || !validCopyPractice(d.vocabularyPractice,2)
-    || !validYouTubeWatched(d.youtubeWatched) || !validByHeart(d.byHeart) || !validVocabularyBuilder(d.vocabularyBuilder) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
+    || !validYouTubeWatched(d.youtubeWatched) || !validVideoLog(d.videoLog) || !validByHeart(d.byHeart) || !validVocabularyBuilder(d.vocabularyBuilder) || !validZikr(d.zikr,date) || !validNakaiy(d.nakaiy) || !validCountdowns(d.countdowns)) return false;
   for (const k of Object.keys(empty()).filter(k => k !== 'hidden')) {
     if (!Array.isArray(d[k]) || d[k].length > 5000 || !d[k].every(x => x && label(x.id, 48)) || new Set(d[k].map(x=>x.id)).size !== d[k].length) return false;
   }
