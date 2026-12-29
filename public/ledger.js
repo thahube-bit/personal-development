@@ -163,7 +163,7 @@ function validYouTubeWatched(days){
   const entries=Object.entries(days);
   return entries.length<=10000&&entries.every(([day,record])=>date(day)
     &&record&&typeof record==='object'&&!Array.isArray(record)
-    &&Object.entries(record).every(([key,id])=>(key==='finance'||key==='engineering')
+    &&Object.entries(record).every(([key,id])=>['finance','engineering','english'].includes(key)
       &&typeof id==='string'&&/^[a-zA-Z0-9_-]{11}$/.test(id)));
 }
 

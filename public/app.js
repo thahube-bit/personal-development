@@ -18,7 +18,7 @@ import { dailySentence } from './sentences.js?v=d89af938a7bd';
 import { dailyVocabulary, mountWords, openWords, testOwnWord, wordStats, WORD_GOAL, WORD_TOTAL } from './vocabulary.js?v=20261228-words';
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
 import { tideStations } from './tide-data.js?v=afe37e24a35f';
-import { mountVideos, openVideos, clearVideoDrafts } from './youtube.js?v=20261229-videos';
+import { mountVideos, openVideos, clearVideoDrafts } from './youtube.js?v=20261229-english';
 import { mountTides } from './tides-view.js?v=0b8747ae71b3';
 
 const $ = id => document.getElementById(id);

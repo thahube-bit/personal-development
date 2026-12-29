@@ -39,7 +39,8 @@ const engineering=[
 
 const kinds=[
   ['finance','Finance','money',3],
-  ['engineering','Engineering','chief',6]
+  ['engineering','Engineering','chief',6],
+  ['english','English','english',10]
 ];
 // One small thing to do after the video, by topic. The two lines take turns.
 const tasks={
@@ -73,6 +74,14 @@ const tasks={
   'Maintenance management':['Try this idea on one machine.','How would a Chief Engineer use this?'],
   'Drawings and automation':['Read one real drawing at work with this in mind.','Which symbol was new for you?'],
   'Buildings, sea and corrosion':['Look for this problem on your island.','Take a photo of one place to repair.'],
+  'Easy conversations':['Listen again and repeat each line aloud.','Say the same conversation about your own day.'],
+  'Speak with confidence':['Speak for one minute about this. Record yourself.','Use one idea from the video with a guest today.'],
+  'Pronunciation':['Copy the speaker’s voice for two minutes.','Record 3 sentences and listen to them.'],
+  'Useful phrases':['Write 2 phrases and say them aloud 5 times.','Use one new phrase in a message today.'],
+  'Grammar in use':['Say 3 true sentences with this grammar.','Write 2 sentences about your work with it.'],
+  'English at work':['Practise this with a colleague or alone, aloud.','Which sentence can you use at the resort tomorrow?'],
+  'Listening':['Tell the main idea in 3 sentences, aloud.','Listen once without the text. Then check with it.'],
+  'Stories and news':['Tell this story to someone in your own words.','Say what you think about it in 3 sentences.'],
   'Boats':['Ask the boat team how they do it.','What should be checked after every trip?']
 };
 let catalog=null, videoRedraw=null;
@@ -91,9 +100,24 @@ export function readVideos(text){
   const order=topics.flatMap((topic,t)=>topic.videos.map((video,i)=>({video,t,at:(i+.5)/topic.videos.length}))).sort((a,b)=>a.at-b.at||a.t-b.t).map(item=>item.video);
   return {topics,order};
 }
+// The English program has stages (## lines). Lessons are numbered through all stages.
+export function readProgram(text){
+  const topics=new Map(), order=[];
+  for(const block of text.trim().split(/^## /m).filter(part=>part.trim())){
+    const cut=block.indexOf('\n'), stage=block.slice(0,cut).trim(), part=readVideos(block.slice(cut));
+    for(const video of part.order){video.stage=stage;video.number=order.length+1;order.push(video);}
+    for(const topic of part.topics)topics.set(topic.name,[...(topics.get(topic.name)||[]),...topic.videos]);
+  }
+  return {topics:[...topics].map(([name,videos])=>({name,videos})),order};
+}
+// English goes at the learner's own speed: a missed day never skips a lesson.
+function englishPick(day,today,data,seen){
+  const {order}=catalog.english, id=data.youtubeWatched?.[day]?.english;
+  return id?order.find(video=>video.id===id):day===today?order.find(video=>!seen.has(video.id)):undefined;
+}
 export function youtubePicks(day,list=catalog){
   const old=day<yearStart, number=Math.max(0,Math.round((Date.parse(day)-Date.parse(old?youtubeStart:yearStart))/86400000))||0;
-  return kinds.map(([key,category,icon,tone])=>{
+  return kinds.filter(([key])=>key!=='english').map(([key,category,icon,tone])=>{
     if(old){
       const [id,title,channel,description]=(key==='finance'?finance:engineering)[number%14];
       return {key,category,icon,tone,id,title,channel:channel==='YouTube'?'':channel,length:'',topic:category,task:description};
@@ -141,14 +165,15 @@ export function mountVideos(root,{today,data,save,esc,shift,format,toast}){
     if(focus)root.querySelector(focus)?.focus({preventScroll:true});
   };
   function drawDay(){
-    const day=videoView.day||today, picks=youtubePicks(day), done=picks.filter(pick=>seen.has(pick.id)).length;
+    const day=videoView.day||today, english=englishPick(day,today,data,seen), [,name,icon,tone]=kinds[2], picks=[...(english?[{key:'english',category:name,icon,tone,...english}]:[]),...youtubePicks(day)], done=picks.filter(pick=>seen.has(pick.id)).length;
     return `<section class="en-card en-hero"><div class="en-hero-top"><div><h2>${day===today?'Today’s videos':'Videos for this day'}</h2><p><time datetime="${day}">${format(day)}</time></p></div>
         <strong class="en-count" aria-label="${done} of ${picks.length} watched">${done}<span>/${picks.length}</span></strong></div>
       <div class="vd-nav" role="group" aria-label="Browse days"><button type="button" class="secondary" data-video-day="${shift(day,-1)}" ${day<=youtubeStart?'disabled':''}>‹ Previous</button>
         <button type="button" class="secondary" data-video-day="${today}" ${day===today?'disabled':''}>Today</button><button type="button" class="secondary" data-video-day="${shift(day,1)}" ${day>=today?'disabled':''}>Next ›</button></div></section>
-      ${picks.map(pick=>`<article class="en-card en-pad vd-card" aria-labelledby="video-${pick.key}"><header>${badge(pick.icon,pick.tone)}<div><strong>${pick.category}</strong>${pick.topic===pick.category?'':`<small>${esc(pick.topic)}</small>`}</div></header>
+      ${picks.map(pick=>`<article class="en-card en-pad vd-card" aria-labelledby="video-${pick.key}"><header>${badge(pick.icon,pick.tone)}<div><strong>${pick.category}</strong>${pick.topic===pick.category?'':`<small>${esc(pick.topic)}</small>`}</div>${pick.number?`<span class="en-pill">Lesson ${pick.number} of ${catalog.english.order.length}</span>`:''}</header>
         <div><h2 id="video-${pick.key}">${esc(pick.title)}</h2>${by(pick)?`<p class="muted">${esc(by(pick))}</p>`:''}</div>
         ${pick.task?`<p class="vd-task"><strong>${day<yearStart?'About':'After the video'}</strong>${esc(pick.task)}</p>`:''}
+        ${pick.stage?`<progress max="${catalog.english.order.length}" value="${catalog.english.order.filter(video=>seen.has(video.id)).length}" aria-label="English lessons finished"></progress><p class="muted">${esc(pick.stage)}</p>`:''}
         <div class="vd-actions">${link(pick,'primary')}${mark(pick,`data-day="${day}" data-kind="${pick.key}"`)}</div>${noteBox(pick)}</article>`).join('')}`;
   }
   const row=video=>`<details class="en-card en-form vd-row"><summary><span><strong>${esc(video.title)}</strong><small>${esc(by(video))}</small></span>${seen.has(video.id)?'<span class="vd-ok" role="img" aria-label="Watched">✓</span>':''}</summary>
@@ -156,7 +181,7 @@ export function mountVideos(root,{today,data,save,esc,shift,format,toast}){
   function drawAll(total){
     const {topics}=catalog[videoView.kind], known=kinds.reduce((sum,[key])=>sum+catalog[key].order.filter(video=>seen.has(video.id)).length,0), topic=topics[videoView.topic];
     const head=`<section class="en-card en-hero"><div class="en-hero-top"><div><h2>All videos</h2><p>Watch any video, any time</p></div><strong class="en-count" aria-label="${known} of ${total} watched">${known}<span>/${total}</span></strong></div><progress max="${total}" value="${known}" aria-label="Videos watched"></progress></section>
-      <div class="en-switch" role="group" aria-label="Subject">${kinds.map(([key,name])=>`<button type="button" data-video-kind="${key}" aria-pressed="${videoView.kind===key}">${name}</button>`).join('')}</div>`;
+      <div class="en-switch vd-tabs" role="group" aria-label="Subject">${kinds.map(([key,name])=>`<button type="button" data-video-kind="${key}" aria-pressed="${videoView.kind===key}">${name}</button>`).join('')}</div>`;
     if(topic)return head+`<button type="button" class="secondary vd-back" data-video-topic="-1">‹ All topics</button><h2 class="vd-title" tabindex="-1">${esc(topic.name)}</h2><div class="en-list">${topic.videos.map(row).join('')}</div>`;
     return head+`<input type="search" id="video-search" placeholder="Find a video" aria-label="Find a video" value="${esc(videoView.query)}"><div id="video-results">${results()}</div>`;
   }
@@ -203,5 +228,5 @@ export function mountVideos(root,{today,data,save,esc,shift,format,toast}){
     }
   }
   videoRedraw=draw;draw();
-  if(!catalog)import('./videos.js?v=20261229-videos').then(module=>{catalog={finance:readVideos(module.financeText),engineering:readVideos(module.engineeringText)};videoRedraw?.();},()=>{if(root.isConnected)root.innerHTML='<p class="warning">The videos could not be opened. Check your internet and open this page again.</p>';});
+  if(!catalog)Promise.all([import('./videos.js?v=20261229-videos'),import('./english-videos.js?v=20261229-english')]).then(([module,program])=>{catalog={finance:readVideos(module.financeText),engineering:readVideos(module.engineeringText),english:readProgram(program.englishText)};videoRedraw?.();},()=>{if(root.isConnected)root.innerHTML='<p class="warning">The videos could not be opened. Check your internet and open this page again.</p>';});
 }
