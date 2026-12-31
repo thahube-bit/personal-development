@@ -6,7 +6,7 @@ import { selfTasks, planMonths, planLevels, planPosition, planWeekDates, monthTa
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake } from './book-grammar.js?v=20261228-english';
 import { mountGrammarCourse, openGrammar, nextLesson, reviewToday, courseStats } from './grammar.js?v=20261228-course';
 import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
-import { createOffline, same } from './offline.js?v=20261231-offline';
+import { createOffline, same } from './offline.js?v=20261231-setup';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
 import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
 import { dailyQuote } from './quotes.js';
@@ -275,7 +275,10 @@ function adoptData(result,sent){
   if(different&&!dialog.open&&!typing&&['dashboard','goals','habits','journal','money','countdowns','self'].includes(route()))render();
   if(sent)toast(sent===1?'Your change is saved online.':'All your changes are saved online.');
 }
-function showConnection({online,waiting,issue,syncing}={}){
+let offlineReady=null;
+function showConnection({online,waiting,issue,syncing,ready}={}){
+  if(data&&ready&&offlineReady===false)toast('Ready. You can now use the app without internet.');
+  if(data||ready)offlineReady=!!ready;
   const bar=$('connection');
   const count=waiting===1?'1 change':waiting+' changes';
   const text=!data&&!waiting?'':issue==='old-pin'?'Some changes need your old PIN':issue==='choose'?'Choose which copy to keep':issue==='sign-in'?'Sign in again to send '+count:
@@ -315,10 +318,25 @@ async function load(){
     revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render(); showConnection(offline.status());
   }catch(e){
     if(generation!==viewGeneration||e.status===423)return;
-    if(e.status!==401){showError(e.message);return;}
+    if(e.status!==401){if(e.noCopy)showNoCopy();else showError(e.message);return;}
     try { emailLogin=(await api('GET',null,'auth')).emailLogin; login(); }
     catch(err){showError(err.message);}
   }
+}
+function showNoCopy(){
+  hidePrivateWorkspace();
+  main.dataset.page='locked';
+  main.innerHTML=`<section class="pin-screen" aria-labelledby="no-copy-title"><header class="pin-header">
+    <img class="pin-emblem" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="64" height="64"><h1 id="no-copy-title">No internet</h1>
+    <p class="pin-note">Your data is not saved on this phone yet. Connect to the internet and type your PIN one time. After that, the app opens without internet.</p></header>
+    <button type="button" class="primary" id="try-again">Try again</button></section>`;
+  const generation=viewGeneration, retry=()=>{
+    window.removeEventListener('online',retry);
+    if(generation!==viewGeneration||!$('try-again'))return;
+    $('try-again').disabled=true;$('try-again').textContent='Connecting…';void load();
+  };
+  $('try-again').onclick=retry;
+  window.addEventListener('online',retry);
 }
 function showError(message){ main.replaceChildren(); const p=document.createElement('p');p.textContent=message;main.append(p); }
 function hidePrivateWorkspace(){
@@ -359,6 +377,9 @@ function lockWorkspace(recovery=false,ask=true,note=''){
   hidePrivateWorkspace();
   main.dataset.page='locked';
   const connection=offline.status(), noNetwork=!navigator.onLine||!connection.online, pinOnly=!!note||noNetwork||connection.needsPin;
+  const setUp=!recovery&&!pinOnly&&!connection.ready&&connection.possible;
+  // The first time, the PIN is needed to lock the copy on this device.
+  if(setUp){ask=false;note='Type your PIN one time to use the app without internet. After that, your fingerprint opens it again.';}
   note||=recovery?'':noNetwork?'No internet. Type your PIN to open your saved copy.':connection.needsPin?'Type your PIN to send the changes you made without internet.':'';
   main.innerHTML=`<section class="pin-screen" aria-labelledby="pin-title">
     <header class="pin-header">

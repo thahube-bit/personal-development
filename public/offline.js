@@ -122,7 +122,7 @@ export function createOffline({request,validate,onUnlock,onData,onLocked,onChang
     catch{keys=null;}
   })();
   const changed=()=>onChange(status());
-  const status=()=>({online,waiting:memory?.waiting??disk.waiting,issue,ready:!!keys&&disk.saved,syncing:!!syncing,needsPin:!memory&&!keys?.open&&disk.waiting>0});
+  const status=()=>({online,waiting:memory?.waiting??disk.waiting,issue,ready:!!keys&&!!disk.saved,possible:!!crypt&&!!globalThis.indexedDB,syncing:!!syncing,needsPin:!memory&&!keys?.open&&disk.waiting>0});
   function setOnline(value){if(online!==value){online=value;changed();}}
 
   async function net(method='GET',payload,action=''){
@@ -165,12 +165,19 @@ export function createOffline({request,validate,onUnlock,onData,onLocked,onChang
   function remember(result){
     if(memory?.waiting)return;
     if(disk.waiting&&!memory)disk.unread=true;
+    if(result.pinEnabled&&keys?.open&&!opening)forgetOpen();
     memory={waiting:0,revision:result.revision,local:result.data,base:result.data,emailLogin:result.emailLogin,pinEnabled:!!result.pinEnabled};
     if(!result.data)return;
     if(!keys&&crypt&&!result.pinEnabled&&!opening)opening=renew(null).finally(()=>{opening=null;});
     if(opening)void opening.then(keep,()=>{});else keep();
   }
+  // A PIN was added on another device: a copy saved without a PIN must not stay here.
+  function forgetOpen(){
+    keys=null;disk={waiting:0,saved:false};
+    chain=chain.then(()=>box('readwrite',store=>store.clear())).catch(()=>{});
+  }
   async function renew(secretPin){
+    await chain;
     const made=await makeKeys(secretPin);
     await box('readwrite',store=>{store.put(made.keys,'keys');store.delete('copy');store.delete('tries');});
     keys=made.keys;disk={waiting:0,saved:false};
@@ -312,13 +319,14 @@ export function createOffline({request,validate,onUnlock,onData,onLocked,onChang
         if(at===seq)remember(result);
         return result;
       }catch(error){
+        if(error.status===423&&keys?.open&&!disk.waiting)forgetOpen();
         if(!error.offline)throw error;
         if(memory?.local)return answer();
         if(keys&&disk.saved){
           if(!keys.open)throw fail('Unlock Steady Days to continue.',423);
           if(await openCopy(keys.open))return answer();
         }
-        throw fail('No internet. Open the app once with internet and enter your PIN. After that it works without internet.');
+        throw Object.assign(fail(noInternet),{noCopy:true});
       }
     }
     if(method==='PUT'){
