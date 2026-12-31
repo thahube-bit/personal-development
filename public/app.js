@@ -5,7 +5,8 @@ import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS } from './c
 import { selfTasks, planMonths, planLevels, planPosition, planWeekDates, monthTasks, setPlanTask, PLAN_YEAR, PLAN_TOTAL } from './self-development.js?v=20261228-plan';
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake } from './book-grammar.js?v=20261228-english';
 import { mountGrammarCourse, openGrammar, nextLesson, reviewToday, courseStats } from './grammar.js?v=20261228-course';
-import { empty, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
+import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
+import { createOffline, same } from './offline.js?v=20261231-offline';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
 import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
 import { dailyQuote } from './quotes.js';
@@ -157,9 +158,14 @@ function workspaceNavigation(page,desktop=false){
   </div>`).join('')+`<div class="sidebar-footer">${navLink('settings',page)}${themeToggle()}<button type="button" class="nav-signout" data-signout aria-label="Sign out" title="Sign out">
     <span class="nav-icon icon-signout" aria-hidden="true"></span><span class="sidebar-label">Sign out</span></button></div>`;
 }
+function offlineRow(){
+  const {ready,waiting,online}=offline.status();
+  if(waiting)return row('Use without internet',`${waiting===1?'1 change is':waiting+' changes are'} waiting to be saved online.`,online?button('Send now','offline-sync'):'');
+  if(ready)return row('Use without internet','Ready. Your saved copy on this device is locked with your PIN.');
+  return row('Use without internet','Not ready yet. Type your PIN one time to turn it on.',pinEnabled?button('Turn on','offline-setup','primary'):'');
+}
 async function signOut(){
-  try{await api('POST',null,'logout');}catch{}
-  login();
+  try{if(await endSession())login();}catch(error){toast(error.message);}
 }
 $('nav').addEventListener('click',e=>{
   if(e.target.closest('[data-theme-toggle]')){toggleLightDark();return;}
@@ -245,15 +251,58 @@ const movedToSeparate = (transactions,currency) => data.accounts.filter(a=>curre
   ({account,amount:transactions.reduce((sum,t)=>sum+accountMovement(account.id,t),0)})).filter(({amount})=>amount);
 const totals = (month,currency) => monthly(byCurrency(currency),month);
 function toast(text){ $('status').textContent=text; clearTimeout(statusTimer); statusTimer=setTimeout(()=>$('status').textContent='',5500); }
-async function api(method='GET',payload,action=''){
+const offline=createOffline({request:serverRequest,validate,onUnlock:setUnlock,onData:adoptData,onLocked:()=>{if(data)lockWorkspace();},onChange:showConnection});
+async function serverRequest(method,payload,action){
   const headers={};
   if(payload)headers['Content-Type']='application/json';
   if(unlockToken)headers['X-Workspace-Unlock']=unlockToken;
-  const r=await fetch('/api/workspace'+(action?'?action='+action:''),{method,headers,body:payload?JSON.stringify(payload):undefined});
-  if(r.status===423)lockWorkspace();
-  const result=await r.json().catch(()=>({error:'The server returned an unexpected response.'}));
+  let r,result;
+  try{
+    r=await fetch('/api/workspace'+(action?'?action='+action:''),{method,headers,body:payload?JSON.stringify(payload):undefined,signal:AbortSignal.timeout(15000)});
+    // A Wi-Fi sign-in page or an outage page is not an answer from Steady Days.
+    result=await r.json();
+  }catch{throw Object.assign(new Error('No internet.'),{offline:true});}
   if(!r.ok) throw Object.assign(new Error(result.error||'Request failed.'),{status:r.status});
   return result;
+}
+// Data that arrived after sending waiting changes, or from another device.
+function adoptData(result,sent){
+  if(!data)return;
+  if(saving){const generation=viewGeneration;setTimeout(()=>{const latest=offline.current();if(generation===viewGeneration&&latest)adoptData(latest,sent);},300);return;}
+  const different=!same(data,result.data);
+  revision=result.revision;data=result.data;
+  const typing=main.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select');
+  if(different&&!dialog.open&&!typing&&['dashboard','goals','habits','journal','money','countdowns','self'].includes(route()))render();
+  if(sent)toast(sent===1?'Your change is saved online.':'All your changes are saved online.');
+}
+function showConnection({online,waiting,issue,syncing}={}){
+  const bar=$('connection');
+  const count=waiting===1?'1 change':waiting+' changes';
+  const text=!data&&!waiting?'':issue==='old-pin'?'Some changes need your old PIN':issue==='choose'?'Choose which copy to keep':issue==='sign-in'?'Sign in again to send '+count:
+    !online?(waiting?`No internet · ${count} saved on this phone`:'No internet · You can keep working'):
+    waiting?(syncing?`Sending ${count}…`:issue==='failed'?`${count} not sent yet · Try again`:`${count} to send`):'';
+  const show=!!data&&!!text;
+  bar.hidden=!show;bar.textContent=text;bar.disabled=!issue;
+  document.documentElement.toggleAttribute('data-connection',show);
+}
+$('connection').onclick=()=>{
+  const {issue}=offline.status();
+  if(issue==='sign-in')void api('GET',null,'auth').then(result=>{emailLogin=result.emailLogin;login();},error=>toast(error.message));
+  else if(issue==='failed')offline.refresh(true);
+  else if(issue==='choose')open('offlineChoice');
+  else if(issue==='old-pin')open('offlinePin');
+};
+async function endSession(){
+  const {waiting,online}=offline.status();
+  if(waiting&&!confirm(`${waiting===1?'1 change is':waiting+' changes are'} not saved online yet. Sign out and lose ${waiting===1?'it':'them'}?`))return false;
+  if(!online&&!navigator.onLine)throw new Error('You need internet to sign out.');
+  await api('POST',null,'logout');
+  await offline.wipe();
+  return true;
+}
+async function api(method='GET',payload,action=''){
+  try{return await offline.call(method,payload,action);}
+  catch(error){if(error.status===423)lockWorkspace();throw error;}
 }
 async function load(){
   const generation=viewGeneration;
@@ -263,7 +312,7 @@ async function load(){
     if(generation!==viewGeneration)return;
     pinEnabled=!!result.pinEnabled;
     if(!pinEnabled&&unlockToken)setUnlock();
-    revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render();
+    revision=result.revision; data=result.data||empty(); emailLogin=result.emailLogin; render(); showConnection(offline.status());
   }catch(e){
     if(generation!==viewGeneration||e.status===423)return;
     if(e.status!==401){showError(e.message);return;}
@@ -277,7 +326,7 @@ function hidePrivateWorkspace(){
   selfSelection=null;
   zikr.clear();
   nakaiyDate='';
-  data=null;for(const id of Object.keys(planDrafts))delete planDrafts[id];
+  data=null;offline.lock();for(const id of Object.keys(planDrafts))delete planDrafts[id];
   clearVideoDrafts();openVideos();openFun();
   main.onkeydown=null;
   $('nav').replaceChildren();
@@ -301,7 +350,7 @@ function hidePrivateWorkspace(){
   $('status').textContent='';
 }
 let fingerprintRequest=null;
-function lockWorkspace(recovery=false,ask=true){
+function lockWorkspace(recovery=false,ask=true,note=''){
   fingerprintRequest?.abort();
   fingerprintRequest=null;
   viewGeneration++;
@@ -309,10 +358,13 @@ function lockWorkspace(recovery=false,ask=true){
   pinEnabled=true;
   hidePrivateWorkspace();
   main.dataset.page='locked';
+  const connection=offline.status(), noNetwork=!navigator.onLine||!connection.online, pinOnly=!!note||noNetwork||connection.needsPin;
+  note||=recovery?'':noNetwork?'No internet. Type your PIN to open your saved copy.':connection.needsPin?'Type your PIN to send the changes you made without internet.':'';
   main.innerHTML=`<section class="pin-screen" aria-labelledby="pin-title">
     <header class="pin-header">
       <img class="pin-emblem" src="/steady-days-mark.webp?v=2cba5d7c437a" alt="" width="64" height="64">
       <h1 id="pin-title">${recovery?'Reset app PIN':'Enter your PIN'}</h1>
+      ${note?`<p class="pin-note">${note}</p>`:''}
     </header>
     <form id="pin-lock" class="pin-form">
       ${recovery?input('Account password','password','','password','required autocomplete="current-password"')+
@@ -327,7 +379,7 @@ function lockWorkspace(recovery=false,ask=true){
         </div>`}
       <p id="pin-error" role="alert"></p>
     </form>
-    ${!recovery&&supportsPasskeys&&passkeyId?'<button type="button" class="secondary" id="pin-passkey">Unlock with fingerprint</button>':''}
+    ${!recovery&&!pinOnly&&supportsPasskeys&&passkeyId?'<button type="button" class="secondary" id="pin-passkey">Unlock with fingerprint</button>':''}
     <div class="pin-actions">
       <button type="button" id="pin-recovery">${recovery?'Back to PIN':'Forgot PIN?'}</button>
       <button type="button" id="pin-logout">Sign out</button>
@@ -355,6 +407,7 @@ function lockWorkspace(recovery=false,ask=true){
       if(!current())return;
       setUnlock(result.unlock);
       await load();
+      if(data&&!offline.status().ready)toast('To use the app without internet, type your PIN one time: Settings, Use without internet.');
     }catch(error){
       if(!current())return;
       if(error.status===401){await load();return;}
@@ -413,9 +466,12 @@ function lockWorkspace(recovery=false,ask=true){
     };
   }
   if(!document.hidden)main.focus({preventScroll:true});
-  $('pin-recovery').onclick=()=>lockWorkspace(!recovery,false);
+  $('pin-recovery').onclick=()=>{
+    if(!recovery&&offline.status().waiting&&!confirm('You have changes that are not saved online yet. Removing the PIN will lose them. Continue?'))return;
+    lockWorkspace(!recovery,false);
+  };
   $('pin-logout').onclick=async()=>{
-    try{await api('POST',null,'logout');await load();}
+    try{if(await endSession())await load();}
     catch(error){if(generation===viewGeneration)errorMessage.textContent=error.message;}
   };
   form.onsubmit=async e=>{
@@ -1908,6 +1964,7 @@ function render(){
         passkeyId?button('Remove passkey','edit:passkeyRemove'):supportsPasskeys?button('Set up fingerprint','edit:passkey'):''):''}
       ${pinEnabled?row('Lock workspace','Require your PIN or device verification now.',button('Lock now','pin-lock')):''}
       ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
+      ${offlineRow()}
       ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
     ${section('Appearance',null,`<div class="theme-options" role="group" aria-label="Colour theme">
       ${Object.entries(themes).map(([id,{label}])=>`<button type="button" class="theme-option" data-action="theme:${id}" aria-pressed="${id===activeTheme}">
@@ -2655,7 +2712,7 @@ function open(kind,id,prefill={}){
   if(kind==='transactions'&&!id&&!data.accounts.some(a=>!a.archived)){toast('Create an active account first.');return open('accounts');}
   if(kind==='budgets'&&!id&&!moneyCategories(data,'expense').length)throw new Error('Add an expense category in Money → Settings first.');
   editing={kind,old,goal,receipt:old.receipt||''};
-  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':kind==='passkey'?'Set up fingerprint unlock':kind==='passkeyRemove'?'Remove this passkey':(id?'Edit ':'Add ')+names[kind];
+  $('form-title').textContent=kind==='deposit'?'Record deposit':kind==='pin'?(pinEnabled?'Change PIN':'Set up PIN'):kind==='credentials'?(emailLogin?'Change password':'Set up Gmail sign-in'):kind==='purge'?'Delete all records':kind==='offlineChoice'?'Which copy do you want?':kind==='offlinePin'?'Type your old PIN':kind==='passkey'?'Set up fingerprint unlock':kind==='passkeyRemove'?'Remove this passkey':(id?'Edit ':'Add ')+names[kind];
   $('form-error').textContent='';
   $('remove').hidden=!id||kind==='deposit'||kind==='nakaiy';
   $('remove').textContent=kind==='accounts'?'Delete account':'Delete';
@@ -2709,6 +2766,10 @@ function open(kind,id,prefill={}){
     },
     passkey:()=>'<p>Confirm your account password, then follow your device’s passkey prompt.</p>'+
       input('Account password','password','','password','required autocomplete="current-password"'),
+    offlineChoice:()=>`<p>This phone and your online copy both changed, and they cannot be joined. Choose one. The other changes will be lost.</p>
+      <label class="choice"><input type="radio" name="keep" value="mine" required> Keep the copy on this phone</label>
+      <label class="choice"><input type="radio" name="keep" value="online"> Keep the online copy</label>`,
+    offlinePin:()=>'<p>You changed your PIN before some changes were sent. Type the old PIN to send them.</p>'+input('Old PIN','pin','','password','required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"'),
     passkeyRemove:()=>'<p>Remove fingerprint unlock for the passkey saved in this browser? You can still unlock with your app PIN.</p>',
     pin:()=>input('Account password','password','','password','required autocomplete="current-password"')+
       input('New six-digit PIN','pin','','password','inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="off"')+
@@ -2994,6 +3055,12 @@ editor.onsubmit=async e=>{
       if(v.password!==v.confirmPassword)throw new Error('The new passwords do not match.');
       await api('POST',{email:v.email,currentPassword:v.currentPassword,password:v.password},'credentials');
       rememberPasskey();editor.reset();dialog.close();emailLogin=true;login();toast('Sign in with your Gmail address and new password.');return;
+    }
+    if(kind==='offlineChoice'){
+      dialog.close();await offline.choose(v.keep==='mine');return;
+    }
+    if(kind==='offlinePin'){
+      await offline.useOldPin(v.pin);editor.reset();dialog.close();return;
     }
     if(kind==='purge'){
       await api('DELETE',{password:v.password});
@@ -3368,7 +3435,9 @@ main.addEventListener('click',async e=>{
     }
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');
-    if(cmd==='logout'){await api('POST',null,'logout');login();}
+    if(cmd==='logout'&&await endSession())login();
+    if(cmd==='offline-setup')lockWorkspace(false,false,'Type your PIN one time to turn on offline use.');
+    if(cmd==='offline-sync')offline.refresh(true);
     if(cmd==='credentials')open('credentials');
     if(cmd==='purge')open('purge');
     if(cmd==='copy'){
@@ -3419,4 +3488,5 @@ window.addEventListener('pagehide',event=>{
   if(event.persisted&&pinEnabled)lockWorkspace();
 });
 setInterval(()=>{zikr.timerTick();refreshDay();},1000);
+if('serviceWorker' in navigator)void navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'}).catch(()=>{});
 load();

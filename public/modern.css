@@ -352,6 +352,13 @@
     #login-error,#reset-error{color:var(--warning);font-weight:600}
   }
 
+  /* no internet, or changes waiting to be sent */
+  #connection{position:fixed;inset:auto 0 0;z-index:30;height:26px;min-height:26px;padding:0 12px;border:0;border-radius:0;background:var(--ink);color:var(--paper);font-size:.8rem;font-weight:620;line-height:26px;text-align:center;opacity:1;cursor:default}
+  #connection:enabled{text-decoration:underline;cursor:pointer}
+  #connection[hidden]{display:none}
+  #editor .choice{display:flex;align-items:center;gap:12px;min-height:48px;input{flex:none;width:22px;height:22px;min-height:0;margin:0}}
+  .pin-note{max-width:30ch;margin:8px auto 0;color:inherit;font-size:.96rem;line-height:1.4;text-align:center}
+
   /* tab bar and quick add */
   #tabbar{display:none}
   #quick-add{width:min(440px,calc(100vw - 32px));padding:18px;
@@ -378,6 +385,8 @@
   }
 
   @media(max-width:850px){
+    &[data-connection]{--tabbar:calc(92px + env(safe-area-inset-bottom,0px))}
+    #connection{bottom:calc(66px + env(safe-area-inset-bottom,0px))}
     .shell .zikr-module .segmented.zikr-tabs.module-tabs{margin-bottom:0}
     main{padding-bottom:calc(var(--tabbar) + 20px)}
     main:has(.module-tabs){padding-bottom:calc(var(--tabbar) + 20px)}
@@ -404,7 +413,7 @@
 
     #tabbar:not([hidden]){
       position:fixed;z-index:5;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:center;
-      height:var(--tabbar);padding:0 max(6px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(6px,env(safe-area-inset-left,0px));
+      height:calc(66px + env(safe-area-inset-bottom,0px));padding:0 max(6px,env(safe-area-inset-right,0px)) env(safe-area-inset-bottom,0px) max(6px,env(safe-area-inset-left,0px));
       border-top:1px solid var(--line);background:var(--paper);
       a,button{display:grid;justify-items:center;align-content:center;gap:4px;min-height:58px;padding:0;border:0;background:none;color:var(--muted);font-size:.75rem;font-weight:600;text-decoration:none}
       .nav-icon{width:23px;height:23px}
