@@ -19,6 +19,7 @@ import { dailyVocabulary, mountWords, openWords, testOwnWord, wordStats, WORD_GO
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
 import { tideStations } from './tide-data.js?v=afe37e24a35f';
 import { mountVideos, openVideos, clearVideoDrafts } from './youtube.js?v=20261229-english';
+import { mountFun, openFun } from './fun-view.js?v=20261231-fun';
 import { mountTides } from './tides-view.js?v=0b8747ae71b3';
 
 const $ = id => document.getElementById(id);
@@ -139,10 +140,10 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', ai:'Artificial Intelligence', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', play:'Fun English', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', ai:'Artificial Intelligence', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','self','journal']],
-  ['Practice',['english','youtube','zikr']],
+  ['Practice',['english','play','youtube','zikr']],
   ['Career',['software','chief','ai']],
   ['Tools',['money','countdowns','nakaiy','tides']]
 ];
@@ -277,7 +278,7 @@ function hidePrivateWorkspace(){
   zikr.clear();
   nakaiyDate='';
   data=null;for(const id of Object.keys(planDrafts))delete planDrafts[id];
-  clearVideoDrafts();openVideos();
+  clearVideoDrafts();openVideos();openFun();
   main.onkeydown=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
@@ -1195,6 +1196,11 @@ function startEnglishReview(){
   $('english-prompt')?.focus({preventScroll:true});
 }
 
+function renderFun(){
+  main.insertAdjacentHTML('beforeend','<div id="fun-root" class="en"></div>');
+  mountFun($('fun-root'),{today:currentDay,state:data.funEnglish,speak:speakEnglish,
+    save:async change=>{if(saving)throw Error('Another save is in progress. Try again.');await modify(workspace=>{workspace.funEnglish=change(workspace.funEnglish);});}});
+}
 function renderYouTube(){
   main.insertAdjacentHTML('beforeend','<div id="videos-root" class="en"></div>');
   mountVideos($('videos-root'),{today:currentDay,data,esc,shift,toast,format:day=>historyDate.format(new Date(day)),
@@ -1456,7 +1462,7 @@ function goalIdeasCard(){
     <div class="actions">${button('Add all '+ideas.length,'goal-idea:all','primary')}${button('Hide this list','goal-ideas-hide')}</div>
   </section>`;
 }
-const launcherLabels={self:'Self growth',english:'English',software:'Software',chief:'Engineer',ai:'AI',tides:'Sea tides'};
+const launcherLabels={self:'Self growth',english:'English',play:'Fun English',software:'Software',chief:'Engineer',ai:'AI',tides:'Sea tides'};
 function launcher(left){
   const badges={habits:left};
   const ids=[...navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard'),'settings'];
@@ -1798,6 +1804,7 @@ function render(){
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>${goalIdeasCard()}`;
   if(page==='habits')renderHabits();
   if(page==='english')renderEnglish();
+  if(page==='play')renderFun();
   if(page==='youtube')renderYouTube();
   if(Object.hasOwn(careers,page))renderCareer(page);
   if(page==='self')renderSelfDevelopment();
@@ -3319,6 +3326,7 @@ window.addEventListener('hashchange',()=>{
   if(main.dataset.page==='zikr'&&route()!=='zikr')zikr.pause();
   if(route()!=='english'){byHeartId='';}
   if(route()!=='youtube')openVideos();
+  if(route()!=='play')openFun();
   if(route()!=='money')accountHistoryId='';
   render();
   if(data && mobileLayout.matches){
