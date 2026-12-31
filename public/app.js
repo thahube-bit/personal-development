@@ -1467,49 +1467,119 @@ function launcher(left){
   const badges={habits:left};
   const ids=[...navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard'),'settings'];
   return `<section class="launcher" aria-label="All sections">
+    <form class="launcher-search" id="home-search" role="search" hidden><span class="nav-icon icon-search" aria-hidden="true"></span>
+      <input type="search" placeholder="Search" aria-label="Search sections" autocomplete="off" enterkeyhint="go"></form>
     <div class="launcher-grid">${ids.map(id=>`<a class="launcher-app app-${id}" href="#${id}" data-search="${esc((pages[id]+' '+(launcherLabels[id]||'')).toLowerCase())}">
       <span class="launcher-icon" aria-hidden="true"><span><span class="nav-icon icon-${id}"></span></span></span>
       ${badges[id]?`<span class="launcher-badge"><span aria-hidden="true">${badges[id]}</span><span class="visually-hidden">${badges[id]} left today, </span></span>`:''}
       <span class="launcher-label">${launcherLabels[id]||pages[id]}</span></a>`).join('')}</div>
     <p class="launcher-empty" role="status" hidden>No section with that name.</p>
-    <form class="launcher-search" role="search"><span class="nav-icon icon-search" aria-hidden="true"></span>
-      <input type="search" placeholder="Search" aria-label="Search sections" autocomplete="off" enterkeyhint="go"></form>
   </section>`;
 }
 function connectLauncher(){
-  const form=main.querySelector('.launcher-search'), input=form.querySelector('input');
+  const form=$('home-search'), input=form.querySelector('input'), toggle=$('home-search-open');
   const apps=[...main.querySelectorAll('.launcher-app')];
   const filter=()=>{
     const text=input.value.trim().toLowerCase();
     apps.forEach(app=>{app.hidden=!app.dataset.search.includes(text);});
     main.querySelector('.launcher-empty').hidden=apps.some(app=>!app.hidden);
-    main.querySelector('.launcher').scrollIntoView({block:'nearest'});
   };
+  const show=open=>{
+    form.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    main.querySelector('.overview').classList.toggle('searching',open);
+    if(open)input.focus();else{input.value='';filter();}
+  };
+  toggle.onclick=()=>show(form.hidden);
   input.oninput=filter;
+  input.onkeydown=event=>{if(event.key==='Escape'){show(false);toggle.focus();}};
   form.onsubmit=event=>{
     event.preventDefault();
     const match=input.value.trim()&&apps.find(app=>!app.hidden);
     if(match)location.hash=match.hash;
   };
 }
+// What to do now: habits whose time has come, then learning, then the rest of the day.
+let homeStep=0;
+function homeSteps(){
+  const time=habitClock(), hour=Number(time.slice(0,2)), day=currentDay, english=englishToday();
+  const waiting=data.habits.filter(h=>scheduled(h,day)&&!h.logs.includes(day)).sort((a,b)=>(a.time||'99').localeCompare(b.time||'99'));
+  const habit=h=>{const streak=habitStreak(h,day);return {habit:h.id,icon:'habits',tone:'habits',title:h.title,note:h.time?(h.time<=time?'Planned for ':'Later at ')+h.time:streak?`${streak} ${streak===1?'day':'days'} in a row`:'Habit for today'};};
+  const page=(id,title,note,href=id)=>({href,icon:id,tone:id,title,note});
+  const lesson=Object.entries(english).find(([,task])=>task.total&&task.done<task.total), videos=data.youtubeWatched?.[day]||{};
+  const plan=homePlan(), task=plan.tasks.find(item=>!data.yearPlan2027?.[item.id]);
+  const event=(data.countdowns||[]).filter(item=>item.date>=day&&countdownDays(day,item.date)<=7).sort((a,b)=>a.date.localeCompare(b.date))[0], days=event&&countdownDays(day,event.date);
+  const due=waiting.filter(h=>h.time&&h.time<=time), open=waiting.filter(h=>!h.time), later=waiting.filter(h=>h.time&&h.time>time);
+  return [
+    event&&days<=1&&page('countdowns',event.title,days?'Tomorrow':'Today'),
+    ...due.map(habit),
+    hour>=18&&!data.transactions.some(item=>item.date===day)&&page('money','Add today’s spending','Nothing is written for today'),
+    open[0]&&habit(open[0]),
+    lesson&&{...page('english',englishSections[lesson[0]][0],lesson[1].note||'English practice'),section:lesson[0]},
+    !videos.english&&page('youtube','Today’s English video','One short lesson'),
+    ...open.slice(1).map(habit),
+    task&&page('self',task.title,plan.before?'Your 2027 plan starts on 1 January':'This week in your plan'),
+    hour>=17&&!data.journal.some(item=>item.date===day)&&page('journal','Write about your day','Two sentences are enough'),
+    event&&days>1&&page('countdowns',event.title,`In ${days} days`),
+    ...later.map(habit)
+  ].filter(Boolean);
+}
+function homePlan(){
+  const {month,week,before}=planPosition(currentDay);
+  return {before,tasks:planMonths[month-1].weeks[week-1]};
+}
+function homeToday(){
+  const due=data.habits.filter(h=>scheduled(h,currentDay)), done=due.filter(h=>h.logs.includes(currentDay)).length, percent=due.length?Math.round(100*done/due.length):0;
+  const steps=homeSteps(), at=steps.length?homeStep%steps.length:0, step=steps[at];
+  const copy=step&&`<span class="home-step-icon app-${step.tone}" aria-hidden="true"><span class="launcher-icon"><span><span class="nav-icon icon-${step.icon}"></span></span></span></span>
+      <span class="home-step-copy"><strong>${esc(step.title)}</strong><small>${esc(step.note)}</small></span>`;
+  return `<section class="home-card home-today" aria-labelledby="home-today-title">
+    <a class="home-score" href="#habits"><span class="home-ring" data-progress="${percent}" aria-hidden="true"><b>${percent}%</b></span>
+      <span><strong id="home-today-title">${!due.length?'No habits for today':done===due.length?'All habits done. Well done!':`${done} of ${due.length} habits done`}</strong>
+        <small>${!due.length?'Add one small habit':done===due.length?'See you tomorrow, in shā’ Allāh':done?'Keep going':'Start with one small step'}</small></span><span class="home-arrow" aria-hidden="true">›</span></a>
+    ${step?`<div class="home-next"><p><span>Do this next</span>${steps.length>1?`<button type="button" id="home-skip" aria-label="Show another suggestion">Skip ›</button>`:''}</p>
+      ${step.habit?`<div class="home-step">${copy}<button type="button" class="home-done" data-action="habit:${esc(step.habit)}" aria-label="Complete ${esc(step.title)}">Done</button></div>`
+        :step.section?`<button type="button" class="home-step" data-home-section="${step.section}">${copy}<span class="home-open" aria-hidden="true">Open</span></button>`
+        :`<a class="home-step" href="#${step.href}">${copy}<span class="home-open" aria-hidden="true">Open</span></a>`}</div>`
+      :'<p class="home-finished">Everything is done for today. Rest well.</p>'}
+  </section>`;
+}
+function homeTiles(){
+  const english=Object.values(englishToday()).filter(task=>task.total), learned=english.filter(task=>task.done>=task.total).length;
+  const watched=Object.keys(data.youtubeWatched?.[currentDay]||{}).length, plan=homePlan().tasks, planned=plan.filter(task=>data.yearPlan2027?.[task.id]).length;
+  const spent=byCurrency('MVR').filter(item=>item.date===currentDay&&item.type==='expense').reduce((sum,item)=>sum+item.amount,0), month=totals(currentDay.slice(0,7),'MVR').expense;
+  const short=value=>new Intl.NumberFormat('en',{notation:value>=1000000?'compact':'standard',maximumFractionDigits:value>=1000000?1:0}).format(value/100);
+  const tile=(id,label,value,total,spoken)=>`<a class="home-card home-tile" href="#${id}" aria-label="${spoken}"><small>${label}</small><strong>${value}<span>/${total}</span></strong><progress max="${total}" value="${value}" aria-hidden="true"></progress></a>`;
+  return `<section class="home-tiles" aria-label="Today at a glance">
+    ${tile('english','English',learned,english.length||1,`English, ${learned} of ${english.length} done today`)}
+    ${tile('youtube','Videos',Math.min(3,watched),3,`Videos, ${watched} of 3 watched today`)}
+    ${tile('self','Plan',planned,plan.length,`This week’s plan, ${planned} of ${plan.length} done`)}
+    <a class="home-card home-tile" href="#money" aria-label="Spent today ${money(spent,'MVR')}, this month ${money(month,'MVR')}"><small>Spent today</small><strong>${short(spent)}<span> MVR</span></strong><em>${short(month)} in ${new Intl.DateTimeFormat('en-GB',{month:'short',timeZone:'UTC'}).format(new Date(currentDay))}</em></a>
+  </section>`;
+}
 function renderOverview(){
   const q=dailyQuote(currentDay);
   const left=data.habits.filter(h=>scheduled(h,currentDay)&&!h.logs.includes(currentDay)).length;
   const hour=Number(habitClock().slice(0,2));
   const period=hour<12?'morning':hour<18?'afternoon':'evening';
+  const nakaiy=nakaiyEntries(data.nakaiy).find(entry=>inNakaiy(entry,currentDay));
+  const today=new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(currentDay));
   main.innerHTML=`<div class="dashboard-content overview">
     <header class="top canvas-top home-top">
-      <div class="top-title"><p class="eyebrow">${todayLabel()}</p><h1>Good ${period}, Ibrahim</h1></div>${alertsButton()}</header>
-    <section class="home-reflection" aria-labelledby="reflection-title">
-      <header><h2 id="reflection-title">Daily Islamic reflection</h2>
-        <a href="${q.url}" target="_blank" rel="noopener noreferrer">Qur’an ${q.ref} <span aria-hidden="true">↗</span></a></header>
-      <blockquote>${esc(q.text)}</blockquote>
-      <p>${esc(q.reflection)}</p>
-    </section>
+      <div class="top-title"><p class="eyebrow">${today}${nakaiy?` · ${esc(nakaiy.title)}`:''}</p><h1>Good ${period}, Ibrahim</h1></div>
+      <div class="home-buttons"><button id="home-search-open" class="secondary dashboard-alerts" type="button" aria-label="Search sections" aria-expanded="false" aria-controls="home-search"><span class="nav-icon icon-search" aria-hidden="true"></span></button>${alertsButton()}</div></header>
+    ${homeToday()}
+    ${homeTiles()}
+    <details class="home-card home-verse"><summary><span><small>Reflection · Qur’an ${q.ref}</small><strong>${esc(q.text)}</strong></span></summary>
+      <p>${esc(q.reflection)}</p><a href="${q.url}" target="_blank" rel="noopener noreferrer">Read Qur’an ${q.ref} <span aria-hidden="true">↗</span></a></details>
     ${launcher(left)}
   </div>
   ${workspaceAlerts()}`;
   connectLauncher();
+  main.querySelector('.home-ring').style.setProperty('--progress',main.querySelector('.home-ring').dataset.progress+'%');
+  const skip=$('home-skip');
+  if(skip)skip.onclick=()=>{homeStep++;const count=homeSteps().length;if(homeStep>=count)homeStep=0;render();$('home-skip')?.focus({preventScroll:true});};
+  const practice=main.querySelector('[data-home-section]');
+  if(practice)practice.onclick=()=>{englishSection=practice.dataset.homeSection;location.hash='english';};
   updateDashboardAlerts();
 }
 
