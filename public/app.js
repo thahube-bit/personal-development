@@ -6,6 +6,7 @@ import { selfTasks, planMonths, planLevels, planPosition, planWeekDates, monthTa
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake } from './book-grammar.js?v=20261228-english';
 import { mountGrammarCourse, openGrammar, nextLesson, reviewToday, courseStats } from './grammar.js?v=20261228-course';
 import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
+import { todayView, listView, detailView } from './habits-view.js?v=20261231-habits';
 import { createOffline, same } from './offline.js?v=20261231-setup';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
 import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
@@ -102,6 +103,7 @@ $('tabbar').addEventListener('click',e=>{
   const tab=e.target.closest('[data-tab]')?.dataset.tab;
   if(tab==='add'){if(route()==='money'&&data)open('transactions');else $('quick-add').showModal();}
   if(tab==='all')openWorkspaceMenu($('tab-more'));
+  if(e.target.closest('a[aria-current]')&&habitOpen){history.back();return;}
   if(e.target.closest('a[aria-current]'))window.scrollTo({top:0,behavior:'smooth'});
 });
 $('close-quick-add').onclick=()=>$('quick-add').close();
@@ -604,7 +606,7 @@ const dayNames = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const reviewPeriods = {weekly:7,monthly:30,yearly:365};
 const checkinLabels = {'on-time':'On time',late:'Late',missed:'Missed',completed:'Completed'};
 const historyDate = new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-let notificationBusy=false, habitView='today', habitRange='weekly', cigaretteDay='', cigaretteHistory=7;
+let notificationBusy=false, habitView='today', habitRange='weekly', cigaretteDay='', cigaretteHistory=7, habitDay='', habitOpen=null;
 function checkinLabel(entry){
   if(!entry)return 'Completed';
   const status=checkinStatus(entry);
@@ -613,24 +615,6 @@ function checkinLabel(entry){
 function habitRow(h){
   const streak=habitStreak(h,currentDay), done=h.logs.includes(currentDay);
   return row(h.title,done?checkinLabel(h.checkins?.[currentDay]):`${h.time?h.time+' · ':''}${streak} in a row`,button(done?'Undo':'Complete','habit:'+h.id,done?'secondary':'primary'));
-}
-function habitCard(h,due=true){
-  const done=h.logs.includes(currentDay), streak=habitStreak(h,currentDay);
-  const week=[6,5,4,3,2,1,0].map(n=>{const day=shift(currentDay,-n);
-    const state=h.logs.includes(day)?'done':scheduled(h,day)&&day<currentDay?'missed':'rest';
-    return `<i class="${state}"></i>`;}).join('');
-  const schedule=h.days.length===7?'Daily':dayNames.filter((_,i)=>h.days.includes(i)).join(', ');
-  const status=due?(done?checkinLabel(h.checkins?.[currentDay]):schedule):'Rest day · '+schedule;
-  const action=done?'Undo check-in for '+h.title:'Complete '+h.title;
-  return `<article class="habit-checkin habit-row${done?' checked':''}${due?'':' resting'}">
-    ${due?`<button type="button" class="habit-check" data-action="habit:${esc(h.id)}" aria-label="${esc(action)}" title="${done?'Undo check-in':'Complete habit'}" aria-pressed="${done}">✓</button>`:'<span class="habit-check habit-rest-mark" aria-hidden="true"></span>'}
-    <div class="habit-checkin-copy">
-      <div class="habit-row-top"><h3>${esc(h.title)}</h3><span class="habit-row-streak">${streak} ${streak===1?'day':'days'}</span></div>
-      <p class="habit-meta">${h.time?esc(h.time)+' · ':''}${esc(status)}${h.reminder?' · Reminder on':''}</p>
-      <div class="habit-week" aria-hidden="true">${week}</div>
-    </div>
-    <button type="button" class="habit-edit" data-action="edit:habits:${esc(h.id)}" aria-label="Edit ${esc(h.title)}" title="Edit"><span class="nav-icon icon-pencil" aria-hidden="true"></span></button>
-  </article>`;
 }
 function consistencyCard(h,period,prior){
   const change=period.percent===null||prior.percent===null?null:period.percent-prior.percent;
@@ -772,45 +756,28 @@ function renderHabitProgress(habits){
     ${records.length?`<section><h2>By habit</h2><div class="habit-grid">${records.map(({h,period,prior})=>consistencyCard(h,period,prior)).join('')}</div></section>`:''}
   </div>`;
 }
+const habitOrder=()=>[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+const openedHabit=()=>habitOpen&&data.habits.find(h=>h.id===habitOpen.id);
 function renderHabits(){
-  const habits=[...data.habits].sort((a,b)=>(a.time||'99:99').localeCompare(b.time||'99:99'));
+  const habits=habitOrder(), opened=openedHabit();
+  if(opened){
+    main.innerHTML=detailView({h:opened,habits,today:currentDay,tab:habitOpen.tab,month:habitOpen.month,esc});
+    return;
+  }
+  habitOpen=null;
   main.innerHTML+=`<div class="segmented habit-tabs module-tabs" role="group" aria-label="Habit view">
-    <button data-action="habit-view:today" aria-pressed="${habitView==='today'}">Today</button>
-    <button data-action="habit-view:consistency" aria-pressed="${habitView==='consistency'}">Trends</button>
-    <button data-action="habit-view:cigarettes" aria-pressed="${habitView==='cigarettes'}">Cigarette log</button></div>`;
+    ${[['today','Today'],['list','Habits'],['consistency','Trends'],['cigarettes','Smoking']].map(([key,name])=>`<button data-action="habit-view:${key}" aria-pressed="${habitView===key}">${name}</button>`).join('')}</div>`;
   if(habitView==='cigarettes'){renderCigarettes();return;}
   if(habitView==='consistency'){renderHabitProgress(habits);return;}
-  const due=habits.filter(h=>scheduled(h,currentDay));
-  const rest=habits.filter(h=>!scheduled(h,currentDay));
-  const complete=due.filter(h=>h.logs.includes(currentDay)).length;
-  const leader=habits.reduce((best,h)=>{
-    const count=habitStreak(h,currentDay);
-    return count>best.count?{count,title:h.title}:best;
-  },{count:0,title:''});
-  const monday=shift(currentDay,-((new Date(currentDay).getUTCDay()+6)%7));
-  const strip=[0,1,2,3,4,5,6].map(n=>{const day=shift(monday,n);
-    const scheduledHabits=habits.filter(h=>scheduled(h,day));
-    const full=day<=currentDay&&scheduledHabits.length&&scheduledHabits.every(h=>h.logs.includes(day));
-    return `<div class="week-day${day===currentDay?' today':''}${full?' full':''}"><small>${'MTWTFSS'[n]}</small><strong>${Number(day.slice(8))}</strong></div>`;}).join('');
-  main.innerHTML+=`<div class="habit-workspace">
-    <div class="week-strip" aria-hidden="true">${strip}</div>
-    <section class="streak-card" aria-labelledby="habit-streak-title">
-      <span class="streak-flame" aria-hidden="true"></span>
-      <div><h2 id="habit-streak-title">${leader.count}-day best streak</h2>
-      <p>${due.length?`${complete} of ${due.length} done today${complete<due.length?' · keep going':' · all done'}`:'No habits scheduled today'}${leader.title?' · '+esc(leader.title):''}</p></div>
-    </section>
-    <section aria-labelledby="habits-today-title">
-      <div class="section-head habit-list-heading"><h2 id="habits-today-title">Today’s habits</h2></div>
-      <div class="habit-checkin-list">${due.map(h=>habitCard(h)).join('')}
-        <button type="button" class="habit-add secondary" data-action="edit:habits"><span aria-hidden="true">+</span> Add habit</button>
-      </div>
-    </section>
-    ${rest.length?`<details class="tile habit-rest"><summary>Rest day · ${rest.length}</summary>
-      <div class="habit-checkin-list">${rest.map(h=>habitCard(h,false)).join('')}</div></details>`:''}
-    <section class="tile habit-notifications"><h2>Habit notifications</h2><div id="habit-push" aria-live="polite">Checking device settings…</div><small>Reminder times use Maldives time.</small></section>
-  </div>`;
-  refreshPushPanel();
+  if(habitView==='list'){main.innerHTML+=listView({habits,today:currentDay,esc});refreshPushPanel();return;}
+  if(habitDay>shift(currentDay,3)||habitDay<shift(currentDay,-14))habitDay='';
+  main.innerHTML+=todayView({habits,events:data.countdowns||[],today:currentDay,day:habitDay||currentDay,esc});
 }
+function showHabitDay(){
+  const strip=main.querySelector('.hb-strip'), chosen=strip?.querySelector('[aria-current]');
+  if(chosen)strip.scrollLeft=chosen.offsetLeft-strip.offsetLeft-(strip.clientWidth-chosen.offsetWidth)/2;
+}
+window.addEventListener('popstate',()=>{if(data&&habitOpen&&route()==='habits'){habitOpen=null;render();}});
 function savingsRows(){
   return data.savings.map(s=>{
     const saved=savedFor(s.id,data.transactions), currency=currencyOf(s);
@@ -1949,7 +1916,7 @@ function render(){
     ${g.note?`<p class="goal-note">${esc(g.note)}</p>`:''}
     <div class="goal-progress"><small>${g.due?'Due '+historyDate.format(new Date(g.due)):'Progress'}</small><strong>${g.progress}%</strong></div>${meter(g.progress)}
   </article>`).join('')||section('My goals',null,blank('Add a goal and choose your next action.'))}</div>${goalIdeasCard()}`;
-  if(page==='habits')renderHabits();
+  if(page==='habits'){renderHabits();showHabitDay();}
   if(page==='english')renderEnglish();
   if(page==='play')renderFun();
   if(page==='youtube')renderYouTube();
@@ -3270,6 +3237,24 @@ main.addEventListener('click',async e=>{
       $('nakaiy-date').focus({preventScroll:true});
       $('nakaiy-name').scrollIntoView({block:'nearest'});
     }
+    if(cmd==='habit-pick'){
+      habitDay=kind===currentDay?'':kind;render();
+      main.querySelector(`[data-action="habit-pick:${kind}"]`)?.focus({preventScroll:true});
+    }
+    if(cmd==='habit-open'){
+      habitOpen={id:kind,tab:id,month:currentDay.slice(0,7)};
+      history.pushState(null,'',location.href);
+      render();window.scrollTo(0,0);
+      main.querySelector('.hb-back')?.focus({preventScroll:true});
+    }
+    if(cmd==='habit-close')history.back();
+    if(cmd==='habit-tab'&&habitOpen){habitOpen.tab=kind;render();main.querySelector(`[data-action="${action}"]`)?.focus({preventScroll:true});}
+    if((cmd==='habit-month'||cmd==='habit-year')&&habitOpen){
+      const [year,month]=habitOpen.month.split('-').map(Number), step=Number(kind);
+      habitOpen.month=cmd==='habit-month'?new Date(Date.UTC(year,month-1+step,1)).toISOString().slice(0,7):`${year+step}-01`;
+      if(habitOpen.month>currentDay.slice(0,7)||cmd==='habit-year'&&String(year+step)===currentDay.slice(0,4))habitOpen.month=currentDay.slice(0,7);
+      render();main.querySelector(`[data-action="${action}"]`)?.focus({preventScroll:true});
+    }
     if(cmd==='habit-view'){
       habitView=kind;
       render();
@@ -3427,18 +3412,22 @@ main.addEventListener('click',async e=>{
     if(cmd==='edit')open(kind,id&&['accounts','byHeart'].includes(kind)?decodeURIComponent(id):id);
     if(cmd==='deposit')open('deposit',kind);
     if(cmd==='habit'){
-      const now=new Date(), day=dateKey(now);
-      if(day!==currentDay){refreshDay();return;}
+      const now=new Date(), today=dateKey(now), day=id||today;
+      if(today!==currentDay){refreshDay();return;}
+      if(day>today)return;
+      const ticked=data.habits.find(h=>h.id===kind)?.logs.includes(day);
+      if(day!==today&&ticked&&!confirm(`Remove the tick for ${historyDate.format(new Date(day))}?`))return;
       await modify(next=>{
         const h=next.habits.find(h=>h.id===kind);
-        if(!h||!scheduled(h,day))return;
+        if(!h||!scheduled(h,day)&&!h.logs.includes(day))return;
         h.checkins??={};
         if(h.logs.includes(day)){
           h.logs=h.logs.filter(d=>d!==day);
           delete h.checkins[day];
         }else{
-          h.logs.push(day);
-          h.checkins[day]={at:habitClock(now),due:h.time||''};
+          h.logs=[...h.logs,day].sort();
+          // The time is only known for a tick made on the same day.
+          if(day===today)h.checkins[day]={at:habitClock(now),due:h.time||''};
         }
       });
       main.querySelector(`[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
@@ -3487,6 +3476,7 @@ window.addEventListener('hashchange',()=>{
   if(route()!=='english'){byHeartId='';}
   if(route()!=='youtube')openVideos();
   if(route()!=='play')openFun();
+  habitOpen=null;
   if(route()!=='money')accountHistoryId='';
   render();
   if(data && mobileLayout.matches){
