@@ -5,7 +5,7 @@ import { careerCourses, careerDayState, recordCareerDay, CAREER_DAYS } from './c
 import { selfTasks, planMonths, planLevels, planPosition, planWeekDates, monthTasks, setPlanTask, PLAN_YEAR, PLAN_TOTAL } from './self-development.js?v=20261228-plan';
 import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarMistake } from './book-grammar.js?v=20261228-english';
 import { mountGrammarCourse, openGrammar, nextLesson, reviewToday, courseStats } from './grammar.js?v=20261228-course';
-import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20261228-exchange';
+import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20270102-trading';
 import { todayView, listView, detailView } from './habits-view.js?v=20261231-habits';
 import { createOffline, same } from './offline.js?v=20261231-setup';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
@@ -21,6 +21,7 @@ import { dailyVocabulary, mountWords, openWords, testOwnWord, wordStats, WORD_GO
 import { nakaiyEntries, nakaiySeasons, nakaiyTotal, nakaiyNotes, nakaiyAverages, validNakaiy, validateNakaiyEntry, inNakaiy, nakaiyStart, nakaiyOccurrence, nakaiyRangeLabel, nakaiyDayLabel, nextNakaiy } from './nakaiy.js?v=e46c72c9ef78';
 import { tideStations } from './tide-data.js?v=afe37e24a35f';
 import { mountVideos, openVideos, clearVideoDrafts } from './youtube.js?v=20261229-english';
+import { mountTrading, openTrading, closeTradingPage } from './trading-view.js?v=20270102-trading';
 import { mountFun, openFun } from './fun-view.js?v=20261231-fun';
 import { mountTides } from './tides-view.js?v=0b8747ae71b3';
 
@@ -143,11 +144,11 @@ mobileMenu.addEventListener('click',e=>{
 mobileLayout.addEventListener('change',e=>{
   if(!e.matches && mobileMenu.open)mobileMenu.close();
 });
-const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', play:'Fun English', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', ai:'Artificial Intelligence', settings:'Settings' };
+const pages = { dashboard:'Overview', goals:'Goals', habits:'Habits', self:'Self Development', english:'English Practice', play:'Fun English', youtube:'YouTube', zikr:'Zikr', countdowns:'Countdown', nakaiy:'Nakaiy', tides:'Sea Tides', journal:'Journal', money:'Money', software:'Software Engineer', chief:'Resort Chief Engineer', ai:'Artificial Intelligence', trading:'Gold Trading', settings:'Settings' };
 const navGroups = [
   ['Daily',['dashboard','goals','habits','self','journal']],
   ['Practice',['english','play','youtube','zikr']],
-  ['Career',['software','chief','ai']],
+  ['Career',['software','chief','ai','trading']],
   ['Tools',['money','countdowns','nakaiy','tides']]
 ];
 const navLink = (id,page) => `<a href="#${id}" aria-label="${pages[id]}" title="${pages[id]}" ${id===page?'aria-current="page"':''}>
@@ -347,7 +348,7 @@ function hidePrivateWorkspace(){
   zikr.clear();
   nakaiyDate='';
   data=null;offline.lock();for(const id of Object.keys(planDrafts))delete planDrafts[id];
-  clearVideoDrafts();openVideos();openFun();
+  clearVideoDrafts();openVideos();openFun();openTrading();
   main.onkeydown=null;
   $('nav').replaceChildren();
   $('mobile-nav').replaceChildren();
@@ -1245,6 +1246,12 @@ function renderFun(){
   mountFun($('fun-root'),{today:currentDay,state:data.funEnglish,speak:speakEnglish,
     save:async change=>{if(saving)throw Error('Another save is in progress. Try again.');await modify(workspace=>{workspace.funEnglish=change(workspace.funEnglish);});}});
 }
+function renderTrading(){
+  main.insertAdjacentHTML('beforeend','<div id="trading-root" class="hb tr"></div>');
+  mountTrading($('trading-root'),{today:currentDay,state:data.trading,esc,toast,format:day=>historyDate.format(new Date(day)),
+    save:async change=>{if(saving)throw Error('Another save is in progress. Try again.');await modify(workspace=>{workspace.trading=change(workspace.trading);});}});
+}
+window.addEventListener('popstate',()=>{if(data&&route()==='trading')closeTradingPage();});
 function renderYouTube(){
   main.insertAdjacentHTML('beforeend','<div id="videos-root" class="en"></div>');
   mountVideos($('videos-root'),{today:currentDay,data,esc,shift,toast,format:day=>historyDate.format(new Date(day)),
@@ -1506,10 +1513,11 @@ function goalIdeasCard(){
     <div class="actions">${button('Add all '+ideas.length,'goal-idea:all','primary')}${button('Hide this list','goal-ideas-hide')}</div>
   </section>`;
 }
-const launcherLabels={self:'Self growth',english:'English',play:'Fun English',software:'Software',chief:'Engineer',ai:'AI',tides:'Sea tides'};
+const launcherLabels={self:'Self growth',english:'English',play:'Fun English',software:'Software',chief:'Engineer',ai:'AI',trading:'Gold',tides:'Sea tides'};
 function launcher(left){
   const badges={habits:left};
-  const ids=[...navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard'),'settings'];
+  // 16 places keep the home screen on one page. Settings stays in the menu.
+  const ids=navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard');
   return `<section class="launcher" aria-label="All sections">
     <form class="launcher-search" id="home-search" role="search" hidden><span class="nav-icon icon-search" aria-hidden="true"></span>
       <input type="search" placeholder="Search" aria-label="Search sections" autocomplete="off" enterkeyhint="go"></form>
@@ -1562,6 +1570,7 @@ function homeSteps(){
     !videos.english&&page('youtube','Today’s English video','One short lesson'),
     ...open.slice(1).map(habit),
     task&&page('self',task.title,plan.before?'Your 2027 plan starts on 1 January':'This week in your plan'),
+    data.trading&&Object.keys(data.trading.lessons).length<30&&!Object.values(data.trading.lessons).includes(day)&&page('trading','Gold lesson for today','Learn first, trade later'),
     hour>=17&&!data.journal.some(item=>item.date===day)&&page('journal','Write about your day','Two sentences are enough'),
     event&&days>1&&page('countdowns',event.title,`In ${days} days`),
     ...later.map(habit)
@@ -1919,6 +1928,7 @@ function render(){
   if(page==='habits'){renderHabits();showHabitDay();}
   if(page==='english')renderEnglish();
   if(page==='play')renderFun();
+  if(page==='trading')renderTrading();
   if(page==='youtube')renderYouTube();
   if(Object.hasOwn(careers,page))renderCareer(page);
   if(page==='self')renderSelfDevelopment();
@@ -3476,6 +3486,7 @@ window.addEventListener('hashchange',()=>{
   if(route()!=='english'){byHeartId='';}
   if(route()!=='youtube')openVideos();
   if(route()!=='play')openFun();
+  if(route()!=='trading')openTrading();
   habitOpen=null;
   if(route()!=='money')accountHistoryId='';
   render();
