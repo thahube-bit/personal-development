@@ -9,7 +9,8 @@ import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, sa
 import { todayView, listView, detailView } from './habits-view.js?v=20261231-habits';
 import { createOffline, same } from './offline.js?v=20261231-setup';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
-import { financeReport, transactionRows, workbook } from './excel.js?v=20261228-exchange';
+import { financeReport, transactionReport } from './excel.js?v=20270102-report';
+import { look, loadLook, saveLook, applyLook, homeIds, mountLook } from './look.js?v=20270102-look';
 import { dailyQuote } from './quotes.js';
 import { supportsPush, currentSubscription, subscribe } from './notifications.js';
 import { englishLesson, englishAnswerKey, lessonDays, questionsPerLesson } from './english.js?v=6cf517ea0cbb';
@@ -49,17 +50,23 @@ function applyTheme(theme){
   document.documentElement.dataset.theme=themes[theme].base||theme;
   document.documentElement.dataset.palette=theme;
   document.querySelector('meta[name="theme-color"]').content=themes[theme].color;
+  applyLook({dark:isDark(),modern:['macaw','daylight'].includes(theme)});
 }
+const phoneDark=window.matchMedia('(prefers-color-scheme:dark)');
+const autoTheme=()=>phoneDark.matches?'macaw':'daylight';
+phoneDark.addEventListener('change',()=>{if(look.mode==='auto'){applyTheme(autoTheme());if(data&&route()==='settings')render();}});
 try{
   // One-time switch to the new Steady Night look; any theme chosen later in Settings is kept.
   if(!localStorage.getItem('steady-days:night-intro')){localStorage.setItem('steady-days:night-intro','1');localStorage.setItem(themePreference,'night');}
   // One-time switch to the Blue & Gold macaw palette.
   if(!localStorage.getItem('steady-days:macaw-intro')){localStorage.setItem('steady-days:macaw-intro','1');localStorage.setItem(themePreference,'macaw');}
-  applyTheme(localStorage.getItem(themePreference));
+  loadLook();
+  applyTheme(look.mode==='auto'?autoTheme():localStorage.getItem(themePreference));
 }catch{}
-const isDark = () => (themes[activeTheme].base||activeTheme)==='night';
+function isDark(){return (themes[activeTheme].base||activeTheme)==='night';}
 function toggleLightDark(){
   const theme=isDark()?'daylight':'macaw';
+  saveLook({mode:''});
   applyTheme(theme);
   try{localStorage.setItem(themePreference,theme);}catch{}
   document.querySelectorAll('[data-theme-toggle]').forEach(control=>{control.outerHTML=themeToggle();});
@@ -1252,6 +1259,18 @@ function renderTrading(){
     save:async change=>{if(saving)throw Error('Another save is in progress. Try again.');await modify(workspace=>{workspace.trading=change(workspace.trading);});}});
 }
 window.addEventListener('popstate',()=>{if(data&&route()==='trading')closeTradingPage();});
+let lookOpen=false, excelPeriod='all';
+window.addEventListener('popstate',()=>{if(data&&lookOpen&&route()==='settings'){lookOpen=false;render();}});
+function renderLook(){
+  main.innerHTML='<div id="look-root" class="hb lk"></div>';
+  const choose=theme=>{applyTheme(theme);try{localStorage.setItem(themePreference,theme);}catch{}};
+  mountLook($('look-root'),{esc,toast,themes,theme:activeTheme,current:()=>activeTheme,pages,labels:launcherLabels,all:homeChoices(),isDark,auto:autoTheme,setTheme:choose,apply:()=>applyTheme(activeTheme),back:()=>history.back()});
+}
+function excelPeriods(){
+  const month=currentDay.slice(0,7), prior=monthOffset(month,-1), years=[...new Set(data.transactions.map(t=>t.date.slice(0,4)))].sort().reverse();
+  return [{id:'all',label:'All records'},...years.map(year=>({id:year,label:'Year '+year,from:year+'-01-01',to:year+'-12-31'})),
+    ...[month,prior].map(id=>({id,label:monthName(id),from:id+'-01',to:monthEnd(id)}))];
+}
 function renderYouTube(){
   main.insertAdjacentHTML('beforeend','<div id="videos-root" class="en"></div>');
   mountVideos($('videos-root'),{today:currentDay,data,esc,shift,toast,format:day=>historyDate.format(new Date(day)),
@@ -1514,10 +1533,10 @@ function goalIdeasCard(){
   </section>`;
 }
 const launcherLabels={self:'Self growth',english:'English',play:'Fun English',software:'Software',chief:'Engineer',ai:'AI',trading:'Gold',tides:'Sea tides'};
+const homeChoices=()=>[...navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard'),'settings'];
 function launcher(left){
   const badges={habits:left};
-  // 16 places keep the home screen on one page. Settings stays in the menu.
-  const ids=navGroups.flatMap(([,group])=>group).filter(id=>id!=='dashboard');
+  const ids=homeIds(homeChoices()).filter(id=>!look.hidden.includes(id));
   return `<section class="launcher" aria-label="All sections">
     <form class="launcher-search" id="home-search" role="search" hidden><span class="nav-icon icon-search" aria-hidden="true"></span>
       <input type="search" placeholder="Search" aria-label="Search sections" autocomplete="off" enterkeyhint="go"></form>
@@ -1618,7 +1637,7 @@ function renderOverview(){
   const today=new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(currentDay));
   main.innerHTML=`<div class="dashboard-content overview">
     <header class="top canvas-top home-top">
-      <div class="top-title"><p class="eyebrow">${today}${nakaiy?` · ${esc(nakaiy.title)}`:''}</p><h1>Good ${period}, Ibrahim</h1></div>
+      <div class="top-title"><p class="eyebrow">${today}${nakaiy?` · ${esc(nakaiy.title)}`:''}</p><h1>Good ${period}${look.name?', '+esc(look.name):''}</h1></div>
       <div class="home-buttons"><button id="home-search-open" class="secondary dashboard-alerts" type="button" aria-label="Search sections" aria-expanded="false" aria-controls="home-search"><span class="nav-icon icon-search" aria-hidden="true"></span></button>${alertsButton()}</div></header>
     ${homeToday()}
     ${homeTiles()}
@@ -1953,7 +1972,8 @@ function render(){
     renderMoney();
     updateDashboardAlerts();
   }
-  if(page==='settings')main.innerHTML+=`<div class="settings-layout">
+  if(page==='settings'&&lookOpen){renderLook();}
+  else if(page==='settings')main.innerHTML+=`<div class="settings-layout">
     ${section('Security',null,`
       ${row('App PIN',pinEnabled?'Enabled · required when you open a new app session.':'Require a six-digit PIN when you open the app.',button(pinEnabled?'Change PIN':'Set up PIN','edit:pin'))}
       ${pinEnabled?row('Fingerprint unlock',
@@ -1964,13 +1984,9 @@ function render(){
       ${row(emailLogin?'Password':'Gmail sign-in',emailLogin?'Update your Steady Days password.':'Use your Gmail address with a separate app password.',button(emailLogin?'Change password':'Set up Gmail sign-in','credentials'))}
       ${offlineRow()}
       ${row('Sign out','End this session on this device.',button('Sign out','logout'))}`)}
-    ${section('Appearance',null,`<div class="theme-options" role="group" aria-label="Colour theme">
-      ${Object.entries(themes).map(([id,{label}])=>`<button type="button" class="theme-option" data-action="theme:${id}" aria-pressed="${id===activeTheme}">
-        <span class="theme-swatch swatch-${id}" aria-hidden="true"></span><span>${esc(label)}</span>
-      </button>`).join('')}
-    </div>`)}
+    ${section('Appearance',null,row('Personalize','Colours, home background, your photo, icons, text size and more.',button('Personalize','look-open','primary')))}
     ${section('Reports & backups',null,`
-      ${row('Money report','Transactions, account balances, savings goals and budgets.',button('Download Excel','excel','primary'))}
+      ${row('Money report','A full Excel report with a summary, charts, spending, budgets and accounts.',`<div class="report-choice"><label><span class="visually-hidden">Report period</span><select id="report-period">${options(excelPeriods().map(({id,label})=>[id,label]),excelPeriod)}</select></label>${button('Download Excel','excel','primary')}</div>`)}
       ${row('Workspace backup','Download all your workspace data as a JSON file.',button('Export JSON','json'))}`)}
     ${section('Delete data',null,row('Delete all records','Requires your account password.',button('Delete records','purge','danger')))}
   </div>`;
@@ -3400,7 +3416,7 @@ main.addEventListener('click',async e=>{
       (search?$('activity-search'):main.querySelector('[data-action="activity-filters"]')).focus({preventScroll:!search});
     }
     if(cmd==='account-currency'&&currencies.includes(kind)){filter.currency=kind;filter.account='';render();window.scrollTo(0,0);}
-    if(cmd==='month-excel')download('transactions-'+filter.month+'-'+filter.currency+'.xlsx',workbook([['Transactions',transactionRows(data,byCurrency(filter.currency).filter(t=>t.date.startsWith(filter.month)).sort((a,b)=>b.date.localeCompare(a.date)))]]));
+    if(cmd==='month-excel')download('money-report-'+filter.month+'-'+filter.currency+'.xlsx',financeReport(data,{from:filter.month+'-01',to:monthEnd(filter.month),label:monthName(filter.month),today:currentDay,name:look.name,only:filter.currency}));
     if(cmd==='investment')open('accounts',undefined,{kind:'Investment'});
     if(cmd==='month'){
       selectReportMonth(monthOffset(filter.month,kind==='prev'?-1:1));
@@ -3442,16 +3458,16 @@ main.addEventListener('click',async e=>{
       });
       main.querySelector(`[data-action="${CSS.escape(action)}"]`)?.focus({preventScroll:true});
     }
-    if(cmd==='theme'&&Object.hasOwn(themes,kind)){
-      applyTheme(kind);
-      try{localStorage.setItem(themePreference,kind);}catch{}
-      main.querySelectorAll('[data-action^="theme:"]').forEach(control=>
-        control.setAttribute('aria-pressed',String(control.dataset.action===action)));
-    }
     if(cmd==='pin-lock')lockWorkspace(false,false);
-    if(cmd==='excel')download('steady-days-money-report-'+currentDay+'.xlsx',financeReport(data));
+    if(cmd==='excel'){
+      const period=excelPeriods().find(({id})=>id===($('report-period')?.value||excelPeriod))||excelPeriods()[0];
+      excelPeriod=period.id;
+      download('steady-days-money-report-'+(period.id==='all'?currentDay:period.id)+'.xlsx',financeReport(data,{...period,today:currentDay,name:look.name}));
+      toast('Your Excel report is ready.');
+    }
+    if(cmd==='look-open'){lookOpen=true;history.pushState(null,'',location.href);render();window.scrollTo(0,0);main.querySelector('h1')?.focus({preventScroll:true});}
     if(cmd==='transaction-excel'){
-      download(activityExportName()+'.xlsx',workbook([['Transactions',transactionRows(data,activityTransactions())]]));
+      download(activityExportName()+'.xlsx',transactionReport(data,activityTransactions(),activityExportName().replace('transactions-','').replaceAll('_',' ')));
     }
     if(cmd==='csv')exportCSV();
     if(cmd==='json')download('steady-days-backup.json',JSON.stringify(data,null,2),'application/json');
@@ -3487,6 +3503,7 @@ window.addEventListener('hashchange',()=>{
   if(route()!=='youtube')openVideos();
   if(route()!=='play')openFun();
   if(route()!=='trading')openTrading();
+  lookOpen=false;
   habitOpen=null;
   if(route()!=='money')accountHistoryId='';
   render();
