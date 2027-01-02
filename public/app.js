@@ -7,6 +7,7 @@ import { mountBookGrammar, mergeBookScores, mountGrammarMistakes, recordGrammarM
 import { mountGrammarCourse, openGrammar, nextLesson, reviewToday, courseStats } from './grammar.js?v=20261228-course';
 import { empty, validate, dateKey, accountsBalance, accountMovement, monthly, savedFor, savingsPlan, scheduled, habitStreak, habitPeriod, habitClock, checkinStatus, shift, currencies, currencyOf, accountKinds, separateKinds, isSeparate, everydayIds, receivedAmount, exchangedAmount, netFlow, totalFlow, transactionParts, moneyCategories, moneyCategoryKey, setMoneyCategory, cigarettePeriod, validCigaretteCount, validLogDate, countdownDays, byHeartGoal, byHeartMaxLength, changeVocabulary } from './ledger.js?v=20270102-trading';
 import { todayView, listView, detailView } from './habits-view.js?v=20261231-habits';
+import { mountJournal } from './journal-view.js?v=20270102-book';
 import { createOffline, same } from './offline.js?v=20261231-setup';
 import { monthOffset, cashTimeline, investmentHistory, usdToMvr, moneyChart, receiptPhoto } from './money-viz.js?v=20261228-exchange';
 import { financeReport, transactionReport } from './excel.js?v=20270102-report';
@@ -1351,41 +1352,9 @@ function renderNakaiy(){
   };
 }
 
-const journalPrompts=['What small moment today are you thankful for?','What went well today?','What would you do differently tomorrow?',
-  'Who made your day a little better?','What did you learn today?','What is one thing you are proud of today?','What is on your mind tonight?'];
-const weekdayShort=new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'});
-const monthYear=new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
-function renderJournal(){
-  const entries=[...data.journal].sort((a,b)=>b.date.localeCompare(a.date));
-  const prompt=journalPrompts[Math.floor(Date.parse(currentDay)/86400000)%journalPrompts.length];
-  const thisMonth=entries.filter(j=>j.date.slice(0,7)===currentDay.slice(0,7)).length;
-  main.innerHTML+=`<div class="journal-workspace">
-    <section class="journal-compose" aria-labelledby="journal-prompt">
-      <p class="eyebrow">Tonight’s prompt</p>
-      <p class="journal-prompt" id="journal-prompt">${prompt}</p>
-      <form id="journal-quick">
-        <label class="visually-hidden" for="journal-note">Journal entry for today</label>
-        <textarea id="journal-note" name="note" maxlength="10000" required placeholder="Start writing…"></textarea>
-        <button class="primary">Save entry</button><p id="journal-error" role="alert"></p>
-      </form>
-    </section>
-    <section aria-labelledby="journal-recent">
-      <div class="section-head"><h2 id="journal-recent">Recent entries</h2><small class="muted">${thisMonth} this month</small></div>
-      <div class="journal-list">${entries.map(j=>`<details class="journal-row">
-        <summary><span class="journal-date"><strong>${Number(j.date.slice(8))}</strong><small>${weekdayShort.format(new Date(j.date))}</small></span>
-          <span class="journal-preview"><strong>${monthYear.format(new Date(j.date))}</strong><span>${esc(j.note)}</span></span></summary>
-        <div class="journal-full"><p class="journal">${esc(j.note)}</p>${edit('journal',j.id)}</div>
-      </details>`).join('')||blank('No entries yet. Write your first one above.')}</div>
-    </section>
-  </div>`;
-  $('journal-quick').onsubmit=async e=>{
-    e.preventDefault();
-    const note=$('journal-note').value.trim(), submit=e.currentTarget.querySelector('.primary');
-    if(!note)return;
-    submit.disabled=true;
-    try{await modify(next=>next.journal.push({id:crypto.randomUUID(),date:currentDay,note}));toast('Journal entry saved.');}
-    catch(err){$('journal-error').textContent=err.message;submit.disabled=false;}
-  };
+function renderJournal(entering){
+  main.insertAdjacentHTML('beforeend','<div id="journal-root" class="jb"></div>');
+  mountJournal($('journal-root'),{esc,edit,today:currentDay,name:look.name,entries:data.journal,save:async entry=>{await modify(next=>next.journal.push(entry));toast('Journal entry saved.');}},entering);
 }
 
 let countdownTimer=null;
@@ -1958,7 +1927,7 @@ function render(){
     main.insertAdjacentHTML('beforeend','<div id="zikr-root"></div>');
     zikr.mount($('zikr-root'),previousPage!=='zikr');
   }
-  if(page==='journal')renderJournal();
+  if(page==='journal')renderJournal(previousPage!=='journal');
   if(page==='money'){
     main.insertAdjacentHTML('beforeend',`
       <div class="segmented module-tabs money-tabs" role="group" aria-label="Money sections">${moneySectionButtons(true)}</div>
